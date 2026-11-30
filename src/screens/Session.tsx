@@ -176,7 +176,7 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
       // keep the weight card snug above the bar; make room only while the skipped chip floats there
       bottomGap={skippedOthers.length > 0 && !nextUp?.skipped ? 132 : 88}
       left={
-        <button className="icon-btn" style={{ width: 32, height: 32, marginLeft: 8 }} aria-label="Close workout" onClick={() => { haptic('tap'); nav.back() }}>
+        <button className="icon-btn" style={{ width: 32, height: 32, marginLeft: 8 }} aria-label="Close workout" onClick={() => { haptic('tap'); sfx.back(); nav.back() }}>
           <IconClose size={16} />
         </button>
       }
@@ -186,6 +186,7 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
           style={{ marginRight: 8, width: 32, height: 32 }}
           onClick={() => {
             haptic('tap')
+            sfx.select()
             setSheet('overview')
           }}
           aria-label="Workout overview"

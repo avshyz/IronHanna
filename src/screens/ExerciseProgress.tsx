@@ -1,14 +1,14 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import type { Nav } from '../App'
-import { metaFor, prettyName, PROGRAMS, youtubeUrl, type ProgramId } from '../data'
+import { metaFor, prettyName, PROGRAMS, type ProgramId } from '../data'
 import { LineChart } from '../components/Charts'
-import { EquipIcon, IconYouTube } from '../components/Icons'
+import { EquipIcon } from '../components/Icons'
 import { Btn, Screen, Sheet } from '../components/UI'
 import { SwipeRow } from '../components/SwipeRow'
 import { actions, useStore, type LogEntry } from '../store'
 import { sfx } from '../lib/sound'
-import { fmtDate, fmtWeight, openExternal } from '../lib/format'
+import { fmtDate, fmtWeight } from '../lib/format'
 
 export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program: ProgramId; exercise: string }) {
   const history = useStore((s) => s.history)
@@ -142,16 +142,6 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
         </div>
       </Sheet>
 
-      <a
-        className="btn btn-secondary btn-block"
-        style={{ marginTop: 24 }}
-        href={youtubeUrl(exercise)}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={(e) => openExternal(e, youtubeUrl(exercise))}
-      >
-        <IconYouTube /> Watch how to do it
-      </a>
     </Screen>
   )
 }

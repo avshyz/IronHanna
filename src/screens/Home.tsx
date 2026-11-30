@@ -60,6 +60,7 @@ export function Home({ nav }: { nav: Nav }) {
           style={{ width: 34, height: 34, marginRight: 8 }}
           onClick={() => {
             haptic('tap')
+            sfx.select()
             setSettings(true)
           }}
         >
