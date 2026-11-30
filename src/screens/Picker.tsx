@@ -8,7 +8,7 @@ import { actions, getState, lastProgram, useStore } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
 import { useStartWorkout } from '../lib/useStartWorkout'
-import { easeOut, enter, springUI, stagger } from '../lib/motion'
+import { easeOut, enter, springUI } from '../lib/motion'
 
 export function Picker({ nav }: { nav: Nav }) {
   const recent = useStore(lastProgram)
@@ -124,58 +124,46 @@ export function Picker({ nav }: { nav: Nav }) {
                     </span>
                   )}
                 </div>
-                <div className="stack gap-8">
+                {/* same grouped list as Home's "This week" */}
+                <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
                   {days.map((d, i) => {
                     const isDone = done.includes(i)
                     const active = session && session.program === program && session.week === week && session.day === i
                     const names = d.exercises.map((e) => prettyName(e.name))
                     return (
-                      <motion.div key={i} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: easeOut, delay: stagger(si * 4 + i, 0.03) }}>
-                        <Btn
-                          hapticKind="select"
-                          press={0.97}
-                          className="card"
-                          style={{ width: '100%', textAlign: 'left', display: 'flex', gap: 14, alignItems: 'center', boxShadow: active ? 'inset 0 0 0 2px var(--accent)' : undefined }}
-                          onClick={() => choose(program, i)}
+                      <Btn
+                        key={i}
+                        hapticKind="select"
+                        className="cell"
+                        style={{ minHeight: 58, width: '100%', textAlign: 'left' }}
+                        onClick={() => choose(program, i)}
+                      >
+                        <span
+                          className="cell-icon"
+                          style={{
+                            background: isDone ? 'var(--accent)' : active ? 'var(--accent-soft)' : 'var(--surface-2)',
+                            color: isDone ? 'var(--accent-ink)' : 'var(--accent)',
+                          }}
                         >
-                          <div
-                            style={{
-                              width: 48,
-                              height: 48,
-                              borderRadius: 13,
-                              flex: 'none',
-                              display: 'grid',
-                              placeItems: 'center',
-                              background: isDone ? 'var(--accent)' : 'var(--surface-2)',
-                              color: isDone ? 'var(--accent-ink)' : 'var(--accent)',
-                            }}
-                          >
-                            {isDone ? <IconCheck size={24} /> : <WorkoutIcon focus={bodyFocusFor(d.title)} size={34} />}
+                          {isDone ? <IconCheck size={16} /> : <WorkoutIcon focus={bodyFocusFor(d.title)} size={24} />}
+                        </span>
+                        <div className="grow" style={{ minWidth: 0 }}>
+                          <div className="cell-title" style={{ fontSize: 16, fontWeight: active ? 600 : 400 }}>
+                            {d.title}
                           </div>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              <span className="h3" style={{ fontSize: 18 }}>
-                                {d.title}
-                              </span>
-                              {active && (
-                                <span className="chip" style={{ height: 20, fontSize: 11, background: 'var(--accent-soft)', color: 'var(--accent)' }}>
-                                  In progress
-                                </span>
-                              )}
-                            </div>
-                            <div className="cell-sub">
-                              {d.exercises.length} exercises · ~{estimateMinutes(d)} min{isDone ? ' · Done' : ''}
-                            </div>
-                            <div className="cell-sub" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--dim)' }}>
-                              {names.slice(0, 3).join(' · ')}
-                              {names.length > 3 ? ` +${names.length - 3}` : ''}
-                            </div>
+                          <div className="cell-sub" style={active ? { color: 'var(--accent)' } : undefined}>
+                            {active ? 'In progress · ' : ''}
+                            {d.exercises.length} exercises · ~{estimateMinutes(d)} min{isDone ? ' · Done' : ''}
                           </div>
-                          <span className="cell-chevron">
-                            <IconChevron size={18} />
-                          </span>
-                        </Btn>
-                      </motion.div>
+                          <div className="cell-sub" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--dim)' }}>
+                            {names.slice(0, 3).join(' · ')}
+                            {names.length > 3 ? ` +${names.length - 3}` : ''}
+                          </div>
+                        </div>
+                        <span className="cell-chevron" style={{ color: 'var(--accent)', opacity: 0.7 }}>
+                          <IconChevron size={16} />
+                        </span>
+                      </Btn>
                     )
                   })}
                 </div>

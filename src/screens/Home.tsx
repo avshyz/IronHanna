@@ -457,16 +457,13 @@ function WeekRow({ row, onClick }: { row: WeekRowData; onClick?: () => void }) {
           {!!row.skipped && <span style={{ color: 'var(--skip)' }}> · {row.skipped} skipped</span>}
         </div>
       </div>
-      {state === 'next' ? (
-        <span className="chip" style={{ height: 26, fontSize: 12, background: 'var(--accent)', color: 'var(--accent-ink)', fontWeight: 600 }}>
-          <IconPlay size={11} /> Start
-        </span>
-      ) : state === 'active' ? (
+      {state === 'active' ? (
         <span className="chip" style={{ height: 26, fontSize: 12, background: 'var(--accent-soft)', color: 'var(--accent)', fontWeight: 600 }}>
           <IconPlay size={11} /> Resume
         </span>
       ) : (
-        <span className="cell-chevron">
+        /* tinted so the row reads as tappable (it opens the workout); a bit stronger on the one that's up next */
+        <span className="cell-chevron" style={{ color: 'var(--accent)', opacity: state === 'next' ? 1 : 0.7 }}>
           <IconChevron size={16} />
         </span>
       )}

@@ -404,7 +404,9 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .toolbar .btn { padding: 0 8px; }
 
 /* --------------------------------------------------------------- sheet */
-.backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.5); }
+/* the layer that fades in/out must have a real box — an empty wrapper's opacity animation can be skipped */
+.backdrop-layer { position: fixed; inset: 0; z-index: 40; }
+.backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); }
 .sheet-wrap {
   position: fixed;
   left: 0;

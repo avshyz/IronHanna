@@ -213,10 +213,12 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
   const scrim = useMotionValue(1)
   useEffect(() => {
     if (!open) return
+    // a drag-to-close leaves the scrim part-faded; start every open from full
+    scrim.set(1)
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  }, [open, onClose, scrim])
   // Portal to <body>: inside a screen, iOS Safari layers the scroll area under the bottom bar,
   // which would hide the sheet's bottom (e.g. Skip) and let taps hit the bar instead of the backdrop.
   return createPortal(
@@ -225,6 +227,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
         <>
           <motion.div
             key="backdrop"
+            className="backdrop-layer"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: { duration: 0.5, ease: easeDrawer } }}
             exit={{ opacity: 0, transition: { duration: 0.42, ease: easeDrawer } }}

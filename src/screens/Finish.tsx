@@ -23,26 +23,26 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
   const currentWeek = useStore((s) => s.week)
   const workout = PROGRAMS[log.program].weeks[log.week - 1][log.day]
   const prs = log.prs ?? []
-  const played = useRef(false)
+  const hasPr = useRef(prs.length > 0)
+  hasPr.current = prs.length > 0
 
+  // schedule once per mount; no "already played" guard — that plus the cleanup's clearTimeout meant any
+  // re-run (StrictMode, or the log's PRs arriving a render later) cancelled the fanfare for good
   useEffect(() => {
-    if (played.current) return
-    played.current = true
     const t1 = setTimeout(() => {
       sfx.fanfare()
       haptic('success')
     }, 250)
-    const t2 = prs.length
-      ? setTimeout(() => {
-          sfx.pr()
-          haptic('heavy')
-        }, 1500)
-      : undefined
+    const t2 = setTimeout(() => {
+      if (!hasPr.current) return
+      sfx.pr()
+      haptic('heavy')
+    }, 1500)
     return () => {
       clearTimeout(t1)
-      if (t2) clearTimeout(t2)
+      clearTimeout(t2)
     }
-  }, [prs.length])
+  }, [])
 
   const isLastWeek = log.week >= TOTAL_WEEKS
   const canAdvance = weekDone && !isLastWeek && currentWeek === log.week
