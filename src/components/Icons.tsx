@@ -14,6 +14,7 @@ import {
   EquipmentGym02Icon,
   FavouriteIcon,
   FireIcon,
+  InformationCircleIcon,
   IceCubesIcon,
   SnowflakeIcon,
   PulleyIcon,
@@ -50,7 +51,7 @@ export function EquipIcon({ type, size = 96, draw = false }: { type: Equipment; 
       style={{ display: 'grid' }}
       initial={{ opacity: 0, transform: 'scale(0.85)' }}
       animate={{ opacity: 1, transform: 'scale(1)' }}
-      transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
+      transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
     >
       {icon}
     </motion.span>
@@ -175,4 +176,8 @@ export function IconIce({ size = 16 }: IP) {
 
 export function IconSnowflake({ size = 16 }: IP) {
   return <HugeiconsIcon icon={SnowflakeIcon} size={size} strokeWidth={2} color="currentColor" />
+}
+
+export function IconInfo({ size = 16 }: IP) {
+  return <HugeiconsIcon icon={InformationCircleIcon} size={size} strokeWidth={1.8} color="currentColor" />
 }

@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { formatRest, metaFor, prettyName, PROGRAMS, youtubeUrl, type Exercise } from '../data'
 import { SUBS } from '../data/subs'
-import { EquipIcon, IconCheck, IconChevron, IconClose, IconList, IconPencil, IconNext, IconRewind, IconSkip, IconSwap, IconYouTube } from '../components/Icons'
+import { EquipIcon, IconCheck, IconChevron, IconClose, IconInfo, IconList, IconPencil, IconNext, IconRewind, IconSkip, IconSwap, IconYouTube } from '../components/Icons'
 import { RestButton, RestTrack, useRestClock } from '../components/RestTimer'
 import { Btn, RollingNumber, Screen, Sheet } from '../components/UI'
 import { actions, doneAs, getState, pinKey, useStore, type ExStatus, type Session } from '../store'
@@ -19,13 +19,13 @@ type NextUp = { ex: Exercise; i: number; skipped: boolean; swapped: boolean }
 /** how the card changes: move (forward/back by position), skip (forward, old card drops), swap (replaced in place) */
 type Dir = { kind: 'move' | 'skip' | 'swap'; back: boolean }
 
-// Old card just fades (no movement) so two cards never visibly overlap; the new one follows a beat later
-// with a short, unhurried slide (tuned slower on request — it read as too abrupt on the phone). Transform strings keep it on the compositor.
+// The old card slides/fades out; the new one follows a beat later with a short slide. Kept under ~0.3s
+// (Emil: frequent actions must feel instant). Transform strings keep it on the compositor.
 const D = 40
 const at = (x: number, y = 0, scale = 1) => `translate3d(${x}px, ${y}px, 0) scale(${scale})`
 const cardVariants: Variants = {
   initial: ({ kind, back }: Dir) => (kind === 'swap' ? { opacity: 0, transform: at(0, 0, 1.04) } : { opacity: 0, transform: at(back ? -D : D) }),
-  animate: { opacity: 1, transform: at(0), transition: { duration: 0.45, ease: easeOut, delay: 0.12 } },
+  animate: { opacity: 1, transform: at(0), transition: { duration: 0.28, ease: easeOut, delay: 0.06 } },
   exit: ({ kind, back }: Dir) =>
     kind === 'skip'
       ? { opacity: 0, transform: at(0, 24), transition: { duration: 0.25, ease: easeOut } }
@@ -211,9 +211,11 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
             {allSetsDone && (
               <motion.span
                 aria-hidden
-                style={{ position: 'absolute', inset: 0, borderRadius: 14, boxShadow: '0 0 0 0 rgba(212,255,58,.6)' }}
-                animate={{ boxShadow: ['0 0 0 0 rgba(212,255,58,.55)', '0 0 0 10px rgba(212,255,58,0)'] }}
-                transition={{ duration: 1.2, repeat: 2, ease: easeOut }}
+                // one ring that grows and fades — transform + opacity only, so it runs on the compositor
+                style={{ position: 'absolute', inset: 0, borderRadius: 14, boxShadow: '0 0 0 2px rgba(212,255,58,.55)', pointerEvents: 'none' }}
+                initial={{ transform: 'scale(1)', opacity: 1 }}
+                animate={{ transform: 'scale(1.12)', opacity: 0 }}
+                transition={{ duration: 0.6, ease: easeOut }}
               />
             )}
             {othersPending ? 'Next' : 'Finish'} <IconNext size={19} />
@@ -764,8 +766,8 @@ function ExerciseCard({
 
       {meta.cue && (
         <div className="cue">
-          <span className="accent" style={{ flex: 'none', marginTop: 1 }}>
-            <IconCheck size={18} />
+          <span style={{ flex: 'none', color: 'var(--muted)', display: 'grid' }}>
+            <IconInfo size={18} />
           </span>
           <span>{meta.cue}</span>
         </div>
@@ -780,7 +782,7 @@ function ExerciseCard({
             key="skipped"
             className="skipped-card"
             initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
             exit={{ opacity: 0, y: 6, filter: 'blur(4px)', transition: { duration: 0.15, ease: easeOut } }}
             transition={enter}
             whileTap={{ scale: 0.98 }}
@@ -878,7 +880,7 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
 
   return (
     <div className="stepper">
-      <motion.button className="stepper-btn" whileTap={{ scale: 0.9 }} onClick={() => bump(-step)} aria-label={`Decrease by ${step} ${base}`}>
+      <motion.button className="stepper-btn" whileTap={{ scale: 0.95 }} transition={press} onClick={() => bump(-step)} aria-label={`Decrease by ${step} ${base}`}>
         <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
           <path d="M5 12h14" />
         </svg>
@@ -901,18 +903,30 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
                 key={value ? shown : `empty-${shown}`}
                 className="stepper-figure"
                 initial={{ opacity: 0, scale: 0.94, filter: 'blur(4px)' }}
-                animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                animate={{ opacity: 1, scale: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
                 exit={{ opacity: 0, scale: 0.94, filter: 'blur(4px)', transition: { duration: 0.15, ease: easeOut } }}
                 transition={{ duration: 0.25, ease: easeOut }}
               >
                 {value ? (
-                  <>
-                    {alt && <span className="stepper-approx">≈</span>}
-                    <RollingNumber value={fmtWeight(value)} />
+                  // the figure fills the field; this row keeps ≈, number and unit on one baseline
+                  <span className="stepper-row">
+                    {alt && (
+                      // ≈ arrives a beat after the number (it qualifies it) and leaves first
+                      <motion.span
+                        className="stepper-approx"
+                        initial={{ opacity: 0, transform: 'translate3d(6px, 0, 0) scale(0.7)', filter: 'blur(3px)' }}
+                        animate={{ opacity: 1, transform: 'translate3d(0px, 0, 0) scale(1)', filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
+                        exit={{ opacity: 0, transform: 'translate3d(6px, 0, 0) scale(0.7)', filter: 'blur(3px)', transition: { duration: 0.12, ease: easeOut } }}
+                        transition={{ duration: 0.25, ease: easeOut, delay: 0.12 }}
+                      >
+                        ≈
+                      </motion.span>
+                    )}
+                    <RollingNumber value={fmtWeight(value)} clip={false} travel={110} />
                     <span className="stepper-unit" style={{ color: alt ? 'var(--swap)' : 'var(--muted)' }}>
                       {shown}
                     </span>
-                  </>
+                  </span>
                 ) : (
                   <span style={{ fontFamily: 'var(--font)', fontSize: 16, fontWeight: 500, color: 'var(--muted)' }}>Tap to set ({shown})</span>
                 )}
@@ -939,7 +953,7 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
           />
         )}
       </div>
-      <motion.button className="stepper-btn plus" whileTap={{ scale: 0.9 }} onClick={() => bump(step)} aria-label={`Increase by ${step}`}>
+      <motion.button className="stepper-btn plus" whileTap={{ scale: 0.95 }} transition={press} onClick={() => bump(step)} aria-label={`Increase by ${step}`}>
         <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
           <path d="M5 12h14M12 5v14" />
         </svg>

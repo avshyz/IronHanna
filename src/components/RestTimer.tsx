@@ -1,8 +1,8 @@
-import { animate, AnimatePresence, motion, useAnimationFrame, useMotionValue, type MotionValue } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
 import { mmss } from '../lib/format'
 import { haptic } from '../lib/haptics'
-import { easeInOut, easeOut, springUI } from '../lib/motion'
+import { easeOut, springUI } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { Btn } from './UI'
 import { IconTimer } from './Icons'
@@ -13,51 +13,38 @@ export interface RestClock {
   /** track still on screen (includes the quick drain after ending early) */
   visible: boolean
   sec: number
-  /** 1 → 0 as the rest runs out; updated every frame without re-rendering */
-  progress: MotionValue<number>
+  /** absolute end time and length of the rest — the track animates itself from these */
+  endsAt: number | null
+  total: number
+  /** ending early: the bar is draining to the left */
+  draining: boolean
   /** end the rest early: the bar drains to the left, then the rest clears */
   stop: () => void
 }
 
+const DRAIN_MS = 320
+
 /**
  * Drives a rest countdown from an absolute end time (survives reloads).
- * React re-renders once per second; the progress motion value updates every frame.
- * Ticks for the last 3 seconds, beeps + haptic at zero, then calls onExpire after a short "Go!" beat.
+ * Nothing runs per frame: the seconds are checked 4×/s, and the track's bar is a single compositor
+ * animation (see RestTrack). Ticks for the last 3 seconds, beeps + haptic at zero, then calls onExpire
+ * after a short "Go!" beat.
  */
 export function useRestClock(endsAt: number | null, total: number, onExpire: () => void): RestClock {
-  const progress = useMotionValue(1)
-  // while a fill-in / drain animation owns the bar, the frame loop keeps its hands off
-  const scripted = useRef(false)
   const [draining, setDraining] = useState(false)
   const secsLeft = () => (endsAt == null ? 0 : Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)))
   const [sec, setSec] = useState(secsLeft)
   const lastSec = useRef<number | null>(null)
   const announced = useRef(endsAt != null && endsAt <= Date.now())
 
-  useAnimationFrame(() => {
-    if (endsAt == null) return
-    const rem = Math.max(0, (endsAt - Date.now()) / 1000)
-    if (!scripted.current) progress.set(total > 0 ? rem / total : 0)
-    const s = Math.ceil(rem)
-    if (s !== sec) setSec(s)
-  })
-
   useEffect(() => {
     // new rest started (or cleared): reset bookkeeping; an already-expired rest (after reload) stays silent
     announced.current = endsAt != null && endsAt <= Date.now()
     lastSec.current = null
     setSec(secsLeft())
-    if (endsAt != null && endsAt > Date.now()) {
-      // new rest: the bar sweeps in from the left, then hands over to the clock
-      scripted.current = true
-      progress.set(0)
-      const target = () => (total > 0 ? Math.max(0, (endsAt - Date.now()) / 1000) / total : 0)
-      const c = animate(progress, target(), { duration: 0.35, ease: easeOut, onComplete: () => (scripted.current = false) })
-      return () => {
-        c.stop()
-        scripted.current = false
-      }
-    }
+    if (endsAt == null) return
+    const t = setInterval(() => setSec(secsLeft()), 250)
+    return () => clearInterval(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [endsAt])
 
@@ -90,45 +77,78 @@ export function useRestClock(endsAt: number | null, total: number, onExpire: () 
 
   const stop = () => {
     if (draining) return
-    scripted.current = true
     setDraining(true)
-    let done = false
-    const finishDrain = () => {
-      if (done) return
-      done = true
-      scripted.current = false
+    // the track plays the drain; this just clears the rest once it's done (timers, not frames, so a
+    // backgrounded tab or locked phone can't leave the rest hanging)
+    setTimeout(() => {
       setDraining(false)
       onExpire()
-    }
-    // time "drains" out of the bar to the left, quickly
-    animate(progress, 0, { duration: 0.32, ease: easeInOut, onComplete: finishDrain })
-    // frames can stall (backgrounded tab / locked phone) — never leave the rest hanging
-    setTimeout(finishDrain, 380)
+    }, DRAIN_MS + 40)
   }
 
-  return { active: active && !draining, finished: finished && !draining, visible: active, sec, progress, stop }
+  return { active: active && !draining, finished: finished && !draining, visible: active, sec, endsAt, total, draining, stop }
 }
 
 /** Thin progress track along the top edge of the bottom bar (Spotify mini-player style). */
 export function RestTrack({ clock }: { clock: RestClock }) {
+  const fill = useRef<HTMLDivElement>(null)
+  const { endsAt, total, visible, draining } = clock
+
+  // the whole countdown is one Web Animation on the compositor: sweep in (350ms), then drain linearly to
+  // zero exactly when the rest ends — no JS per frame for the 1–3 minutes it runs
+  useEffect(() => {
+    const el = fill.current
+    if (!el || endsAt == null) return
+    const remMs = Math.max(0, endsAt - Date.now())
+    const totalMs = Math.max(1, total * 1000)
+    if (remMs <= 0) {
+      el.style.transform = 'scaleX(0)'
+      return
+    }
+    const sweep = Math.min(350, remMs)
+    const atSweepEnd = Math.max(0, remMs - sweep) / totalMs
+    const anim = el.animate(
+      [
+        { transform: 'scaleX(0)', easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+        { transform: `scaleX(${atSweepEnd})`, offset: sweep / remMs, easing: 'linear' },
+        { transform: 'scaleX(0)' },
+      ],
+      { duration: remMs, fill: 'forwards' },
+    )
+    return () => anim.cancel()
+  }, [endsAt, total, visible])
+
+  // ending early: from wherever the bar is right now, drain quickly to the left
+  useEffect(() => {
+    const el = fill.current
+    if (!el || !draining) return
+    const from = getComputedStyle(el).transform
+    el.getAnimations().forEach((a) => a.cancel())
+    el.animate([{ transform: from === 'none' ? 'scaleX(1)' : from }, { transform: 'scaleX(0)' }], {
+      duration: DRAIN_MS,
+      easing: 'cubic-bezier(0.77, 0, 0.175, 1)',
+      fill: 'forwards',
+    })
+  }, [draining])
+
   return (
     <AnimatePresence>
-      {clock.visible && (
+      {visible && (
         <motion.div
           key="track"
           className="rest-track"
-          initial={{ opacity: 0, scaleY: 0 }}
-          animate={{ opacity: 1, scaleY: 1 }}
-          exit={{ opacity: 0, transition: { duration: 0.3, ease: easeOut } }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0, transition: { duration: 0.18, ease: easeOut } }}
           transition={{ duration: 0.25, ease: easeOut }}
           aria-hidden
         >
-          <motion.div className="rest-track-fill" style={{ scaleX: clock.progress }} />
+          <div ref={fill} className="rest-track-fill" style={{ transform: 'scaleX(0)' }} />
           {clock.finished && (
             <motion.div
               className="rest-track-fill"
               style={{ transformOrigin: 'left' }}
-              initial={{ opacity: 0.9, scaleX: 1 }}
+              initial={{ opacity: 0.9 }}
               animate={{ opacity: 0 }}
               transition={{ duration: 0.8, ease: easeOut }}
             />
@@ -174,7 +194,7 @@ export function RestButton({
         <motion.span
           key={state}
           initial={{ opacity: 0, y: 10, filter: 'blur(2px)' }}
-          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+          animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
           exit={{ opacity: 0, y: -10, filter: 'blur(2px)', transition: { duration: 0.14, ease: easeOut } }}
           transition={state === 'done' ? springUI : { duration: 0.22, ease: easeOut }}
           style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}

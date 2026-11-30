@@ -67,7 +67,7 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
       <div className="stack" style={{ alignItems: 'center', textAlign: 'center', paddingTop: 8 }}>
         {weekDone ? <WeekBadge week={log.week} last={log.week >= TOTAL_WEEKS} /> : (
         <motion.div
-          initial={{ scale: 0.6, opacity: 0 }}
+          initial={{ scale: 0.85, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ ...springCelebrate, delay: 0.1 }}
           style={{ width: 112, height: 112, borderRadius: 99, background: 'var(--accent)', display: 'grid', placeItems: 'center', boxShadow: '0 0 80px rgba(212,255,58,.35)' }}
@@ -208,7 +208,7 @@ function WeekBadge({ week, last }: { week: number; last: boolean }) {
       <motion.div
         style={{ position: 'relative', textAlign: 'center', lineHeight: 1 }}
         initial={{ scale: 0.8, opacity: 0, filter: 'blur(6px)' }}
-        animate={{ scale: 1, opacity: 1, filter: 'blur(0px)' }}
+        animate={{ scale: 1, opacity: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
         transition={{ ...springCelebrate, delay: fillEnd + 0.05 }}
       >
         {last ? (

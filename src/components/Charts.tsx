@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { haptic } from '../lib/haptics'
 
 function useWidth<T extends HTMLElement>() {
@@ -106,7 +106,7 @@ export function LineChart({ points, height = 200, unit }: { points: LinePoint[];
               {points[points.length - 1].label}
             </text>
           )}
-          {area && <motion.path d={area} fill="url(#lc-fill)" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5, duration: 0.5 }} />}
+          {area && <motion.path d={area} fill="url(#lc-fill)" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2, duration: 0.3 }} />}
           {points.length > 1 && (
             <motion.path
               d={d}
@@ -117,7 +117,7 @@ export function LineChart({ points, height = 200, unit }: { points: LinePoint[];
               strokeLinecap="round"
               initial={{ pathLength: 0 }}
               animate={{ pathLength: 1 }}
-              transition={{ duration: 0.8, ease: [0.77, 0, 0.175, 1] }}
+              transition={{ duration: 0.5, ease: [0.77, 0, 0.175, 1] }}
             />
           )}
           {active != null && (
@@ -134,7 +134,7 @@ export function LineChart({ points, height = 200, unit }: { points: LinePoint[];
               strokeWidth="2"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              transition={{ duration: 0.2, delay: 0.15 + (i / Math.max(1, points.length)) * 0.6 }}
+              transition={{ duration: 0.2, delay: 0.1 + (i / Math.max(1, points.length)) * 0.4 }}
             />
           ))}
         </svg>
@@ -162,6 +162,11 @@ export function BarChart({
 }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [active, setActive] = useState<number | null>(null)
+  const [grown, setGrown] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setGrown(true), 30)
+    return () => clearTimeout(t)
+  }, [])
   const bottom = 22
   const top = 8
   const ih = height - bottom - top
@@ -173,7 +178,6 @@ export function BarChart({
         <svg width={width} height={height}>
           <line x1={0} x2={width} y1={top + ih} y2={top + ih} stroke="var(--line)" strokeWidth="0.5" />
           {bars.map((b, i) => {
-            const h = max > 0 ? (b.value / max) * ih : 0
             const bx = i * (bw + gap)
             const isHi = i === highlight
             return (
@@ -187,15 +191,6 @@ export function BarChart({
               >
                 <rect x={bx} y={top} width={bw} height={ih + bottom} fill="transparent" />
                 <rect x={bx} y={top} width={bw} height={ih} rx="4" fill="var(--surface-2)" />
-                <motion.rect
-                  x={bx}
-                  width={bw}
-                  rx="4"
-                  fill={isHi || active === i ? 'var(--accent)' : 'rgba(212,255,58,.55)'}
-                  initial={{ y: top + ih, height: 0 }}
-                  animate={{ y: top + ih - h, height: h }}
-                  transition={{ duration: 0.5, ease: [0.23, 1, 0.32, 1], delay: Math.min(0.04 * i, 0.24) }}
-                />
                 <text x={bx + bw / 2} y={height - 6} textAnchor="middle" fontSize="11" fill={isHi ? 'var(--text)' : 'var(--muted)'} fontWeight={isHi ? 600 : 400}>
                   {b.label}
                 </text>
@@ -204,6 +199,64 @@ export function BarChart({
           })}
         </svg>
       )}
+      {/* the bars themselves are HTML layered over the SVG so their grow-in is a compositor-only scaleY:
+          each starts empty and shoots up (ease-in-out with a little overshoot), staggered left to right */}
+      {width > 0 &&
+        bars.map((b, i) => {
+          const h = max > 0 ? (b.value / max) * ih : 0
+          if (h <= 0) return null
+          const isHi = i === highlight
+          return (
+            <motion.div
+              key={i}
+              aria-hidden
+              style={{
+                position: 'absolute',
+                left: i * (bw + gap),
+                top: top + ih - h,
+                width: bw,
+                height: h,
+                borderRadius: 4,
+                background: isHi || active === i ? 'var(--accent)' : 'rgba(212,255,58,.55)',
+                transformOrigin: '50% 100%',
+                pointerEvents: 'none',
+              }}
+              // driven by `grown`, not `initial`: the tab switcher's AnimatePresence initial={false} would skip it
+              initial={false}
+              animate={{ transform: grown ? 'scaleY(1)' : 'scaleY(0)' }}
+              transition={grown ? { duration: 0.6, ease: [0.65, 0, 0.35, 1.35], delay: 0.1 + i * 0.06 } : { duration: 0 }}
+            />
+          )
+        })}
+      {/* the bars themselves are HTML layered over the SVG so their grow-in is a compositor-only scaleY:
+          each starts empty and shoots up (ease-in-out with a little overshoot), staggered left to right */}
+      {width > 0 &&
+        bars.map((b, i) => {
+          const h = max > 0 ? (b.value / max) * ih : 0
+          if (h <= 0) return null
+          const isHi = i === highlight
+          return (
+            <motion.div
+              key={i}
+              aria-hidden
+              style={{
+                position: 'absolute',
+                left: i * (bw + gap),
+                top: top + ih - h,
+                width: bw,
+                height: h,
+                borderRadius: 4,
+                background: isHi || active === i ? 'var(--accent)' : 'rgba(212,255,58,.55)',
+                transformOrigin: '50% 100%',
+                pointerEvents: 'none',
+              }}
+              // driven by `grown`, not `initial`: the tab switcher's AnimatePresence initial={false} would skip it
+              initial={false}
+              animate={{ transform: grown ? 'scaleY(1)' : 'scaleY(0)' }}
+              transition={grown ? { duration: 0.6, ease: [0.65, 0, 0.35, 1.35], delay: 0.1 + i * 0.06 } : { duration: 0 }}
+            />
+          )
+        })}
       {active != null && width > 0 && (
         <div className="chart-tip" style={{ left: Math.min(Math.max(active * (bw + gap) + bw / 2, 56), width - 56), top: top + ih - (max ? (bars[active].value / max) * ih : 0) }}>
           {bars[active].tip}
@@ -223,7 +276,7 @@ export function Sparkline({ values, width = 64, height = 26 }: { values: number[
   const [lx, ly] = pts[pts.length - 1]
   return (
     <svg width={width} height={height} aria-hidden>
-      <motion.path d={d} fill="none" stroke="var(--accent)" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.7 }} />
+      <motion.path d={d} fill="none" stroke="var(--accent)" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
       <circle cx={lx} cy={ly} r="2.5" fill="var(--accent)" />
     </svg>
   )

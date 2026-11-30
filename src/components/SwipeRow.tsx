@@ -1,10 +1,11 @@
 import { animate, motion, useMotionValue, useTransform } from 'framer-motion'
 import { useRef, type ReactNode } from 'react'
 import { haptic } from '../lib/haptics'
-import { easeOut, springRow } from '../lib/motion'
+import { easeOut, springRow, springUI } from '../lib/motion'
 import { IconTrash } from './Icons'
 
 const W = 84
+const TONE_BG = { danger: 'var(--danger)', accent: 'var(--accent)', neutral: 'var(--surface-3)' } as const
 
 export interface SwipeAction {
   label: string
@@ -46,15 +47,18 @@ export function SwipeRow({
   const dragged = useRef(false)
   const trailOpacity = useTransform(x, [-Math.max(trailW, 1), -24, 0], [1, 0.5, 0])
   const leadOpacity = useTransform(x, [0, 24, Math.max(leadW, 1)], [0, 0.5, 1])
-  // the action area is exactly as wide as the gap the row opens — nothing sits under the row,
-  // so no sliver of action colour can show at its edges or the list's rounded corners
-  const trailWidth = useTransform(x, (v) => Math.max(0, Math.ceil(-v)))
-  const leadWidth = useTransform(x, (v) => Math.max(0, Math.ceil(v)))
+  // the action strip spans the whole row and is clipped to exactly the gap the row opens — so no sliver
+  // of action colour shows at its edges or the list's rounded corners, and dragging never re-lays-out
+  // anything (clip-path, not width, per frame)
+  const trailClip = useTransform(x, (v) => `inset(0 0 0 calc(100% - ${Math.max(0, Math.ceil(-v))}px))`)
+  const leadClip = useTransform(x, (v) => `inset(0 calc(100% - ${Math.max(0, Math.ceil(v))}px) 0 0)`)
 
-  const settle = (side: Side, velocity = 0) => {
+  // bounce only when a finger threw it (drag/fling); taps settle without overshoot
+  const settle = (side: Side, velocity?: number) => {
     if (side !== open.current && side) haptic('select')
     open.current = side
-    animate(x, side === 'trailing' ? -trailW : side === 'leading' ? leadW : 0, { ...springRow, velocity })
+    const to = side === 'trailing' ? -trailW : side === 'leading' ? leadW : 0
+    animate(x, to, velocity === undefined ? springUI : { ...springRow, velocity })
   }
 
   const pick = (offset: number, velocity: number): Side => {
@@ -69,14 +73,18 @@ export function SwipeRow({
   const group = (actions: SwipeAction[], side: 'leading' | 'trailing') => (
     <motion.div
       className={`swipe-actions ${side}`}
-      style={{ width: side === 'trailing' ? trailWidth : leadWidth, opacity: side === 'trailing' ? trailOpacity : leadOpacity }}
+      style={{
+        clipPath: side === 'trailing' ? trailClip : leadClip,
+        opacity: side === 'trailing' ? trailOpacity : leadOpacity,
+        // over-swiping past the actions shows the outermost action's colour, never the row behind
+        background: TONE_BG[(side === 'trailing' ? actions[actions.length - 1] : actions[0]).tone],
+      }}
     >
-      {actions.map((a, i) => (
+      {actions.map((a) => (
         <button
           key={a.label}
           className={`swipe-action ${a.tone}`}
-          // over-swiping past the actions stretches the outermost one (like iOS) instead of exposing the row behind
-          style={{ width: W, flexGrow: (side === 'trailing' ? i === actions.length - 1 : i === 0) ? 1 : 0, flexShrink: 0 }}
+          style={{ width: W, flexShrink: 0 }}
           onClick={() => {
             haptic(a.tone === 'danger' ? 'warning' : 'select')
             settle(null)

@@ -22,14 +22,14 @@ import { weeklyStreak, weekStart } from '../lib/streak'
 // content cross-fades while the container's height morphs between the two sizes (one motion, not two)
 const resetSwap = {
   initial: { opacity: 0, filter: 'blur(4px)' },
-  animate: { opacity: 1, filter: 'blur(0px)', transition: { duration: 0.25, ease: easeOut, delay: 0.05 } },
+  animate: { opacity: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' }, transition: { duration: 0.25, ease: easeOut, delay: 0.05 } },
   exit: { opacity: 0, filter: 'blur(4px)', transition: { duration: 0.15, ease: easeOut } },
 }
 
 // the top slot's two cards (running workout ⇄ week/streak) cross-fade in place
 const slotSwap = {
   initial: { opacity: 0, scale: 0.97, filter: 'blur(6px)' },
-  animate: { opacity: 1, scale: 1, filter: 'blur(0px)', transition: { duration: 0.32, ease: easeOut } },
+  animate: { opacity: 1, scale: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' }, transition: { duration: 0.32, ease: easeOut } },
   exit: { opacity: 0, scale: 0.97, filter: 'blur(6px)', transition: { duration: 0.2, ease: easeOut } },
 }
 
@@ -77,9 +77,13 @@ function MorphHeight({ children, className, style }: { children: ReactNode; clas
 }
 
 // Home is seen every app open: one quick, staggered fade-up, nothing that loops
+// Home is remounted every time you navigate back to it; its entrance only plays the first time per launch
+let homeShownBefore = false
+
 const item = (i: number, base = 0) => ({
-  initial: { opacity: 0, y: 8 },
-  animate: { opacity: 1, y: 0 },
+  // transform strings → Motion runs these on the compositor (WAAPI), not the JS frame loop
+  initial: { opacity: 0, transform: 'translate3d(0, 8px, 0)' },
+  animate: { opacity: 1, transform: 'translate3d(0, 0px, 0)' },
   transition: { duration: 0.35, ease: easeOut, delay: base + stagger(i) },
 })
 
@@ -87,7 +91,11 @@ export function Home({ nav }: { nav: Nav }) {
   const program = useStore(lastProgram)
   const navTrans = useContext(NavCtx)
   // arriving from onboarding: onboarding dissolves first, then Home's sections fade up
-  const it = (i: number) => item(i, navTrans.fade ? 0.22 : 0)
+  const [firstShow] = useState(() => !homeShownBefore || !!navTrans.fade)
+  useEffect(() => {
+    homeShownBefore = true
+  }, [])
+  const it = (i: number) => (firstShow ? item(i, navTrans.fade ? 0.22 : 0) : { initial: false as const })
   const week = useStore((s) => s.week)!
   const liveSession = useStore((s) => s.session)
   // While Home is sliding away (e.g. you just started a workout), keep showing what was there: swapping the
@@ -143,7 +151,7 @@ export function Home({ nav }: { nav: Nav }) {
         // (driven by `mounted`, not `initial`: the app's AnimatePresence initial={false} skips initials on launch)
         <motion.button
           initial={false}
-          animate={mounted ? { opacity: 1, scale: 1, filter: 'blur(0px)' } : { opacity: 0, scale: 0.9, filter: 'blur(4px)' }}
+          animate={mounted ? { opacity: 1, scale: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' } } : { opacity: 0, scale: 0.9, filter: 'blur(4px)' }}
           transition={mounted ? { duration: 0.3, ease: easeOut, delay: 0.25 } : { duration: 0 }}
           className="icon-btn"
           aria-label="Settings"
@@ -175,6 +183,7 @@ export function Home({ nav }: { nav: Nav }) {
                   nav.go({ name: 'session' })
                 }}
               >
+                {firstShow && (
                 <motion.span
                   aria-hidden
                   style={{ position: 'absolute', inset: 0, background: 'linear-gradient(100deg, transparent 30%, rgba(255,255,255,.4) 50%, transparent 70%)' }}
@@ -182,9 +191,10 @@ export function Home({ nav }: { nav: Nav }) {
                   animate={{ x: '100%' }}
                   transition={{ duration: 1.1, delay: 0.5, ease: easeInOut }}
                 />
+                )}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14, position: 'relative' }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, opacity: 0.6 }}>Resume · {mins < 1 ? 'just started' : `started ${mins} min ago`}</div>
+                    <div style={{ fontSize: 13, fontWeight: 600, opacity: 0.6 }}>{mins < 1 ? 'Just started' : `Started ${mins} min ago`}</div>
                     <div className="display h2" style={{ marginTop: 2 }}>
                       {sw.title}
                     </div>
@@ -229,7 +239,7 @@ export function Home({ nav }: { nav: Nav }) {
                 exit={{ opacity: 0, transform: 'translate3d(0, -12px, 0)', transition: { duration: 0.18, ease: easeOut } }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                  <WeekRing done={doneDays.length} total={days.length} />
+                  <WeekRing done={doneDays.length} total={days.length} draw={firstShow} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="display h2">
                       {programDone ? 'Program complete' : weekDone ? `Week ${week} complete` : `Week ${week}`}
@@ -461,7 +471,7 @@ export function Home({ nav }: { nav: Nav }) {
                       <motion.span
                         key={done ? 'check' : 'num'}
                         initial={{ opacity: 0, scale: 0.5, filter: 'blur(3px)' }}
-                        animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                        animate={{ opacity: 1, scale: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
                         exit={{ opacity: 0, scale: 0.5, filter: 'blur(3px)', transition: { duration: 0.12 } }}
                         transition={springUI}
                         style={{ display: 'grid' }}
@@ -670,7 +680,7 @@ function ActionTile({ icon, title, sub, primary, onClick }: { icon: React.ReactN
   )
 }
 
-function WeekRing({ done, total }: { done: number; total: number }) {
+function WeekRing({ done, total, draw }: { done: number; total: number; draw: boolean }) {
   const r = 26
   const c = 2 * Math.PI * r
   const frac = total ? done / total : 0
@@ -688,9 +698,9 @@ function WeekRing({ done, total }: { done: number; total: number }) {
             strokeWidth="7"
             strokeLinecap="round"
             strokeDasharray={c}
-            initial={{ strokeDashoffset: c }}
+            initial={draw ? { strokeDashoffset: c } : false}
             animate={{ strokeDashoffset: c * (1 - frac) }}
-            transition={{ duration: 0.9, ease: easeInOut, delay: 0.15 }}
+            transition={{ duration: 0.5, ease: easeOut, delay: draw ? 0.15 : 0 }}
           />
         )}
       </svg>

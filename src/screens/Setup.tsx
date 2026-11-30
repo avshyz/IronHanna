@@ -8,7 +8,7 @@ import { Btn, Screen, spring } from '../components/UI'
 import { actions, getState } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
-import { easeInOut, easeOut, enter } from '../lib/motion'
+import { easeOut, enter } from '../lib/motion'
 
 export type SetupMode = 'first' | 'week' | 'path'
 
@@ -37,7 +37,8 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
     setLift({ x: (parentW - el.offsetWidth * 1.6) / 2, y: window.innerHeight / 2 - (r.top + r.height / 2) - 40 })
     // both phases scheduled once, up front (keying this effect on `intro` cancelled the second timer)
     const t1 = setTimeout(() => setIntro('rise'), 1050)
-    const t2 = setTimeout(() => setIntro('done'), 1050 + 600)
+    // the spring has settled by ~0.7s; the rest of the screen comes in after that
+    const t2 = setTimeout(() => setIntro('done'), 1050 + 700)
     return () => {
       clearTimeout(t1)
       clearTimeout(t2)
@@ -59,7 +60,9 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
     initial: false as const,
     // clear the filter once shown: even blur(0px) makes a stacking context, which traps the week pill
     // inside its cell so it slides *under* the neighbouring cells
-    animate: revealed ? { opacity: 1, y: 0, filter: 'blur(0px)', transitionEnd: { filter: 'none' } } : { opacity: 0, y: 14, filter: 'blur(4px)' },
+    animate: revealed
+      ? { opacity: 1, transform: 'translate3d(0, 0px, 0)', filter: 'blur(0px)', transitionEnd: { filter: 'none', transform: 'none' } }
+      : { opacity: 0, transform: 'translate3d(0, 14px, 0)', filter: 'blur(4px)' },
     transition: revealed ? { duration: 0.35, ease: easeOut, delay: Math.min(i * 0.04, 0.3) } : { duration: 0 },
   })
 
@@ -109,7 +112,16 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
           initial={false}
           animate={intro === 'logo' ? { x: lift.x, y: lift.y, scale: 1.6 } : { x: 0, y: 0, scale: 1 }}
           // placed in the middle instantly; only the rise is animated
-          transition={intro === 'logo' ? { duration: 0 } : { duration: 0.6, ease: easeInOut }}
+          transition={
+            intro === 'logo'
+              ? { duration: 0 }
+              : {
+                  // a real throw: launched upward with momentum, overshoots the header a touch and settles
+                  y: { type: 'spring', stiffness: 210, damping: 17, mass: 1.1, velocity: -900 },
+                  x: { type: 'spring', stiffness: 210, damping: 22, mass: 1.1 },
+                  scale: { type: 'spring', stiffness: 260, damping: 16, mass: 1.1 },
+                }
+          }
           style={{ originX: 0, originY: 0.5 }}
         >
           {/* same size and type as Home's title, sharing a layoutId: when onboarding ends it glides into place there */}
@@ -117,7 +129,7 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
             <LogoMark size={34} shown={started} />
             <motion.span
               initial={false}
-              animate={started ? { opacity: 1, x: 0, filter: 'blur(0px)' } : { opacity: 0, x: -8, filter: 'blur(6px)' }}
+              animate={started ? { opacity: 1, x: 0, filter: 'blur(0px)', transitionEnd: { filter: 'none' } } : { opacity: 0, x: -8, filter: 'blur(6px)' }}
               transition={started ? { duration: 0.4, ease: easeOut, delay: 0.45 } : { duration: 0 }}
             >
               IronHanna

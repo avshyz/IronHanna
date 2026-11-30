@@ -14,7 +14,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { createPortal } from 'react-dom'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
-import { easeDrawer, easeInOut, easeOut, exit as exitT, press as pressT, push as iosPush, dragSnap, springGesture, springUI } from '../lib/motion'
+import { easeDrawer, easeInOut, easeOut, press as pressT, push as iosPush, dragSnap, springGesture, springUI } from '../lib/motion'
 import { IconBack } from './Icons'
 
 /** default UI spring — critically damped, no overshoot on button-driven changes */
@@ -196,7 +196,7 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
       <div
         ref={scrollRef}
         className={`screen-scroll ${bottom ? 'has-bottom' : ''}`}
-        style={bottomGap != null ? ({ ['--bottom-gap' as string]: `${bottomGap}px`, transition: 'padding-bottom 0.25s' } as React.CSSProperties) : undefined}
+        style={bottomGap != null ? ({ ['--bottom-gap' as string]: `${bottomGap}px` } as React.CSSProperties) : undefined}
       >
         {large && title && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '2px 0 14px' }}>
@@ -263,7 +263,8 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
             className="backdrop-layer"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: { duration: 0.5, ease: easeDrawer } }}
-            exit={{ opacity: 0, transition: { duration: 0.42, ease: easeDrawer } }}
+            // a closing sheet's scrim must not swallow the next tap while it fades
+            exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: 0.3, ease: easeDrawer } }}
           >
             <motion.div className="backdrop" style={{ opacity: scrim }} onClick={onClose} />
           </motion.div>
@@ -272,7 +273,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
             className="sheet-wrap"
             initial={{ transform: 'translate3d(0, 100%, 0)' }}
             animate={{ transform: 'translate3d(0, 0%, 0)', transition: { duration: 0.5, ease: easeDrawer } }}
-            exit={{ transform: 'translate3d(0, 100%, 0)', transition: { duration: 0.42, ease: easeDrawer } }}
+            exit={{ transform: 'translate3d(0, 100%, 0)', pointerEvents: 'none', transition: { duration: 0.3, ease: easeDrawer } }}
           >
             {/* the visible sheet is the part you drag, so background and content move together */}
             <motion.div
@@ -336,14 +337,20 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
 
 /** A number that slides when it changes. */
 const rollVariants = {
-  // like an odometer: a bigger number drops in from above, a smaller one floats up from below
-  enter: (dir: number) => ({ y: `${-55 * dir}%`, opacity: 0 }),
-  center: { y: 0, opacity: 1 },
-  exit: (dir: number) => ({ y: `${55 * dir}%`, opacity: 0, transition: exitT }),
+  // like an odometer: a bigger number drops in from above, a smaller one floats up from below.
+  // transform strings so it runs on the compositor; fast, since +/- gets tapped several times in a row
+  enter: ({ dir, travel }: Roll) => ({ transform: `translate3d(0, ${-travel * dir}%, 0)`, opacity: 0 }),
+  center: { transform: 'translate3d(0, 0%, 0)', opacity: 1 },
+  exit: ({ dir, travel }: Roll) => ({ transform: `translate3d(0, ${travel * dir}%, 0)`, opacity: 0, transition: { duration: 0.15, ease: easeOut } }),
 }
+type Roll = { dir: number; travel: number }
 
-/** Number that rolls to its new value: down when it grows, up when it shrinks. */
-export function RollingNumber({ value, className = '' }: { value: string | number; className?: string }) {
+/**
+ * Number that rolls to its new value: down when it grows, up when it shrinks.
+ * `clip={false}` lets the digits roll out to whatever clips the parent (e.g. the weight field's rounded
+ * edge) instead of vanishing at the number's own line box; `travel` is how far they roll (% of their height).
+ */
+export function RollingNumber({ value, className = '', clip = true, travel = 55 }: { value: string | number; className?: string; clip?: boolean; travel?: number }) {
   // direction is decided when the value changes and kept until the next change
   const [state, setState] = useState({ value, dir: 1 })
   if (state.value !== value) {
@@ -355,16 +362,16 @@ export function RollingNumber({ value, className = '' }: { value: string | numbe
   return (
     // clip with clip-path, not overflow:hidden — Safari puts an overflow-clipped box's baseline at its
     // bottom edge, which knocks a unit next to it off the number's baseline
-    <span className={className} style={{ display: 'inline-grid', clipPath: 'inset(0 -0.2em)' }}>
-      <AnimatePresence mode="popLayout" initial={false} custom={dir}>
+    <span className={className} style={{ display: 'inline-grid', clipPath: clip ? 'inset(0 -0.2em)' : undefined }}>
+      <AnimatePresence mode="popLayout" initial={false} custom={{ dir, travel }}>
         <motion.span
           key={String(value)}
-          custom={dir}
+          custom={{ dir, travel }}
           variants={rollVariants}
           initial="enter"
           animate="center"
           exit="exit"
-          transition={springUI}
+          transition={{ duration: 0.2, ease: easeOut }}
           style={{ gridArea: '1/1' }}
         >
           {value}
@@ -412,8 +419,16 @@ export function Confetti({ count = 90, originY = 0.3 }: { count?: number; origin
             borderRadius: p.round ? 99 : 2,
             background: p.color,
           }}
-          initial={{ x: 0, y: 0, opacity: 1, rotate: 0, scale: 0.4 }}
-          animate={{ x: [0, p.x, p.x * 1.1], y: [0, p.y, p.y + p.fall], rotate: p.rot, opacity: [1, 1, 0], scale: 1 }}
+          // one transform string per keyframe, so Motion hands all ~100–230 pieces to the compositor
+          initial={{ transform: 'translate3d(0px, 0px, 0) rotate(0deg) scale(0.4)', opacity: 1 }}
+          animate={{
+            transform: [
+              'translate3d(0px, 0px, 0) rotate(0deg) scale(0.4)',
+              `translate3d(${p.x}px, ${p.y}px, 0) rotate(${p.rot * 0.32}deg) scale(1)`,
+              `translate3d(${p.x * 1.1}px, ${p.y + p.fall}px, 0) rotate(${p.rot}deg) scale(1)`,
+            ],
+            opacity: [1, 1, 0],
+          }}
           transition={{ duration: 2.4, delay: p.delay, times: [0, 0.32, 1], ease: ['easeOut', 'easeIn'] }}
         />
       ))}
