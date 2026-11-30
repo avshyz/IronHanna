@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { Btn, Confetti } from '../components/UI'
-import { sfx, unlockAudio } from '../lib/sound'
-import { Canvas } from './helpers'
+import { Btn, Confetti } from '../../components/UI'
+import { sfx, unlockAudio } from '../../lib/sound'
+import { Canvas } from '../helpers'
 
 const meta: Meta = { title: 'Components/Celebration' }
 export default meta

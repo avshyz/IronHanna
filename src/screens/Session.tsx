@@ -174,7 +174,7 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
       title={`${workout.title} · Week ${ses.week}`}
       scrollKey={idx}
       // keep the weight card snug above the bar; make room only while the skipped chip floats there
-      bottomGap={skippedOthers.length > 0 && !nextUp?.skipped ? 132 : 88}
+      bottomGap={88}
       left={
         <button className="icon-btn" style={{ width: 32, height: 32, marginLeft: 8 }} aria-label="Close workout" onClick={() => { haptic('tap'); sfx.back(); nav.back() }}>
           <IconClose size={16} />
@@ -197,30 +197,6 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
       bottom={
         <>
         <RestTrack clock={clock} />
-        {/* skipped sits with Swap/Skip: same thumb zone, same decision */}
-        <AnimatePresence>
-          {skippedOthers.length > 0 && !nextUp?.skipped && (
-            <motion.button
-              key="skipped"
-              className="chip chip-skip toolbar-float"
-              initial={{ opacity: 0, y: 8, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 8, scale: 0.96, transition: { duration: 0.15, ease: easeOut } }}
-              transition={enter}
-              whileTap={{ scale: 0.97 }}
-              onClick={() => {
-                haptic('tap')
-                if (skippedOthers.length === 1) jumpTo(skippedOthers[0])
-                else setSheet('overview')
-              }}
-              aria-label={`${skippedOthers.length} skipped — go back`}
-            >
-              <IconRewind size={14} />
-              <RollingNumber value={skippedOthers.length} /> {ses.status[idx] === 'skipped' ? 'other ' : ''}skipped · do {skippedOthers.length === 1 ? 'it' : 'them'} now
-              <IconChevron size={13} />
-            </motion.button>
-          )}
-        </AnimatePresence>
         <div className="toolbar-inner">
           <Btn className="btn btn-secondary" onClick={() => setSheet('swap')} aria-label="Swap or skip this exercise">
             <IconSwap size={18} /> Swap
@@ -263,6 +239,18 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
               wasSkipped={ses.status[idx] === 'skipped'}
               sessionStart={ses.startedAt}
               nextUp={nextUp}
+              skippedOthers={
+                skippedOthers.length > 0 && !nextUp?.skipped
+                  ? {
+                      names: skippedOthers.map((i) => prettyName(exAt(i).name)),
+                      onPress: () => {
+                        haptic('tap')
+                        if (skippedOthers.length === 1) jumpTo(skippedOthers[0])
+                        else setSheet('overview')
+                      },
+                    }
+                  : undefined
+              }
               onJump={jumpTo}
               swappedFrom={ex.name !== planned.name ? planned.name : undefined}
               pinned={pins[pinKey(ses.program, ses.day, planned.name)] === ex.name}
@@ -628,7 +616,7 @@ function ExerciseRow({
       </div>
       {current && (
         <span className="chip" style={{ height: 22, fontSize: 11, background: 'var(--accent-soft)', color: 'var(--accent)' }}>
-          Now
+          Current
         </span>
       )}
     </button>
@@ -640,6 +628,7 @@ function ExerciseCard({
   wasSkipped,
   sessionStart,
   nextUp,
+  skippedOthers,
   onJump,
   swappedFrom,
   pinned,
@@ -648,6 +637,8 @@ function ExerciseCard({
   onCloseNote,
   pinnedAlt,
 }: {
+  skippedOthers?: { names: string[]; onPress: () => void }
+
   ex: Exercise
   wasSkipped: boolean
   sessionStart: number
@@ -782,6 +773,40 @@ function ExerciseCard({
 
       <div style={{ flex: 1, minHeight: 4 }} />
 
+      {/* exercises you skipped earlier: their own card, right above what's next */}
+      <AnimatePresence initial={false}>
+        {skippedOthers && (
+          <motion.button
+            key="skipped"
+            className="skipped-card"
+            initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, y: 6, filter: 'blur(4px)', transition: { duration: 0.15, ease: easeOut } }}
+            transition={enter}
+            whileTap={{ scale: 0.98 }}
+            onClick={skippedOthers.onPress}
+          >
+            <span className="skipped-card-icon">
+              <IconRewind size={18} />
+            </span>
+            <span className="grow" style={{ minWidth: 0, textAlign: 'left' }}>
+              <span className="skipped-card-label">
+                <RollingNumber value={skippedOthers.names.length} /> skipped
+              </span>
+              {/* the first by name, the rest as a count that never gets cut off */}
+              <span className="skipped-card-names">
+                <span className="skipped-card-names-text">{skippedOthers.names[0]}</span>
+                {skippedOthers.names.length > 1 && <span className="skipped-card-more">+{skippedOthers.names.length - 1} more</span>}
+              </span>
+            </span>
+            <span className="skipped-card-cta">
+              Do {skippedOthers.names.length === 1 ? 'it' : 'them'} now
+              <IconChevron size={13} />
+            </span>
+          </motion.button>
+        )}
+      </AnimatePresence>
+
       {nextUp && (
         <NextUpCard
           ex={nextUp.ex}
@@ -869,31 +894,31 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
           }}
           aria-label={value ? `Weight ${value} ${shown}, tap to type` : 'Tap to type a weight'}
         >
-          {value ? (
-            <>
-              {/* switching unit cross-fades the whole figure in place (no layout shuffling); +/- only rolls the number */}
-              <span className="stepper-figure-slot">
-                <AnimatePresence initial={false}>
-                  <motion.span
-                    key={shown}
-                    className="stepper-figure"
-                    initial={{ opacity: 0, scale: 0.94, filter: 'blur(4px)' }}
-                    animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-                    exit={{ opacity: 0, scale: 0.94, filter: 'blur(4px)', transition: { duration: 0.15, ease: easeOut } }}
-                    transition={{ duration: 0.25, ease: easeOut }}
-                  >
+          {/* empty ⇄ number and kg ⇄ lb both cross-fade in place (no layout shuffling); +/- only rolls the number */}
+          <span className="stepper-figure-slot">
+            <AnimatePresence initial={false}>
+              <motion.span
+                key={value ? shown : `empty-${shown}`}
+                className="stepper-figure"
+                initial={{ opacity: 0, scale: 0.94, filter: 'blur(4px)' }}
+                animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, scale: 0.94, filter: 'blur(4px)', transition: { duration: 0.15, ease: easeOut } }}
+                transition={{ duration: 0.25, ease: easeOut }}
+              >
+                {value ? (
+                  <>
                     {alt && <span className="stepper-approx">≈</span>}
                     <RollingNumber value={fmtWeight(value)} />
                     <span className="stepper-unit" style={{ color: alt ? 'var(--swap)' : 'var(--muted)' }}>
                       {shown}
                     </span>
-                  </motion.span>
-                </AnimatePresence>
-              </span>
-            </>
-          ) : (
-            <span style={{ fontFamily: 'var(--font)', fontSize: 16, fontWeight: 500, color: 'var(--muted)' }}>Tap to set ({shown})</span>
-          )}
+                  </>
+                ) : (
+                  <span style={{ fontFamily: 'var(--font)', fontSize: 16, fontWeight: 500, color: 'var(--muted)' }}>Tap to set ({shown})</span>
+                )}
+              </motion.span>
+            </AnimatePresence>
+          </span>
           <span className="stepper-edit" aria-hidden>
             <IconPencil size={14} />
           </span>

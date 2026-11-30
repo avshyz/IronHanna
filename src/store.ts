@@ -71,6 +71,8 @@ export interface State {
   cycleStart: Partial<Record<ProgramId, number>>
   history: LogEntry[]
   sessions: SessionLog[]
+  /** calendar weeks (Monday 00:00 timestamps) covered by an approved streak freeze */
+  freezes: number[]
 }
 
 const KEY = 'ironhanna:v1'
@@ -87,6 +89,7 @@ const initial: State = {
   cycleStart: {},
   history: [],
   sessions: [],
+  freezes: [],
 }
 
 function load(): State {
@@ -276,6 +279,11 @@ export const actions = {
       completed: { ...s.completed, [ses.program]: { ...prog, [ses.week]: [...days].sort() } },
     })
     return log
+  },
+
+  /** keep the streak alive through the calendar week starting at `weekStart` */
+  freezeWeek(weekStart: number) {
+    setState((s) => ({ freezes: [...new Set([...(s.freezes ?? []), weekStart])] }))
   },
 
   /** always do `alt` instead of `planned` in this workout (null = stop) */

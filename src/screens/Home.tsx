@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Nav } from '../App'
 import { estimateMinutes, PROGRAMS, prettyName, TOTAL_WEEKS, type ProgramId, type Workout } from '../data'
-import { bodyFocusFor, IconChart, WorkoutIcon, type BodyFocus, IconCheck, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus } from '../components/Icons'
+import { bodyFocusFor, IconChart, IconFire, IconHeart, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus } from '../components/Icons'
 import { Btn, Screen, Sheet, spring, Switch } from '../components/UI'
 import { actions, lastProgram, useStore, type Session, type SessionLog } from '../store'
 import { fmtDay, fmtDuration } from '../lib/format'
@@ -15,6 +15,76 @@ import { easeInOut, easeOut, stagger } from '../lib/motion'
 import { useStartWorkout } from '../lib/useStartWorkout'
 import { SwipeRow } from '../components/SwipeRow'
 import { WorkoutPreviewSheet } from '../components/WorkoutPreview'
+import { WeekRow, type WeekRowData } from '../components/WeekRow'
+import { weeklyStreak } from '../lib/streak'
+
+// content cross-fades while the container's height morphs between the two sizes (one motion, not two)
+const resetSwap = {
+  initial: { opacity: 0, filter: 'blur(4px)' },
+  animate: { opacity: 1, filter: 'blur(0px)', transition: { duration: 0.25, ease: easeOut, delay: 0.05 } },
+  exit: { opacity: 0, filter: 'blur(4px)', transition: { duration: 0.15, ease: easeOut } },
+}
+
+// the top slot's two cards (running workout ⇄ week/streak) cross-fade in place
+const slotSwap = {
+  initial: { opacity: 0, scale: 0.97, filter: 'blur(6px)' },
+  animate: { opacity: 1, scale: 1, filter: 'blur(0px)', transition: { duration: 0.32, ease: easeOut } },
+  exit: { opacity: 0, scale: 0.97, filter: 'blur(6px)', transition: { duration: 0.2, ease: easeOut } },
+}
+
+function StreakLine({ streak, onFreeze }: { streak: ReturnType<typeof weeklyStreak> | null; onFreeze: () => void }) {
+  if (!streak) return null
+  const { weeks } = streak
+  return (
+    <>
+      <div className="footnote" style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 5, color: weeks > 0 ? 'var(--skip)' : undefined }}>
+        {weeks > 0 && <IconFire size={15} />}
+        <span style={{ minWidth: 0, fontWeight: weeks > 0 ? 600 : undefined }}>
+          {weeks > 0 ? `${weeks} week${weeks === 1 ? '' : 's'} in a row!` : 'Working on the first week of your streak'}
+          {streak.thisWeekFrozen && <span style={{ color: 'var(--swap)', fontWeight: 500 }}> · frozen this week</span>}
+        </span>
+      </div>
+      {/* not enough days left to hit the target: the streak would break on Monday */}
+      {streak.inDanger && (
+        <button
+          className="streak-danger"
+          onClick={() => {
+            haptic('warning')
+            onFreeze()
+          }}
+        >
+          Streak in danger · get a freeze
+          <IconChevron size={12} />
+        </button>
+      )}
+    </>
+  )
+}
+
+/** Animates its height to fit whatever it holds. */
+function MorphHeight({ children, className, style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
+  const inner = useRef<HTMLDivElement>(null)
+  const [h, setH] = useState<number | 'auto'>('auto')
+  useLayoutEffect(() => {
+    const el = inner.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setH(el.offsetHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  // also measure right after every render, so a content swap starts the morph on the same frame
+  useLayoutEffect(() => {
+    const el = inner.current
+    if (el && el.offsetHeight !== h) setH(el.offsetHeight)
+  })
+  return (
+    <motion.div className={className} style={{ ...style, overflow: 'hidden' }} initial={false} animate={{ height: h }} transition={{ duration: 0.32, ease: easeOut }}>
+      <div ref={inner} style={{ position: 'relative' }}>
+        {children}
+      </div>
+    </motion.div>
+  )
+}
 
 // Home is seen every app open: one quick, staggered fade-up, nothing that loops
 const item = (i: number) => ({
@@ -52,6 +122,9 @@ export function Home({ nav }: { nav: Nav }) {
   const sDone = session ? session.status.filter((x) => x === 'done').length : 0
   const mins = session ? Math.round((Date.now() - session.startedAt) / 60000) : 0
   const current = session && sw ? sw.exercises[session.current] : null
+  const freezes = useStore((s) => s.freezes ?? [])
+  const streak = program ? weeklyStreak(sessions, program, freezes) : null
+  const [freezeAsk, setFreezeAsk] = useState(false)
 
   return (
     <Screen
@@ -72,149 +145,139 @@ export function Home({ nav }: { nav: Nav }) {
         </button>
       }
     >
-      {/* week card — when the week is done it becomes the way into the next one */}
-      <motion.div {...item(0)} className="card" style={{ padding: 18, overflow: 'hidden' }}>
-        <AnimatePresence mode="popLayout" initial={false}>
-          <motion.div
-            key={`${week}-${weekDone}`}
-            initial={{ opacity: 0, transform: 'translate3d(0, 12px, 0)' }}
-            animate={{ opacity: 1, transform: 'translate3d(0, 0px, 0)', transition: { duration: 0.35, ease: easeOut } }}
-            exit={{ opacity: 0, transform: 'translate3d(0, -12px, 0)', transition: { duration: 0.18, ease: easeOut } }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-              <WeekRing done={doneDays.length} total={days.length} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="footnote" style={{ textTransform: 'uppercase' }}>
-                  {program ? PROGRAMS[program].name : 'Fundamentals'}
-                </div>
-                <div className="display h2" style={{ marginTop: 2 }}>
-                  {programDone ? 'Program complete' : weekDone ? `Week ${week} complete` : `Week ${week}`}
-                </div>
-                <div className="footnote" style={{ marginTop: 4 }}>
-                  {programDone
-                    ? 'All 8 weeks done. Run it again or try another path.'
-                    : weekDone
-                      ? 'Every workout this week is done 🎉'
-                      : `${doneDays.length} of ${days.length} workouts done`}
-                </div>
-              </div>
-            </div>
-
-            {weekDone && !programDone && (
+      {/* one slot at the top: the running workout when there is one, otherwise the week + streak card.
+          Swapping (start, discard) cross-fades the two while the slot's height morphs between them. */}
+      <motion.div {...item(0)}>
+      <MorphHeight>
+        <AnimatePresence initial={false} mode="popLayout">
+        {session && sw ? (
+          <motion.div key="resume" {...slotSwap}>
               <Btn
-                className="btn btn-primary btn-block"
-                style={{ marginTop: 16 }}
-                hapticKind="success"
+                hapticKind="select"
+                press={0.97}
+                className="card"
+                style={{ width: '100%', textAlign: 'left', padding: 18, background: 'var(--accent)', color: 'var(--accent-ink)', position: 'relative', overflow: 'hidden' }}
                 onClick={() => {
                   sfx.next()
-                  actions.setWeek(week + 1)
+                  nav.go({ name: 'session' })
                 }}
               >
-                Start Week {week + 1} <IconNext size={18} />
+                <motion.span
+                  aria-hidden
+                  style={{ position: 'absolute', inset: 0, background: 'linear-gradient(100deg, transparent 30%, rgba(255,255,255,.4) 50%, transparent 70%)' }}
+                  initial={{ x: '-100%' }}
+                  animate={{ x: '100%' }}
+                  transition={{ duration: 1.1, delay: 0.5, ease: easeInOut }}
+                />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14, position: 'relative' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, opacity: 0.6 }}>Resume · {mins < 1 ? 'just started' : `started ${mins} min ago`}</div>
+                    <div className="display h2" style={{ marginTop: 2 }}>
+                      {sw.title}
+                    </div>
+                    <div style={{ fontSize: 14, fontWeight: 500, marginTop: 4, opacity: 0.75, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {sDone}/{sw.exercises.length} done{current ? ` · ${prettyName(current.name)}` : ''}
+                    </div>
+                    <div style={{ display: 'flex', gap: 3, marginTop: 12 }}>
+                      {session.status.map((st, i) => (
+                        <span
+                          key={i}
+                          style={{ flex: 1, height: 4, borderRadius: 9, background: st === 'done' ? 'var(--accent-ink)' : st === 'skipped' ? '#c56a00' : 'rgba(0,0,0,.18)' }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <span style={{ width: 50, height: 50, borderRadius: 99, background: 'var(--accent-ink)', color: 'var(--accent)', display: 'grid', placeItems: 'center', flex: 'none' }}>
+                    <IconPlay size={22} />
+                  </span>
+                </div>
               </Btn>
-            )}
-
-            {programDone && program && (
-              <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-                <Btn
-                  className="btn btn-primary grow"
-                  hapticKind="success"
+              <div className="center">
+                <button
+                  className="footnote"
+                  style={{ padding: '10px 12px' }}
                   onClick={() => {
-                    sfx.next()
-                    actions.restartProgram(program)
+                    haptic('tap')
+                    setConfirmDiscard(true)
                   }}
                 >
-                  Run it again
-                </Btn>
-                <Btn className="btn btn-secondary grow" onClick={() => nav.go({ name: 'setup', mode: 'path' })}>
-                  Switch path
-                </Btn>
+                  Discard this workout
+                </button>
               </div>
-            )}
-
-            {staleDays != null && (
-              <button
-                className="nudge"
-                onClick={() => {
-                  haptic('select')
-                  sfx.next()
-                  actions.setWeek(week + 1)
-                }}
-              >
-                <span>
-                  Week {week} started {staleDays} days ago — move on to week {week + 1}?
-                </span>
-                <IconChevron size={14} />
-              </button>
-            )}
           </motion.div>
-        </AnimatePresence>
-      </motion.div>
+        ) : (
+          <motion.div key="week" {...slotSwap} className="card" style={{ padding: 18, overflow: 'hidden' }}>
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.div
+                key={`${week}-${weekDone}`}
+                initial={{ opacity: 0, transform: 'translate3d(0, 12px, 0)' }}
+                animate={{ opacity: 1, transform: 'translate3d(0, 0px, 0)', transition: { duration: 0.35, ease: easeOut } }}
+                exit={{ opacity: 0, transform: 'translate3d(0, -12px, 0)', transition: { duration: 0.18, ease: easeOut } }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                  <WeekRing done={doneDays.length} total={days.length} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="display h2">
+                      {programDone ? 'Program complete' : weekDone ? `Week ${week} complete` : `Week ${week}`}
+                    </div>
+                    <StreakLine streak={streak} onFreeze={() => setFreezeAsk(true)} />
+                  </div>
+                </div>
 
-      {/* collapses smoothly on discard so everything below slides up instead of jumping */}
-      <AnimatePresence initial={false}>
-      {session && sw && (
-        <motion.div
-          key="resume"
-          {...item(1)}
-          exit={{ opacity: 0, height: 0, marginTop: 0, transition: { duration: 0.34, ease: easeInOut } }}
-          style={{ marginTop: 12, overflow: 'hidden' }}
-        >
-          <Btn
-            hapticKind="select"
-            press={0.97}
-            className="card"
-            style={{ width: '100%', textAlign: 'left', padding: 18, background: 'var(--accent)', color: 'var(--accent-ink)', position: 'relative', overflow: 'hidden' }}
-            onClick={() => {
-              sfx.next()
-              nav.go({ name: 'session' })
-            }}
-          >
-            <motion.span
-              aria-hidden
-              style={{ position: 'absolute', inset: 0, background: 'linear-gradient(100deg, transparent 30%, rgba(255,255,255,.4) 50%, transparent 70%)' }}
-              initial={{ x: '-100%' }}
-              animate={{ x: '100%' }}
-              transition={{ duration: 1.1, delay: 0.5, ease: easeInOut }}
-            />
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, position: 'relative' }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 600, opacity: 0.6 }}>Resume · {mins < 1 ? 'just started' : `started ${mins} min ago`}</div>
-                <div className="display h2" style={{ marginTop: 2 }}>
-                  {sw.title}
-                </div>
-                <div style={{ fontSize: 14, fontWeight: 500, marginTop: 4, opacity: 0.75, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {sDone}/{sw.exercises.length} done{current ? ` · ${prettyName(current.name)}` : ''}
-                </div>
-                <div style={{ display: 'flex', gap: 3, marginTop: 12 }}>
-                  {session.status.map((st, i) => (
-                    <span
-                      key={i}
-                      style={{ flex: 1, height: 4, borderRadius: 9, background: st === 'done' ? 'var(--accent-ink)' : st === 'skipped' ? '#c56a00' : 'rgba(0,0,0,.18)' }}
-                    />
-                  ))}
-                </div>
-              </div>
-              <span style={{ width: 50, height: 50, borderRadius: 99, background: 'var(--accent-ink)', color: 'var(--accent)', display: 'grid', placeItems: 'center', flex: 'none' }}>
-                <IconPlay size={22} />
-              </span>
-            </div>
-          </Btn>
-          <div className="center">
-            <button
-              className="footnote"
-              style={{ padding: '10px 12px' }}
-              onClick={() => {
-                haptic('tap')
-                setConfirmDiscard(true)
-              }}
-            >
-              Discard this workout
-            </button>
-          </div>
-        </motion.div>
-      )}
-      </AnimatePresence>
+                {weekDone && !programDone && (
+                  <Btn
+                    className="btn btn-primary btn-block"
+                    style={{ marginTop: 16 }}
+                    hapticKind="success"
+                    onClick={() => {
+                      sfx.next()
+                      actions.setWeek(week + 1)
+                    }}
+                  >
+                    Start Week {week + 1} <IconNext size={18} />
+                  </Btn>
+                )}
+
+                {programDone && program && (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+                    <Btn
+                      className="btn btn-primary grow"
+                      hapticKind="success"
+                      onClick={() => {
+                        sfx.next()
+                        actions.restartProgram(program)
+                      }}
+                    >
+                      Run it again
+                    </Btn>
+                    <Btn className="btn btn-secondary grow" onClick={() => nav.go({ name: 'setup', mode: 'path' })}>
+                      Switch path
+                    </Btn>
+                  </div>
+                )}
+
+                {staleDays != null && (
+                  <button
+                    className="nudge"
+                    onClick={() => {
+                      haptic('select')
+                      sfx.next()
+                      actions.setWeek(week + 1)
+                    }}
+                  >
+                    <span>
+                      Week {week} started {staleDays} days ago — move on to week {week + 1}?
+                    </span>
+                    <IconChevron size={14} />
+                  </button>
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </motion.div>
+        )}
+        </AnimatePresence>
+      </MorphHeight>
+      </motion.div>
 
       {/* this week: your path's workouts in order, then anything extra you did (redos, other routines) */}
       {program && (
@@ -287,6 +350,32 @@ export function Home({ nav }: { nav: Nav }) {
       </div>
 
       {confirmSheet}
+      {/* streak freeze: needs sign-off */}
+      <Sheet open={freezeAsk} onClose={() => setFreezeAsk(false)}>
+        <div style={{ color: 'var(--swap)', marginTop: 8, display: 'grid', placeItems: 'center' }}>
+          <IconFire size={40} />
+        </div>
+        <div className="sheet-title center">Streak freeze</div>
+        <p className="muted center" style={{ margin: '6px 8px 0', fontSize: 15, lineHeight: 1.4 }}>
+          To get a streak freeze, call Avishay, tell him you love him, and ask him if he approves of a streak freeze.
+        </p>
+        <div className="stack gap-8" style={{ marginTop: 20 }}>
+          <Btn
+            className="btn btn-love btn-block"
+            hapticKind="success"
+            onClick={() => {
+              if (streak) actions.freezeWeek(streak.thisWeek)
+              sfx.next()
+              setFreezeAsk(false)
+            }}
+          >
+            <IconHeart size={18} /> He approved
+          </Btn>
+          <Btn className="btn btn-secondary btn-block" onClick={() => setFreezeAsk(false)}>
+            I’ll do that later
+          </Btn>
+        </div>
+      </Sheet>
       <WorkoutPreviewSheet target={preview} week={week} onClose={() => setPreview(null)} onStart={choose} />
 
       {/* delete a logged workout — always confirm */}
@@ -348,21 +437,6 @@ export function Home({ nav }: { nav: Nav }) {
   )
 }
 
-type WeekRowData = {
-  key: string
-  program: ProgramId
-  day: number
-  title: string
-  /** routine name, shown when it isn't your path */
-  routine?: string
-  state: 'done' | 'todo' | 'next' | 'active'
-  sub: string
-  /** exercises left undone in that workout (swaps count as done) */
-  skipped?: number
-  /** the logged workout behind a done row — swipe left to delete it */
-  log?: SessionLog
-  focus: BodyFocus
-}
 
 /** Path workouts in order (✓ + date of the first time), then extra sessions this week in date order, then a running one. */
 function buildWeekRows(
@@ -432,44 +506,6 @@ function buildWeekRows(
   return rows
 }
 
-function WeekRow({ row, onClick }: { row: WeekRowData; onClick?: () => void }) {
-  const { state } = row
-  // inside a SwipeRow the row itself handles taps, so render a plain container
-  const Tag = onClick ? 'button' : 'div'
-  return (
-    <Tag className="cell" style={{ minHeight: 58 }} onClick={onClick}>
-      <span
-        className="cell-icon"
-        style={{
-          background: state === 'done' ? 'var(--accent)' : state === 'next' || state === 'active' ? 'var(--accent-soft)' : 'var(--surface-2)',
-          color: state === 'done' ? 'var(--accent-ink)' : 'var(--accent)',
-        }}
-      >
-        {state === 'done' ? <IconCheck size={16} /> : <WorkoutIcon focus={row.focus} size={24} />}
-      </span>
-      <div className="grow" style={{ minWidth: 0 }}>
-        <div className="cell-title" style={{ fontSize: 16, fontWeight: state === 'next' || state === 'active' ? 600 : 400 }}>
-          {row.title}
-          {row.routine && <span className="footnote"> · {row.routine}</span>}
-        </div>
-        <div className="cell-sub" style={state === 'active' ? { color: 'var(--accent)' } : undefined}>
-          {row.sub}
-          {!!row.skipped && <span style={{ color: 'var(--skip)' }}> · {row.skipped} skipped</span>}
-        </div>
-      </div>
-      {state === 'active' ? (
-        <span className="chip" style={{ height: 26, fontSize: 12, background: 'var(--accent-soft)', color: 'var(--accent)', fontWeight: 600 }}>
-          <IconPlay size={11} /> Resume
-        </span>
-      ) : (
-        /* tinted so the row reads as tappable (it opens the workout); a bit stronger on the one that's up next */
-        <span className="cell-chevron" style={{ color: 'var(--accent)', opacity: state === 'next' ? 1 : 0.7 }}>
-          <IconChevron size={16} />
-        </span>
-      )}
-    </Tag>
-  )
-}
 
 function ActionTile({ icon, title, sub, primary, onClick }: { icon: React.ReactNode; title: string; sub: string; primary?: boolean; onClick: () => void }) {
   return (
@@ -608,13 +644,18 @@ function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => v
         </button>
       </div>
 
-      <div className="list" style={{ marginTop: 24 }}>
+      {/* the button folds into the confirm panel: old one collapses/fades, new one opens/fades in */}
+      <MorphHeight className="list" style={{ marginTop: 24 }}>
+        <AnimatePresence initial={false} mode="popLayout">
         {!confirmReset ? (
-          <button className="cell" style={{ justifyContent: 'center', color: 'var(--danger)' }} onClick={() => { haptic('warning'); setConfirmReset(true) }}>
-            Reset All Data
-          </button>
+          <motion.div key="reset" {...resetSwap}>
+            <button className="cell" style={{ justifyContent: 'center', color: 'var(--danger)', width: '100%' }} onClick={() => { haptic('warning'); setConfirmReset(true) }}>
+              Reset All Data
+            </button>
+          </motion.div>
         ) : (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={spring} style={{ padding: 14 }} className="stack gap-12">
+          <motion.div key="confirm" {...resetSwap}>
+          <div style={{ padding: 14 }} className="stack gap-12">
             <div className="footnote center">Deletes weights, history and progress on this device. This can’t be undone.</div>
             <div style={{ display: 'flex', gap: 8 }}>
               <Btn className="btn btn-secondary grow" onClick={() => setConfirmReset(false)}>
@@ -632,9 +673,11 @@ function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => v
                 Delete
               </Btn>
             </div>
+          </div>
           </motion.div>
         )}
-      </div>
+        </AnimatePresence>
+      </MorphHeight>
     </Sheet>
   )
 }

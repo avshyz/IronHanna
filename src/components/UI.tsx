@@ -14,7 +14,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { createPortal } from 'react-dom'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
-import { easeDrawer, exit as exitT, press as pressT, push as iosPush, springUI } from '../lib/motion'
+import { easeDrawer, exit as exitT, press as pressT, push as iosPush, dragSnap, springGesture, springUI } from '../lib/motion'
 import { IconBack } from './Icons'
 
 /** default UI spring — critically damped, no overshoot on button-driven changes */
@@ -152,6 +152,7 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={{ left: 0, right: 1 }}
         dragMomentum={false}
+        dragTransition={dragSnap}
         onDragStart={() => moving(true)}
         onDragEnd={(_, info) => {
           if (back && (info.offset.x > 110 || info.velocity.x > 600)) back.onClick()
@@ -251,12 +252,12 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
             dragControls={controls}
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 1 }}
-            dragTransition={{ bounceStiffness: 500, bounceDamping: 40 }}
+            dragTransition={dragSnap}
             onDrag={(_, info) => scrim.set(Math.max(0, 1 - Math.max(0, info.offset.y) / 420))}
             onDragEnd={(_, info) => {
               // a flick is enough — distance OR velocity
               if (info.offset.y > 120 || info.velocity.y > 450) onClose()
-              else animate(scrim, 1, { duration: 0.2 })
+              else animate(scrim, 1, springGesture)
             }}
             >
               <div className="sheet-grabber-zone" onPointerDown={(e) => controls.start(e)}>
@@ -309,7 +310,9 @@ export function RollingNumber({ value, className = '' }: { value: string | numbe
   }
   const dir = state.dir
   return (
-    <span className={className} style={{ display: 'inline-grid', overflow: 'hidden', verticalAlign: 'bottom' }}>
+    // clip with clip-path, not overflow:hidden — Safari puts an overflow-clipped box's baseline at its
+    // bottom edge, which knocks a unit next to it off the number's baseline
+    <span className={className} style={{ display: 'inline-grid', clipPath: 'inset(0 -0.2em)' }}>
       <AnimatePresence mode="popLayout" initial={false} custom={dir}>
         <motion.span
           key={String(value)}

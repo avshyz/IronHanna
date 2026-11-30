@@ -58,6 +58,7 @@ export function seed(patch: Partial<State>) {
     session: null,
     cycleStart: {},
     pins: {},
+    freezes: [],
     ...sampleHistory(),
     ...patch,
   })

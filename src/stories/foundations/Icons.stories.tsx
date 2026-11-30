@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { EquipIcon, WorkoutIcon, type BodyFocus, IconBack, IconChart, IconCheck, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus, IconRewind, IconSkip, IconTimer, IconYouTube } from '../components/Icons'
-import type { Equipment as EquipmentType } from '../data'
-import { Canvas } from './helpers'
-import { metaFor, prettyName, PROGRAMS } from '../data'
+import { EquipIcon, WorkoutIcon, type BodyFocus, IconBack, IconChart, IconCheck, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus, IconRewind, IconSkip, IconTimer, IconYouTube } from '../../components/Icons'
+import type { Equipment as EquipmentType } from '../../data'
+import { Canvas } from '../helpers'
+import { metaFor, prettyName, PROGRAMS } from '../../data'
 
 const meta: Meta = { title: 'Foundations/Icons' }
 export default meta

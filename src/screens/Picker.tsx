@@ -1,8 +1,11 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { Fragment, useState } from 'react'
 import type { Nav } from '../App'
-import { estimateMinutes, prettyName, PROGRAM_IDS, PROGRAM_META, PROGRAMS, TOTAL_WEEKS, type ProgramId } from '../data'
-import { bodyFocusFor, WorkoutIcon, IconBack, IconCheck, IconChevron } from '../components/Icons'
+import { estimateMinutes, PROGRAM_IDS, PROGRAM_META, PROGRAMS, TOTAL_WEEKS, type ProgramId } from '../data'
+import { bodyFocusFor, IconBack, IconChevron, IconList } from '../components/Icons'
+import { SwipeRow } from '../components/SwipeRow'
+import { WeekRow, type WeekRowData } from '../components/WeekRow'
+import { WorkoutPreviewSheet } from '../components/WorkoutPreview'
 import { Btn, RollingNumber, Screen } from '../components/UI'
 import { actions, getState, lastProgram, useStore } from '../store'
 import { sfx } from '../lib/sound'
@@ -16,6 +19,7 @@ export function Picker({ nav }: { nav: Nav }) {
   const session = useStore((s) => s.session)
   const completed = useStore((s) => s.completed)
   const [weekDir, setWeekDir] = useState(1)
+  const [preview, setPreview] = useState<{ program: ProgramId; day: number; again?: boolean } | null>(null)
   // other routines stay tucked away unless you're mid-workout in one of them
   const [showOthers, setShowOthers] = useState(() => !!session && session.program !== lastProgram(getState()))
 
@@ -124,46 +128,35 @@ export function Picker({ nav }: { nav: Nav }) {
                     </span>
                   )}
                 </div>
-                {/* same grouped list as Home's "This week" */}
+                {/* same rows as Home's "This week": tap to start, swipe either way to look at the exercises */}
                 <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
                   {days.map((d, i) => {
                     const isDone = done.includes(i)
-                    const active = session && session.program === program && session.week === week && session.day === i
-                    const names = d.exercises.map((e) => prettyName(e.name))
+                    const active = !!session && session.program === program && session.week === week && session.day === i
+                    const next = si === 0 && !session && i === days.findIndex((_, j) => !done.includes(j))
+                    const row: WeekRowData = {
+                      key: `${program}-${i}`,
+                      program,
+                      day: i,
+                      title: d.title,
+                      state: isDone ? 'done' : active ? 'active' : next ? 'next' : 'todo',
+                      sub: active ? 'In progress' : `${d.exercises.length} exercises · ~${estimateMinutes(d)} min${isDone ? ' · Done' : ''}`,
+                      focus: bodyFocusFor(d.title),
+                    }
+                    const peek = { label: 'Exercises', icon: <IconList size={18} />, tone: 'accent' as const, onPress: () => setPreview({ program, day: i, again: isDone }) }
                     return (
-                      <Btn
-                        key={i}
-                        hapticKind="select"
-                        className="cell"
-                        style={{ minHeight: 58, width: '100%', textAlign: 'left' }}
-                        onClick={() => choose(program, i)}
+                      <SwipeRow
+                        key={row.key}
+                        onTap={() => {
+                          haptic('select')
+                          if (active) nav.replace({ name: 'session' })
+                          else choose(program, i)
+                        }}
+                        leading={peek}
+                        trailing={peek}
                       >
-                        <span
-                          className="cell-icon"
-                          style={{
-                            background: isDone ? 'var(--accent)' : active ? 'var(--accent-soft)' : 'var(--surface-2)',
-                            color: isDone ? 'var(--accent-ink)' : 'var(--accent)',
-                          }}
-                        >
-                          {isDone ? <IconCheck size={16} /> : <WorkoutIcon focus={bodyFocusFor(d.title)} size={24} />}
-                        </span>
-                        <div className="grow" style={{ minWidth: 0 }}>
-                          <div className="cell-title" style={{ fontSize: 16, fontWeight: active ? 600 : 400 }}>
-                            {d.title}
-                          </div>
-                          <div className="cell-sub" style={active ? { color: 'var(--accent)' } : undefined}>
-                            {active ? 'In progress · ' : ''}
-                            {d.exercises.length} exercises · ~{estimateMinutes(d)} min{isDone ? ' · Done' : ''}
-                          </div>
-                          <div className="cell-sub" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--dim)' }}>
-                            {names.slice(0, 3).join(' · ')}
-                            {names.length > 3 ? ` +${names.length - 3}` : ''}
-                          </div>
-                        </div>
-                        <span className="cell-chevron" style={{ color: 'var(--accent)', opacity: 0.7 }}>
-                          <IconChevron size={16} />
-                        </span>
-                      </Btn>
+                        <WeekRow row={row} />
+                      </SwipeRow>
                     )
                   })}
                 </div>
@@ -176,6 +169,7 @@ export function Picker({ nav }: { nav: Nav }) {
         </motion.div>
       </AnimatePresence>
 
+      <WorkoutPreviewSheet target={preview} week={week} onClose={() => setPreview(null)} onStart={choose} />
       {confirmSheet}
     </Screen>
   )

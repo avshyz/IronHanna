@@ -1,7 +1,7 @@
 import { animate, motion, useMotionValue, useTransform } from 'framer-motion'
 import { useRef, type ReactNode } from 'react'
 import { haptic } from '../lib/haptics'
-import { easeOut, springGesture } from '../lib/motion'
+import { easeOut, springRow } from '../lib/motion'
 import { IconTrash } from './Icons'
 
 const W = 84
@@ -54,7 +54,7 @@ export function SwipeRow({
   const settle = (side: Side, velocity = 0) => {
     if (side !== open.current && side) haptic('select')
     open.current = side
-    animate(x, side === 'trailing' ? -trailW : side === 'leading' ? leadW : 0, { ...springGesture, velocity })
+    animate(x, side === 'trailing' ? -trailW : side === 'leading' ? leadW : 0, { ...springRow, velocity })
   }
 
   const pick = (offset: number, velocity: number): Side => {
@@ -71,11 +71,12 @@ export function SwipeRow({
       className={`swipe-actions ${side}`}
       style={{ width: side === 'trailing' ? trailWidth : leadWidth, opacity: side === 'trailing' ? trailOpacity : leadOpacity }}
     >
-      {actions.map((a) => (
+      {actions.map((a, i) => (
         <button
           key={a.label}
           className={`swipe-action ${a.tone}`}
-          style={{ width: W }}
+          // over-swiping past the actions stretches the outermost one (like iOS) instead of exposing the row behind
+          style={{ width: W, flexGrow: (side === 'trailing' ? i === actions.length - 1 : i === 0) ? 1 : 0, flexShrink: 0 }}
           onClick={() => {
             haptic(a.tone === 'danger' ? 'warning' : 'select')
             settle(null)
@@ -98,7 +99,7 @@ export function SwipeRow({
         style={{ x }}
         drag="x"
         dragConstraints={{ left: -trailW, right: leadW }}
-        dragElastic={{ left: trail.length ? 0.2 : 0.05, right: lead.length ? 0.2 : 0.05 }}
+        dragElastic={{ left: trail.length ? 0.35 : 0.05, right: lead.length ? 0.35 : 0.05 }}
         dragMomentum={false}
         onPointerDown={() => (dragged.current = false)}
         onDragStart={() => (dragged.current = true)}

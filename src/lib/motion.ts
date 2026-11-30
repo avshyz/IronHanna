@@ -8,7 +8,7 @@ export const easeDrawer = [0.32, 0.72, 0, 1] as const
 /** UI state changes (pills, numbers, toggles): no overshoot */
 export const springUI = { type: 'spring', duration: 0.35, bounce: 0 } as const
 /** release after a drag / fling: a little life, because force was applied */
-export const springGesture = { type: 'spring', duration: 0.45, bounce: 0.2 } as const
+export const springGesture = { type: 'spring', duration: 0.5, bounce: 0.32 } as const
 /** rare celebration moments only */
 export const springCelebrate = { type: 'spring', duration: 0.6, bounce: 0.35 } as const
 
@@ -22,3 +22,7 @@ export const exit = { duration: 0.18, ease: easeOut } as const
 
 /** stagger delay for item i, capped so long lists never feel slow */
 export const stagger = (i: number, step = 0.04, max = 0.24) => Math.min(i * step, max)
+/** snap-back after letting go of a drag that didn't commit (sheet, swipe-back): springy, like iOS */
+export const dragSnap = { bounceStiffness: 420, bounceDamping: 22 } as const
+/** swipe-row settle: the bounciest gesture spring — a row is light and flicked often */
+export const springRow = { type: 'spring', duration: 0.55, bounce: 0.45 } as const

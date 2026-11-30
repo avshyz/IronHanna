@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { BarChart, LineChart, Sparkline } from '../components/Charts'
-import { Canvas } from './helpers'
+import { BarChart, LineChart, Sparkline } from '../../components/Charts'
+import { Canvas } from '../helpers'
 
 const meta: Meta = { title: 'Components/Charts' }
 export default meta

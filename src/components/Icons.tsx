@@ -12,6 +12,8 @@ import {
   EquipmentChestPressIcon,
   EquipmentGym01Icon,
   EquipmentGym02Icon,
+  FavouriteIcon,
+  FireIcon,
   PulleyIcon,
   ShoulderIcon,
   StretchHorizontalIcon,
@@ -156,3 +158,11 @@ export const IconYouTube = ({ size = 20 }: IP) => (
     <path d="M10 9.2v5.6l4.8-2.8z" />
   </svg>
 )
+
+export function IconFire({ size = 16 }: IP) {
+  return <HugeiconsIcon icon={FireIcon} size={size} strokeWidth={1.8} color="currentColor" />
+}
+
+export function IconHeart({ size = 16 }: IP) {
+  return <HugeiconsIcon icon={FavouriteIcon} size={size} strokeWidth={2} color="currentColor" fill="currentColor" />
+}

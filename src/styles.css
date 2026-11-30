@@ -742,5 +742,41 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .stepper-figure-slot { display: grid; place-items: center; }
 .stepper-figure { grid-area: 1 / 1; display: flex; align-items: baseline; gap: 4px; line-height: 1; white-space: nowrap; }
 /* ≈ sits on the math axis, well below the digits' middle — lift it to line up with them */
-.stepper-approx { font-size: 24px; font-weight: 600; color: var(--muted); margin-right: 2px; position: relative; top: -6px; }
+.stepper-approx { font-size: 24px; font-weight: 600; color: var(--muted); margin-right: 2px; position: relative; top: -6px; line-height: 0; }
+/* line-height 0: ≈ must not make the row taller, or the number and unit drop when switching to the other unit */
 .stepper-unit { font-size: 17px; font-weight: 600; }
+.streak-danger {
+  margin-top: 8px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(255, 69, 58, 0.16);
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 600;
+}
+.streak-danger:active { background: rgba(255, 69, 58, 0.26); }
+/* skipped exercises: an orange-tinted card above Next Up, tap to go back to them */
+.skipped-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--r-lg);
+  background: rgba(255, 159, 10, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 159, 10, 0.22);
+  color: var(--text);
+}
+.skipped-card-icon { width: 36px; height: 36px; border-radius: 10px; flex: none; display: grid; place-items: center; background: rgba(255, 159, 10, 0.18); color: var(--skip); }
+.skipped-card-label { display: flex; gap: 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--skip); }
+.skipped-card-names { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; font-size: 15px; font-weight: 500; min-width: 0; }
+.skipped-card-names-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.skipped-card-more { flex: none; font-size: 13px; font-weight: 600; color: var(--muted); }
+.skipped-card-cta { flex: none; display: flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 600; color: var(--skip); }
+.btn-love { background: #ff6fae; color: #2a0014; }
+.btn-love:active { background: #ff5a9f; }
