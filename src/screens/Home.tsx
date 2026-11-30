@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useState } from 'react'
 import type { Nav } from '../App'
-import { estimateMinutes, metaFor, PROGRAMS, prettyName, TOTAL_WEEKS, type Equipment, type ProgramId, type Workout } from '../data'
-import { EquipIcon, IconChart, IconCheck, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus } from '../components/Icons'
+import { estimateMinutes, PROGRAMS, prettyName, TOTAL_WEEKS, type ProgramId, type Workout } from '../data'
+import { bodyFocusFor, IconChart, WorkoutIcon, type BodyFocus, IconCheck, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus } from '../components/Icons'
 import { Btn, Screen, Sheet, spring, Switch } from '../components/UI'
 import { actions, lastProgram, useStore, type Session, type SessionLog } from '../store'
 import { fmtDay, fmtDuration } from '../lib/format'
@@ -361,7 +361,7 @@ type WeekRowData = {
   skipped?: number
   /** the logged workout behind a done row — swipe left to delete it */
   log?: SessionLog
-  equip: Equipment
+  focus: BodyFocus
 }
 
 /** Path workouts in order (✓ + date of the first time), then extra sessions this week in date order, then a running one. */
@@ -383,7 +383,6 @@ function buildWeekRows(
   }
   const activeHere = (p: ProgramId, d: number) => !!session && session.program === p && session.week === week && session.day === d
   const nextDay = session ? -1 : days.findIndex((_, i) => !doneDays.includes(i))
-  const equipOf = (w: Workout) => metaFor(w.exercises[0].name).equip
 
   const rows: WeekRowData[] = days.map((d, i) => {
     const done = doneDays.includes(i)
@@ -398,7 +397,7 @@ function buildWeekRows(
       sub: done ? (first ? `${fmtDay(first.t)} · ${fmtDuration(first.durationSec)}` : 'Done') : active ? `In progress · ${elapsed(session)}` : `${d.exercises.length} exercises · ~${estimateMinutes(d)} min`,
       skipped: done ? first?.skipped : undefined,
       log: done ? first : undefined,
-      equip: equipOf(d),
+      focus: bodyFocusFor(d.title),
     }
   })
   for (const s of extras) {
@@ -413,7 +412,7 @@ function buildWeekRows(
       sub: `${fmtDay(s.t)} · ${fmtDuration(s.durationSec)}`,
       skipped: s.skipped,
       log: s,
-      equip: equipOf(w),
+      focus: bodyFocusFor(w.title),
     })
   }
   // a running workout that isn't already one of the path rows above (a redo, or another routine)
@@ -427,7 +426,7 @@ function buildWeekRows(
       routine: session.program !== program ? PROGRAMS[session.program].name : undefined,
       state: 'active',
       sub: `In progress · ${elapsed(session)}`,
-      equip: equipOf(w),
+      focus: bodyFocusFor(w.title),
     })
   }
   return rows
@@ -446,7 +445,7 @@ function WeekRow({ row, onClick }: { row: WeekRowData; onClick?: () => void }) {
           color: state === 'done' ? 'var(--accent-ink)' : 'var(--accent)',
         }}
       >
-        {state === 'done' ? <IconCheck size={16} /> : <EquipIcon type={row.equip} size={20} />}
+        {state === 'done' ? <IconCheck size={16} /> : <WorkoutIcon focus={row.focus} size={24} />}
       </span>
       <div className="grow" style={{ minWidth: 0 }}>
         <div className="cell-title" style={{ fontSize: 16, fontWeight: state === 'next' || state === 'active' ? 600 : 400 }}>

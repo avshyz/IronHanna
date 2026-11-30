@@ -70,6 +70,30 @@ export function EquipIcon({ type, size = 96, draw: drawIn = false }: { type: Equ
           <C cx="57.5" cy="42.5" r="1.5" {...anim(0.6)} />
         </svg>
       )
+    case 'ezbar':
+      return (
+        <svg {...common}>
+          <P d="M4 32 H18 L24 27 L32 37 L40 27 L46 32 H60" {...anim(0)} />
+          <R x="11" y="20" width="6" height="24" rx="2" {...anim(0.15)} />
+          <R x="47" y="20" width="6" height="24" rx="2" {...anim(0.15)} />
+        </svg>
+      )
+    case 'band':
+      return (
+        <svg {...common}>
+          <P d="M14 46 C14 20 22 12 32 12 C42 12 50 20 50 46" {...anim(0)} />
+          <R x="8" y="46" width="12" height="7" rx="3" {...anim(0.2)} />
+          <R x="44" y="46" width="12" height="7" rx="3" {...anim(0.2)} />
+        </svg>
+      )
+    case 'plate':
+      return (
+        <svg {...common}>
+          <C cx="32" cy="32" r="22" {...anim(0)} />
+          <C cx="32" cy="32" r="13" {...anim(0.15)} />
+          <C cx="32" cy="32" r="4" {...anim(0.3)} />
+        </svg>
+      )
     case 'bodyweight':
       return (
         <svg {...common}>
@@ -122,6 +146,47 @@ export const IconPin = ({ size }: IP) => (
 export const IconTrash = ({ size }: IP) => (
   <svg {...s(size)}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
 )
+/** Which part of the body a workout trains — a small figure with that region lit. */
+export type BodyFocus = 'full' | 'upper' | 'lower' | 'chest' | 'back' | 'legsAbs' | 'shoulders'
+
+export function bodyFocusFor(title: string): BodyFocus {
+  const t = title.toLowerCase()
+  if (t.startsWith('full')) return 'full'
+  if (t.startsWith('upper')) return 'upper'
+  if (t.startsWith('lower')) return 'lower'
+  if (t.startsWith('chest')) return 'chest'
+  if (t.startsWith('back')) return 'back'
+  if (t.startsWith('legs')) return 'legsAbs'
+  if (t.startsWith('shoulders')) return 'shoulders'
+  return 'full'
+}
+
+export function WorkoutIcon({ focus, size = 24 }: { focus: BodyFocus; size?: number }) {
+  const on = 'currentColor'
+  const off = 'rgba(235,235,245,0.22)'
+  const lit = {
+    head: focus === 'full',
+    torso: ['full', 'upper', 'chest', 'back'].includes(focus),
+    arms: ['full', 'upper', 'chest', 'back', 'shoulders'].includes(focus),
+    shoulders: ['full', 'upper', 'shoulders'].includes(focus),
+    legs: ['full', 'lower', 'legsAbs'].includes(focus),
+    abs: ['full', 'legsAbs'].includes(focus),
+  }
+  const c = (k: keyof typeof lit) => (lit[k] ? on : off)
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="16" cy="5" r="3" stroke={c('head')} />
+      <path d="M11.5 10 H20.5 L19.5 19 H12.5 Z" stroke={c('torso')} />
+      {focus === 'chest' && <path d="M13 12.5 H19" stroke={on} />}
+      {focus === 'back' && <path d="M13 11.5 L16 16 L19 11.5" stroke={on} />}
+      <path d="M16 14.5 V18" stroke={c('abs')} />
+      <path d="M11.5 10 L7.5 18.5 M20.5 10 L24.5 18.5" stroke={c('arms')} />
+      <path d="M10.5 10.5 h0.01 M21.5 10.5 h0.01" stroke={c('shoulders')} strokeWidth="3.6" />
+      <path d="M13.5 19 L12.5 29.5 M18.5 19 L19.5 29.5" stroke={c('legs')} />
+    </svg>
+  )
+}
+
 export const IconTimer = ({ size }: IP) => (
   <svg {...s(size)}><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2M9 2h6" /></svg>
 )

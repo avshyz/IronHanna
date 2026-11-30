@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { Fragment, useState } from 'react'
 import type { Nav } from '../App'
-import { estimateMinutes, metaFor, prettyName, PROGRAM_IDS, PROGRAM_META, PROGRAMS, TOTAL_WEEKS, type ProgramId } from '../data'
-import { EquipIcon, IconBack, IconCheck, IconChevron } from '../components/Icons'
+import { estimateMinutes, prettyName, PROGRAM_IDS, PROGRAM_META, PROGRAMS, TOTAL_WEEKS, type ProgramId } from '../data'
+import { bodyFocusFor, WorkoutIcon, IconBack, IconCheck, IconChevron } from '../components/Icons'
 import { Btn, RollingNumber, Screen } from '../components/UI'
 import { actions, getState, lastProgram, useStore } from '../store'
 import { sfx } from '../lib/sound'
@@ -150,7 +150,7 @@ export function Picker({ nav }: { nav: Nav }) {
                               color: isDone ? 'var(--accent-ink)' : 'var(--accent)',
                             }}
                           >
-                            {isDone ? <IconCheck size={24} /> : <EquipIcon type={metaFor(d.exercises[0].name).equip} size={32} />}
+                            {isDone ? <IconCheck size={24} /> : <WorkoutIcon focus={bodyFocusFor(d.title)} size={34} />}
                           </div>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

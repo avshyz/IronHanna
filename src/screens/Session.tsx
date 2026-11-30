@@ -299,7 +299,6 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
             <ExerciseRow
               key={i}
               ex={exAt(i)}
-              i={i}
               status={ses.status[i]}
               current={i === idx}
               swappedFrom={exAt(i).name !== workout.exercises[i].name ? workout.exercises[i].name : undefined}
@@ -577,36 +576,34 @@ function SwapRow({ name, note, selected, onPick }: { name: string; note?: string
 
 function ExerciseRow({
   ex,
-  i,
   status,
   current,
   swappedFrom,
   onClick,
 }: {
   ex: Exercise
-  i: number
   status: ExStatus
   current: boolean
   /** planned exercise when this slot is swapped */
   swappedFrom?: string
   onClick: () => void
 }) {
-  const color = status === 'done' ? 'var(--accent)' : status === 'skipped' ? 'var(--skip)' : 'var(--muted)'
   return (
     <button className="cell" onClick={onClick}>
+      {/* equipment icon; state shows as tint + corner badge (done ✓ / skipped), swaps turn the icon cyan */}
       <span
-        className="cell-icon num"
+        className="cell-icon"
         style={{
           position: 'relative',
-          background: status === 'done' ? 'var(--accent)' : status === 'skipped' ? 'var(--skip-soft)' : 'var(--surface-3)',
-          color: status === 'done' ? 'var(--accent-ink)' : color,
-          fontSize: 14,
+          background: status === 'done' ? 'var(--accent-soft)' : status === 'skipped' ? 'var(--skip-soft)' : 'var(--surface-3)',
+          color: swappedFrom ? 'var(--swap)' : status === 'done' ? 'var(--accent)' : status === 'skipped' ? 'var(--skip)' : 'var(--muted)',
+          boxShadow: current ? 'inset 0 0 0 1.5px var(--text)' : undefined,
         }}
       >
-        {status === 'done' ? <IconCheck size={16} /> : status === 'skipped' ? <IconSkip size={14} /> : i + 1}
-        {swappedFrom && (
-          <span className="ex-badge" style={{ width: 16, height: 16, right: -5, bottom: -5 }}>
-            <IconSwap size={9} />
+        <EquipIcon type={metaFor(ex.name).equip} size={20} />
+        {status !== 'pending' && (
+          <span className="ex-badge" style={{ width: 16, height: 16, right: -5, bottom: -5, background: status === 'done' ? 'var(--accent)' : 'var(--skip)', color: '#000' }}>
+            {status === 'done' ? <IconCheck size={10} /> : <IconSkip size={8} />}
           </span>
         )}
       </span>

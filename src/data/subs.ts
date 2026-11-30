@@ -69,6 +69,9 @@ for (const [orig, alts] of Object.entries(SUBS)) for (const alt of alts) ALT_PAR
 
 /** best-effort equipment guess for exercises that only appear as substitutes */
 export function guessEquip(name: string): Equipment {
+  if (/EZ BAR/.test(name)) return 'ezbar'
+  if (/BAND/.test(name)) return 'band'
+  if (/PLATE/.test(name)) return 'plate'
   if (/DUMBBELL|ARNOLD|GOBLET/.test(name)) return 'dumbbell'
   if (/CABLE|PULLDOWN|ROPE|V-BAR|PALLOF|PRESSDOWN|PULL-THROUGH/.test(name)) return 'cable'
   if (/MACHINE|SMITH|PEC DECK|LEG PRESS|HACK|LEG EXTENSION|LEG CURL|CALF|GLUTE HAM|CAPTAIN|ASSISTED|DIP/.test(name)) return 'machine'

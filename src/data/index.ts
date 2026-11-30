@@ -34,7 +34,7 @@ export const PROGRAM_META: Record<ProgramId, { days: number; blurb: string; sche
 export const PROGRAM_IDS = Object.keys(PROGRAM_META) as ProgramId[]
 export const TOTAL_WEEKS = 8
 
-export type Equipment = 'barbell' | 'dumbbell' | 'cable' | 'machine' | 'bodyweight'
+export type Equipment = 'barbell' | 'ezbar' | 'dumbbell' | 'cable' | 'machine' | 'bodyweight' | 'band' | 'plate'
 
 interface ExerciseMeta {
   equip: Equipment
@@ -73,7 +73,7 @@ const M: Record<string, ExerciseMeta> = {
   'DUMBBELL SKULL CRUSHER': { equip: 'dumbbell', muscles: ['Triceps'], cue: 'Upper arms stay still; lower beside your head and extend.' },
   'DUMBBELL SUPINATED CURL': { equip: 'dumbbell', muscles: ['Biceps'], cue: 'Palms up, elbows pinned, hard squeeze at the top.' },
   'DUMBBELL WALKING LUNGE': { equip: 'dumbbell', muscles: ['Quads', 'Glutes'], cue: 'Medium steps, back knee toward the floor, push through the front foot.', perSide: true },
-  'EZ BAR CURL': { equip: 'barbell', muscles: ['Biceps'], cue: 'Elbows by your sides, no hip swing, control the lowering.' },
+  'EZ BAR CURL': { equip: 'ezbar', muscles: ['Biceps'], cue: 'Elbows by your sides, no hip swing, control the lowering.' },
   'GOBLET SQUAT': { equip: 'dumbbell', muscles: ['Quads', 'Glutes'], cue: 'Hold the bell at your chest, sit between your knees, stay tall.' },
   'HAMMER CURL': { equip: 'dumbbell', muscles: ['Biceps', 'Forearms'], cue: 'Neutral grip, thumbs up, curl without rocking.' },
   'HANGING LEG RAISE': { equip: 'bodyweight', muscles: ['Abs'], cue: 'Kill the swing and tilt your pelvis up as the legs rise.', weightLabel: null },
