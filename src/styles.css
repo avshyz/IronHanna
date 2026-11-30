@@ -23,8 +23,10 @@
   --green: #30d158;
   --yt: #ff3b30;
 
-  --font: 'Nunito Variable', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --rounded: 'Nunito Variable', ui-rounded, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font: 'Figtree Variable', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --rounded: 'Figtree Variable', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  /* the IronHanna wordmark stays Nunito whatever the UI font is */
+  --brand: 'Nunito Variable', ui-rounded, system-ui, sans-serif;
 
   --r-xl: 22px;
   --r-lg: 16px;
@@ -801,4 +803,4 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .freeze-step-num { transition: background 0.2s, color 0.2s; flex: none; width: 24px; height: 24px; border-radius: 99px; display: grid; place-items: center; background: rgba(255, 111, 174, 0.18); color: #ff6fae; font-size: 13px; font-weight: 700; }
 /* onboarding brand lockup (logo + name) */
 .brand { display: inline-flex; align-items: center; gap: 10px; will-change: transform; }
-.title-lockup { display: inline-flex; align-items: center; gap: 10px; }
+.title-lockup { display: inline-flex; align-items: center; gap: 10px; font-family: var(--brand); }

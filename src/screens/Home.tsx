@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Nav } from '../App'
 import { estimateMinutes, PROGRAMS, prettyName, TOTAL_WEEKS, type ProgramId, type Workout } from '../data'
-import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus } from '../components/Icons'
+import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay } from '../components/Icons'
 import { Btn, NavCtx, Screen, Sheet, spring, Switch } from '../components/UI'
 import { actions, lastProgram, useStore, type Session, type SessionLog } from '../store'
 import { fmtDay, fmtDuration } from '../lib/format'
@@ -410,7 +410,7 @@ export function Home({ nav }: { nav: Nav }) {
       </AnimatePresence>
       <div className="tile-grid">
         <motion.div {...it(3)}>
-          <ActionTile icon={<IconPlus size={24} />} title="New workout" sub="Any week or routine" onClick={() => nav.go({ name: 'picker' })} />
+          <ActionTile icon={<IconList size={22} />} title="All workouts" sub="Other weeks & routines" onClick={() => nav.go({ name: 'picker' })} />
         </motion.div>
         <motion.div {...it(4)}>
           <ActionTile

@@ -100,7 +100,8 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
     <Screen title={intro !== 'done' ? '' : step === 'week' ? 'Week' : 'Path'} back={back} bottom={bottom}>
       {/* the brand stays put above every onboarding step, until Home (which carries it in its title) */}
       {firstRun && (
-        <div style={{ margin: '8px 0 18px' }}>
+        <div style={{ margin: '2px 0 18px' }}>
+        {/* 2px top: same offset as Home's large-title row, so the brand doesn't jump on the hand-off */}
         {/* starts big in the middle of the screen, then rises into place */}
         <motion.div
           ref={headRef}

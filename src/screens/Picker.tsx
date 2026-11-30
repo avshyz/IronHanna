@@ -39,7 +39,7 @@ export function Picker({ nav }: { nav: Nav }) {
 
   return (
     <Screen
-      title="New Workout"
+      title="All Workouts"
       back={{ label: 'Home', onClick: nav.back }}
       bottom={
         week < TOTAL_WEEKS ? (
