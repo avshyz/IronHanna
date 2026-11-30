@@ -522,6 +522,7 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .stepper-btn.plus { background: var(--accent-soft); color: var(--accent); }
 /* the number is a tappable field (type a weight) — make it look like one */
 .stepper-value {
+  width: 100%;
   position: relative;
   font-family: var(--rounded);
   font-weight: 700;

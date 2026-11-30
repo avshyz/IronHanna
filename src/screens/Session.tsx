@@ -848,20 +848,8 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
           <path d="M5 12h14" />
         </svg>
       </motion.button>
-      {editing ? (
-        <input
-          className="stepper-input"
-          autoFocus
-          inputMode="decimal"
-          enterKeyHint="done"
-          placeholder={shown}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-          aria-label={`Weight in ${shown}`}
-        />
-      ) : (
+      {/* the number stays mounted under the field while typing, so a typed weight still rolls from the old one */}
+      <div style={{ position: 'relative', minWidth: 0 }}>
         <button
           className="stepper-value"
           onClick={() => {
@@ -884,7 +872,22 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
             <IconPencil size={14} />
           </span>
         </button>
-      )}
+        {editing && (
+          <input
+            className="stepper-input"
+            style={{ position: 'absolute', inset: 0 }}
+            autoFocus
+            inputMode="decimal"
+            enterKeyHint="done"
+            placeholder={shown}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            aria-label={`Weight in ${shown}`}
+          />
+        )}
+      </div>
       <motion.button className="stepper-btn plus" whileTap={{ scale: 0.9 }} onClick={() => bump(step)} aria-label={`Increase by ${step}`}>
         <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
           <path d="M5 12h14M12 5v14" />
