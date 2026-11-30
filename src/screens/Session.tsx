@@ -451,21 +451,27 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
 }
 
 function Segments({ status, current, onJump }: { status: ExStatus[]; current: number; onJump: (i: number) => void }) {
-  // the bar fills and empties in the direction you move, like the card does
-  const [move, setMove] = useState({ current, prev: current, back: false })
-  if (move.current !== current) setMove({ current, prev: move.current, back: current < move.current })
-  const originX = (i: number) => (i === current ? (move.back ? 1 : 0) : i === move.prev ? (move.back ? 0 : 1) : 0)
+  // forward fills left→right; going back (against the bar's direction) just cross-fades
+  const [move, setMove] = useState({ current, back: false })
+  if (move.current !== current) setMove({ current, back: current < move.current })
+  const fade = { duration: 0.22, ease: easeOut }
+  const grow = { duration: 0.3, ease: easeOut }
   return (
     <div className="segments" role="list" aria-label="Workout progress">
       {status.map((s, i) => {
+        const on = s !== 'pending' || i === current
         const color = i === current ? 'var(--text)' : s === 'done' ? 'var(--accent)' : s === 'skipped' ? 'var(--skip)' : 'transparent'
         return (
           <button key={i} className="segment" role="listitem" aria-label={`Exercise ${i + 1}: ${s}`} onClick={() => onJump(i)} style={{ padding: 0 }}>
             <motion.span
-              style={{ position: 'absolute', inset: 0, borderRadius: 99, originX: originX(i) }}
+              style={{ position: 'absolute', inset: 0, borderRadius: 99, originX: 0 }}
               initial={false}
-              animate={{ background: color, scaleX: s !== 'pending' || i === current ? 1 : 0 }}
-              transition={{ duration: 0.3, ease: easeOut }}
+              animate={{ background: color, scaleX: on ? 1 : 0, opacity: on ? 1 : 0 }}
+              transition={
+                move.back
+                  ? { default: fade, scaleX: on ? { duration: 0 } : { duration: 0, delay: fade.duration } }
+                  : { default: grow, opacity: on ? { duration: 0 } : { duration: 0, delay: grow.duration } }
+              }
             />
           </button>
         )
@@ -865,40 +871,24 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
         >
           {value ? (
             <>
-              {/* one baseline row: ≈, number and unit sit on the number's baseline whatever the unit */}
-              <span className="stepper-figure">
-                <AnimatePresence initial={false} mode="popLayout">
-                  {alt && (
-                    <motion.span
-                      key="approx"
-                      className="stepper-approx"
-                      initial={{ opacity: 0, scale: 0.5, filter: 'blur(4px)' }}
-                      animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-                      exit={{ opacity: 0, scale: 0.5, filter: 'blur(4px)', transition: { duration: 0.15 } }}
-                      transition={springUI}
-                    >
-                      ≈
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-                <motion.span layout="position" transition={springUI} style={{ display: 'inline-flex' }}>
-                  <RollingNumber value={fmtWeight(value)} />
-                </motion.span>
-                <motion.span layout="position" transition={springUI} className="stepper-unit-slot">
-                  <AnimatePresence initial={false} mode="popLayout">
-                    <motion.span
-                      key={shown}
-                      className="stepper-unit"
-                      style={{ color: alt ? 'var(--swap)' : 'var(--muted)' }}
-                      initial={{ opacity: 0, y: 10, filter: 'blur(3px)' }}
-                      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                      exit={{ opacity: 0, y: -10, filter: 'blur(3px)', transition: { duration: 0.15 } }}
-                      transition={springUI}
-                    >
+              {/* switching unit cross-fades the whole figure in place (no layout shuffling); +/- only rolls the number */}
+              <span className="stepper-figure-slot">
+                <AnimatePresence initial={false}>
+                  <motion.span
+                    key={shown}
+                    className="stepper-figure"
+                    initial={{ opacity: 0, scale: 0.94, filter: 'blur(4px)' }}
+                    animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                    exit={{ opacity: 0, scale: 0.94, filter: 'blur(4px)', transition: { duration: 0.15, ease: easeOut } }}
+                    transition={{ duration: 0.25, ease: easeOut }}
+                  >
+                    {alt && <span className="stepper-approx">≈</span>}
+                    <RollingNumber value={fmtWeight(value)} />
+                    <span className="stepper-unit" style={{ color: alt ? 'var(--swap)' : 'var(--muted)' }}>
                       {shown}
-                    </motion.span>
-                  </AnimatePresence>
-                </motion.span>
+                    </span>
+                  </motion.span>
+                </AnimatePresence>
               </span>
             </>
           ) : (

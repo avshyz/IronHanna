@@ -737,7 +737,8 @@ button.cell:active { background: var(--surface-3); transition: none; }
 @media (prefers-reduced-transparency: reduce) {
   .navbar-bg, .toolbar { background: #000; backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
-.stepper-figure { display: flex; align-items: baseline; gap: 4px; line-height: 1; }
-.stepper-approx { font-size: 22px; font-weight: 600; color: var(--muted); margin-right: 2px; display: inline-block; }
-.stepper-unit-slot { display: inline-grid; }
-.stepper-unit { grid-area: 1 / 1; font-size: 17px; font-weight: 600; }
+.stepper-figure-slot { display: grid; place-items: center; }
+.stepper-figure { grid-area: 1 / 1; display: flex; align-items: baseline; gap: 4px; line-height: 1; white-space: nowrap; }
+/* ≈ sits on the math axis, well below the digits' middle — lift it to line up with them */
+.stepper-approx { font-size: 24px; font-weight: 600; color: var(--muted); margin-right: 2px; position: relative; top: -6px; }
+.stepper-unit { font-size: 17px; font-weight: 600; }
