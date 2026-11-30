@@ -79,6 +79,50 @@ export const HomeThisWeekExtras: StoryObj = {
   ),
 }
 
+const fullWeek = (week: number, daysAgo = 1) =>
+  [0, 1, 2, 3].map((day) => ({
+    t: Date.now() - (daysAgo * 24 - day) * 3_600_000,
+    startedAt: Date.now() - (daysAgo * 24 - day) * 3_600_000 - 3_000_000,
+    program: 'upperlower' as const,
+    week,
+    day,
+    done: 7,
+    skipped: 0,
+    sets: 21,
+    volume: 0,
+    durationSec: 3000,
+  }))
+
+export const HomeWeekComplete: StoryObj = {
+  name: 'Home — week complete',
+  beforeEach: () => seed({ week: 6, sessions: [...sampleHistory().sessions, ...fullWeek(6)], completed: { upperlower: { 4: [0, 1, 2, 3], 5: [0, 1, 2, 3], 6: [0, 1, 2, 3] } } }),
+  render: () => (
+    <Phone>
+      <Home nav={mockNav()} />
+    </Phone>
+  ),
+}
+
+export const HomeProgramComplete: StoryObj = {
+  name: 'Home — program complete',
+  beforeEach: () => seed({ week: 8, sessions: fullWeek(8), completed: { upperlower: { 8: [0, 1, 2, 3] } } }),
+  render: () => (
+    <Phone>
+      <Home nav={mockNav()} />
+    </Phone>
+  ),
+}
+
+export const HomeStaleWeek: StoryObj = {
+  name: 'Home — week dragging on (nudge)',
+  beforeEach: () => seed({ week: 6, sessions: fullWeek(6, 9).slice(0, 2), completed: { upperlower: { 6: [0, 1] } } }),
+  render: () => (
+    <Phone>
+      <Home nav={mockNav()} />
+    </Phone>
+  ),
+}
+
 export const HomeWithResume: StoryObj = {
   name: 'Home — resume workout',
   beforeEach: () => seed({ session: session() }),

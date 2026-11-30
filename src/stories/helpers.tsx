@@ -56,6 +56,7 @@ export function seed(patch: Partial<State>) {
     weights: { 'BACK SQUAT': 75, 'BARBELL BENCH PRESS': 57.5, 'LAT PULLDOWN': 52.5 },
     completed: { fullbody: { 1: [0, 1, 2], 2: [0, 1, 2], 3: [0, 1] }, upperlower: { 4: [0, 1, 2, 3], 5: [0, 1, 3], 6: [0] } },
     session: null,
+    cycleStart: {},
     ...sampleHistory(),
     ...patch,
   })

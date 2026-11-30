@@ -1,6 +1,8 @@
 import {
+  animate,
   AnimatePresence,
   motion,
+  useIsPresent,
   useDragControls,
   useMotionValue,
   useScroll,
@@ -53,22 +55,35 @@ export function Btn({
   )
 }
 
+// Screens move with transforms only (GPU). Darkening the covered screen is a separate black layer's
+// opacity — never the whole page's opacity, which would make Safari re-render every blurred bar each frame.
+// Full transform strings (not x/y/scale) — Motion runs these on the compositor (WAAPI) instead of the JS frame loop.
+const T = (x: string, y: string, scale = 1) => `translate3d(${x}, ${y}, 0) scale(${scale})`
+const AT_REST = T('0%', '0%')
+
 function screenVariants(isModal: boolean): Variants {
   return {
     initial: ({ dir, modal }: NavTransition) => {
-      if (modal && dir > 0 && isModal) return { y: '100%', x: 0, zIndex: 3 }
-      if (modal && dir < 0) return { scale: 0.94, opacity: 0.5, borderRadius: 14, zIndex: 0 }
-      if (dir > 0) return { x: '100%', zIndex: 3 }
-      return { x: '-30%', opacity: 0.6, zIndex: 0 }
+      if (modal && dir > 0 && isModal) return { transform: T('0%', '100%') }
+      if (modal && dir < 0) return { transform: T('0%', '0%', 0.94) }
+      if (dir > 0) return { transform: T('100%', '0%') }
+      return { transform: T('-30%', '0%') }
     },
-    animate: { x: 0, y: 0, scale: 1, opacity: 1, borderRadius: 0, zIndex: 1, transition: iosPush },
+    animate: { transform: AT_REST, transition: iosPush },
     exit: ({ dir, modal }: NavTransition) => {
-      if (modal && dir > 0) return { scale: 0.94, opacity: 0.5, borderRadius: 14, zIndex: 0, transition: iosPush }
-      if (modal && dir < 0 && isModal) return { y: '100%', zIndex: 3, transition: iosPush }
-      if (dir > 0) return { x: '-30%', opacity: 0.6, zIndex: 0, transition: iosPush }
-      return { x: '100%', zIndex: 3, transition: iosPush }
+      if (modal && dir > 0) return { transform: T('0%', '0%', 0.94), transition: iosPush }
+      if (modal && dir < 0 && isModal) return { transform: T('0%', '100%'), transition: iosPush }
+      if (dir > 0) return { transform: T('-30%', '0%'), transition: iosPush }
+      return { transform: T('100%', '0%'), transition: iosPush }
     },
   }
+}
+
+/** black layer over a screen while another one covers it */
+const dimVariants: Variants = {
+  initial: ({ dir }: NavTransition) => ({ opacity: dir < 0 ? 0.45 : 0 }),
+  animate: { opacity: 0, transition: iosPush },
+  exit: ({ dir }: NavTransition) => ({ opacity: dir > 0 ? 0.45 : 0, transition: iosPush }),
 }
 
 interface ScreenProps {
@@ -100,26 +115,44 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
   const drag = useDragControls()
   const variants = useMemo(() => screenVariants(modal), [modal])
   const swipeBack = !!back && !modal && isStandalone()
+  // who's on top: the incoming screen when pushing, the leaving one when going back
+  const isPresent = useIsPresent()
+  const onTop = ctx.dir > 0 === isPresent
+  // backdrop blur is expensive to re-render while the page moves — swap it for a solid fill mid-slide
+  const rootRef = useRef<HTMLDivElement>(null)
+  const moving = (on: boolean) => {
+    if (on) rootRef.current?.setAttribute('data-moving', '')
+    else rootRef.current?.removeAttribute('data-moving')
+  }
 
   return (
     <motion.div
+      ref={rootRef}
       className="screen"
       custom={ctx}
       variants={variants}
       initial="initial"
       animate="animate"
       exit="exit"
-      drag={swipeBack ? 'x' : false}
-      dragListener={false}
-      dragControls={drag}
-      dragConstraints={{ left: 0, right: 0 }}
-      dragElastic={{ left: 0, right: 1 }}
-      dragMomentum={false}
-      onDragEnd={(_, info) => {
-        if (back && (info.offset.x > 110 || info.velocity.x > 600)) back.onClick()
-      }}
-      style={{ boxShadow: '-10px 0 30px rgba(0,0,0,.5)', transformOrigin: '50% 30%' }}
+      onAnimationStart={() => moving(true)}
+      onAnimationComplete={() => moving(false)}
+      style={{ zIndex: onTop ? 2 : 1, boxShadow: onTop ? '-8px 0 24px rgba(0,0,0,.45)' : undefined, transformOrigin: '50% 30%' }}
     >
+      <motion.div
+        className="screen-drag"
+        drag={swipeBack ? 'x' : false}
+        dragListener={false}
+        dragControls={drag}
+        dragConstraints={{ left: 0, right: 0 }}
+        dragElastic={{ left: 0, right: 1 }}
+        dragMomentum={false}
+        onDragStart={() => moving(true)}
+        onDragEnd={(_, info) => {
+          if (back && (info.offset.x > 110 || info.velocity.x > 600)) back.onClick()
+          else moving(false)
+        }}
+      >
+      <motion.div className="screen-dim" custom={ctx} variants={dimVariants} initial="initial" animate="animate" exit="exit" aria-hidden />
       <header className="navbar">
         <motion.div className="navbar-bg" style={{ opacity: barOpacity }} />
         <div className="navbar-side">
@@ -155,6 +188,7 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
 
       {bottom && <div className="toolbar">{bottom}</div>}
       {swipeBack && <div className="edge-swipe" onPointerDown={(e) => drag.start(e)} />}
+      </motion.div>
     </motion.div>
   )
 }
@@ -162,9 +196,8 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
 /** iOS-style bottom sheet with grabber + drag-to-dismiss. */
 export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
   const controls = useDragControls()
-  // one source of truth: the scrim fades exactly as far as the sheet is dragged down
-  const y = useMotionValue(0)
-  const scrim = useTransform(y, [0, 420], [1, 0])
+  // the scrim follows the finger while dragging; otherwise it fades on its own so the slide stays on the GPU
+  const scrim = useMotionValue(1)
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -188,25 +221,29 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
             className="sheet"
             role="dialog"
             aria-modal="true"
-            style={{ y }}
-            initial={{ y: '100%' }}
-            animate={{ y: 0, transition: { duration: 0.5, ease: easeDrawer } }}
-            exit={{ y: '100%', transition: { duration: 0.3, ease: easeDrawer } }}
+            initial={{ transform: 'translate3d(0, 100%, 0)' }}
+            animate={{ transform: 'translate3d(0, 0%, 0)', transition: { duration: 0.5, ease: easeDrawer } }}
+            exit={{ transform: 'translate3d(0, 100%, 0)', transition: { duration: 0.3, ease: easeDrawer } }}
+          >
+            <motion.div
             drag="y"
             dragListener={false}
             dragControls={controls}
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0.04, bottom: 1 }}
             dragTransition={{ bounceStiffness: 500, bounceDamping: 40 }}
+            onDrag={(_, info) => scrim.set(Math.max(0, 1 - Math.max(0, info.offset.y) / 420))}
             onDragEnd={(_, info) => {
               // a flick is enough — distance OR velocity
               if (info.offset.y > 120 || info.velocity.y > 450) onClose()
+              else animate(scrim, 1, { duration: 0.2 })
             }}
-          >
-            <div className="sheet-grabber-zone" onPointerDown={(e) => controls.start(e)}>
-              <div className="sheet-handle" />
-            </div>
-            {children}
+            >
+              <div className="sheet-grabber-zone" onPointerDown={(e) => controls.start(e)}>
+                <div className="sheet-handle" />
+              </div>
+              {children}
+            </motion.div>
           </motion.div>
         </>
       )}

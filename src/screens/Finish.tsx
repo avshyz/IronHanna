@@ -115,7 +115,7 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
         >
           <div style={{ fontWeight: 700, color: 'var(--accent)' }}>{isLastWeek ? 'Program complete!' : `Week ${log.week} complete`}</div>
           <div className="footnote" style={{ marginTop: 4 }}>
-            {isLastWeek ? 'All 8 weeks done. Run it again or try another routine from Settings.' : 'Every workout this week is done.'}
+            {isLastWeek ? 'All 8 weeks done. Run it again or try another path.' : 'Every workout this week is done.'}
           </div>
           {canAdvance && (
             <Btn
@@ -130,7 +130,24 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
               Start Week {log.week + 1}
             </Btn>
           )}
-          {weekDone && !isLastWeek && currentWeek !== log.week && (
+          {isLastWeek && currentWeek === log.week && (
+            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              <Btn
+                className="btn btn-primary grow"
+                hapticKind="success"
+                onClick={() => {
+                  sfx.next()
+                  actions.restartProgram(log.program)
+                }}
+              >
+                Run it again
+              </Btn>
+              <Btn className="btn btn-secondary grow" onClick={() => nav.go({ name: 'setup', mode: 'path' })}>
+                Switch path
+              </Btn>
+            </div>
+          )}
+          {weekDone && currentWeek !== log.week && (
             <div style={{ marginTop: 10, fontWeight: 600 }}>You’re on week {currentWeek} now 💪</div>
           )}
         </motion.div>

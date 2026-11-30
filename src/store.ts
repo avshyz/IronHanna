@@ -65,6 +65,8 @@ export interface State {
   /** completed[program][week] = day indexes */
   completed: Partial<Record<ProgramId, Record<number, number[]>>>
   session: Session | null
+  /** when you (re)started each routine's 8 weeks — older workouts don't count toward this run's checkmarks */
+  cycleStart: Partial<Record<ProgramId, number>>
   history: LogEntry[]
   sessions: SessionLog[]
 }
@@ -79,6 +81,7 @@ const initial: State = {
   weights: {},
   completed: {},
   session: null,
+  cycleStart: {},
   history: [],
   sessions: [],
 }
@@ -265,6 +268,16 @@ export const actions = {
       completed: { ...s.completed, [ses.program]: { ...prog, [ses.week]: [...days].sort() } },
     })
     return log
+  },
+
+  /** run the routine again from week 1 with fresh checkmarks (history and graphs are kept) */
+  restartProgram(program: ProgramId) {
+    setState((s) => ({
+      program,
+      week: 1,
+      completed: { ...s.completed, [program]: {} },
+      cycleStart: { ...s.cycleStart, [program]: Date.now() },
+    }))
   },
 
   /** swap exercise idx for a substitute (null = back to the planned exercise) */

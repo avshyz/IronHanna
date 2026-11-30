@@ -1,8 +1,8 @@
-import { motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import { useState } from 'react'
 import type { Nav } from '../App'
-import { estimateMinutes, metaFor, PROGRAMS, prettyName, type Equipment, type ProgramId, type Workout } from '../data'
-import { EquipIcon, IconChart, IconCheck, IconChevron, IconGear, IconPlay, IconPlus } from '../components/Icons'
+import { estimateMinutes, metaFor, PROGRAMS, prettyName, TOTAL_WEEKS, type Equipment, type ProgramId, type Workout } from '../data'
+import { EquipIcon, IconChart, IconCheck, IconChevron, IconGear, IconNext, IconPlay, IconPlus } from '../components/Icons'
 import { Btn, Screen, Sheet, spring, Switch } from '../components/UI'
 import { actions, lastProgram, useStore, type Session, type SessionLog } from '../store'
 import { fmtDay } from '../lib/format'
@@ -10,6 +10,7 @@ import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
 import { easeInOut, easeOut, stagger } from '../lib/motion'
 import { useStartWorkout } from '../lib/useStartWorkout'
+import { SwipeRow } from '../components/SwipeRow'
 
 // Home is seen every app open: one quick, staggered fade-up, nothing that loops
 const item = (i: number) => ({
@@ -31,7 +32,16 @@ export function Home({ nav }: { nav: Nav }) {
 
   const days = program ? PROGRAMS[program].weeks[week - 1] : []
   const doneDays = (program && completed[program]?.[week]) || []
-  const rows = buildWeekRows(program, week, days, doneDays, sessions, session)
+  const cycleStart = useStore((s) => s.cycleStart ?? {})
+  // only this run of each routine counts (after "Run it again", earlier laps don't fill the list)
+  const cycleSessions = sessions.filter((s) => s.t >= (cycleStart[s.program] ?? 0))
+  const rows = buildWeekRows(program, week, days, doneDays, cycleSessions, session)
+  const weekDone = days.length > 0 && doneDays.length >= days.length
+  const programDone = weekDone && week >= TOTAL_WEEKS
+  // nudge when a week has dragged on: 7+ days since its first workout and still not finished
+  const firstThisWeek = cycleSessions.filter((s) => s.program === program && s.week === week).reduce((m, s) => Math.min(m, s.t), Infinity)
+  const daysIn = Number.isFinite(firstThisWeek) ? Math.floor((Date.now() - firstThisWeek) / 86_400_000) : 0
+  const staleDays = !weekDone && week < TOTAL_WEEKS && daysIn >= 7 ? daysIn : null
   const sw = session ? PROGRAMS[session.program].weeks[session.week - 1][session.day] : null
   const sDone = session ? session.status.filter((x) => x === 'done').length : 0
   const mins = session ? Math.round((Date.now() - session.startedAt) / 60000) : 0
@@ -55,22 +65,83 @@ export function Home({ nav }: { nav: Nav }) {
         </button>
       }
     >
-      {/* week card */}
-      <motion.div {...item(0)} className="card" style={{ display: 'flex', alignItems: 'center', gap: 16, padding: 18 }}>
-        <WeekRing done={doneDays.length} total={days.length} />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="footnote" style={{ textTransform: 'uppercase' }}>
-            {program ? PROGRAMS[program].name : 'Fundamentals'}
-          </div>
-          <div className="display h2" style={{ marginTop: 2 }}>
-            Week {week}
-          </div>
-          <div className="footnote" style={{ marginTop: 4 }}>
-            {doneDays.length === days.length && days.length > 0
-              ? 'All done this week 🎉'
-              : `${doneDays.length} of ${days.length} workouts done`}
-          </div>
-        </div>
+      {/* week card — when the week is done it becomes the way into the next one */}
+      <motion.div {...item(0)} className="card" style={{ padding: 18, overflow: 'hidden' }}>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.div
+            key={`${week}-${weekDone}`}
+            initial={{ opacity: 0, transform: 'translate3d(0, 12px, 0)' }}
+            animate={{ opacity: 1, transform: 'translate3d(0, 0px, 0)', transition: { duration: 0.35, ease: easeOut } }}
+            exit={{ opacity: 0, transform: 'translate3d(0, -12px, 0)', transition: { duration: 0.18, ease: easeOut } }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+              <WeekRing done={doneDays.length} total={days.length} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="footnote" style={{ textTransform: 'uppercase' }}>
+                  {program ? PROGRAMS[program].name : 'Fundamentals'}
+                </div>
+                <div className="display h2" style={{ marginTop: 2 }}>
+                  {programDone ? 'Program complete' : weekDone ? `Week ${week} complete` : `Week ${week}`}
+                </div>
+                <div className="footnote" style={{ marginTop: 4 }}>
+                  {programDone
+                    ? 'All 8 weeks done. Run it again or try another path.'
+                    : weekDone
+                      ? 'Every workout this week is done 🎉'
+                      : `${doneDays.length} of ${days.length} workouts done`}
+                </div>
+              </div>
+            </div>
+
+            {weekDone && !programDone && (
+              <Btn
+                className="btn btn-primary btn-block"
+                style={{ marginTop: 16 }}
+                hapticKind="success"
+                onClick={() => {
+                  sfx.next()
+                  actions.setWeek(week + 1)
+                }}
+              >
+                Start Week {week + 1} <IconNext size={18} />
+              </Btn>
+            )}
+
+            {programDone && program && (
+              <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+                <Btn
+                  className="btn btn-primary grow"
+                  hapticKind="success"
+                  onClick={() => {
+                    sfx.next()
+                    actions.restartProgram(program)
+                  }}
+                >
+                  Run it again
+                </Btn>
+                <Btn className="btn btn-secondary grow" onClick={() => nav.go({ name: 'setup', mode: 'path' })}>
+                  Switch path
+                </Btn>
+              </div>
+            )}
+
+            {staleDays != null && (
+              <button
+                className="nudge"
+                onClick={() => {
+                  haptic('select')
+                  sfx.next()
+                  actions.setWeek(week + 1)
+                }}
+              >
+                <span>
+                  Week {week} started {staleDays} days ago — move on to week {week + 1}?
+                </span>
+                <IconChevron size={14} />
+              </button>
+            )}
+          </motion.div>
+        </AnimatePresence>
       </motion.div>
 
       {session && sw && (
@@ -135,17 +206,30 @@ export function Home({ nav }: { nav: Nav }) {
         <motion.div {...item(2)}>
           <div className="list-header">This week</div>
           <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
-            {rows.map((r) => (
-              <WeekRow
-                key={r.key}
-                row={r}
-                onClick={() => {
+            <AnimatePresence initial={false}>
+              {rows.map((r) => {
+                const open = () => {
                   haptic('select')
                   if (r.state === 'active') nav.go({ name: 'session' })
                   else choose(r.program, r.day)
-                }}
-              />
-            ))}
+                }
+                // done workouts: swipe left to delete a faulty log
+                return r.log ? (
+                  <SwipeRow
+                    key={r.key}
+                    onTap={open}
+                    onDelete={() => {
+                      sfx.skip()
+                      actions.deleteSession(r.log!)
+                    }}
+                  >
+                    <WeekRow row={r} />
+                  </SwipeRow>
+                ) : (
+                  <WeekRow key={r.key} row={r} onClick={open} />
+                )
+              })}
+            </AnimatePresence>
           </div>
         </motion.div>
       )}
@@ -210,6 +294,8 @@ type WeekRowData = {
   sub: string
   /** exercises left undone in that workout (swaps count as done) */
   skipped?: number
+  /** the logged workout behind a done row — swipe left to delete it */
+  log?: SessionLog
   equip: Equipment
 }
 
@@ -246,6 +332,7 @@ function buildWeekRows(
       state: done ? 'done' : active ? 'active' : i === nextDay ? 'next' : 'todo',
       sub: done ? (first ? fmtDay(first.t) : 'Done') : active ? 'In progress' : `${d.exercises.length} exercises · ~${estimateMinutes(d)} min`,
       skipped: done ? first?.skipped : undefined,
+      log: done ? first : undefined,
       equip: equipOf(d),
     }
   })
@@ -260,6 +347,7 @@ function buildWeekRows(
       state: 'done',
       sub: fmtDay(s.t),
       skipped: s.skipped,
+      log: s,
       equip: equipOf(w),
     })
   }
@@ -280,10 +368,12 @@ function buildWeekRows(
   return rows
 }
 
-function WeekRow({ row, onClick }: { row: WeekRowData; onClick: () => void }) {
+function WeekRow({ row, onClick }: { row: WeekRowData; onClick?: () => void }) {
   const { state } = row
+  // inside a SwipeRow the row itself handles taps, so render a plain container
+  const Tag = onClick ? 'button' : 'div'
   return (
-    <button className="cell" style={{ minHeight: 58 }} onClick={onClick}>
+    <Tag className="cell" style={{ minHeight: 58 }} onClick={onClick}>
       <span
         className="cell-icon"
         style={{
@@ -316,7 +406,7 @@ function WeekRow({ row, onClick }: { row: WeekRowData; onClick: () => void }) {
           <IconChevron size={16} />
         </span>
       )}
-    </button>
+    </Tag>
   )
 }
 

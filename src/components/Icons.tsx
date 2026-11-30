@@ -7,10 +7,13 @@ const P = motion.path
 const R = motion.rect
 const C = motion.circle
 const L = motion.line
-const anim = (d = 0) => ({ initial: { pathLength: 0, opacity: 0 }, animate: { pathLength: 1, opacity: 1 }, transition: draw(d) })
+const animOn = (d = 0) => ({ initial: { pathLength: 0, opacity: 0 }, animate: { pathLength: 1, opacity: 1 }, transition: draw(d) })
+const animOff = () => ({ initial: false as const })
 
 /** Line-art equipment glyphs that draw themselves in. */
-export function EquipIcon({ type, size = 96 }: { type: Equipment; size?: number }) {
+/** `draw` animates the strokes in — only use it where one icon appears at a time (the exercise header), not in lists. */
+export function EquipIcon({ type, size = 96, draw: drawIn = false }: { type: Equipment; size?: number; draw?: boolean }) {
+  const anim = drawIn ? animOn : animOff
   const common = {
     width: size,
     height: size,

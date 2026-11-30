@@ -19,7 +19,7 @@ export const Equipment: StoryObj = {
           {EQUIP.map((e) => (
             <div key={e} className="hero" style={{ height: 120 }}>
               <div className="hero-grid" />
-              <EquipIcon type={e} size={64} />
+              <EquipIcon type={e} size={64} draw />
               <span className="footnote" style={{ position: 'absolute', bottom: 8 }}>
                 {e}
               </span>

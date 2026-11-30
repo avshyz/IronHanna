@@ -17,12 +17,12 @@ type Dir = 'next' | 'skip' | 'jump'
 
 // Card changes happen ~10× per workout: keep them short (<300ms), ease-out, small travel.
 const cardVariants: Variants = {
-  initial: (d: Dir) => ({ x: d === 'jump' ? -44 : 44, opacity: 0 }),
-  animate: { x: 0, y: 0, opacity: 1, rotate: 0, scale: 1, transition: { duration: 0.28, ease: easeOut } },
+  initial: (d: Dir) => ({ transform: `translate3d(${d === 'jump' ? -44 : 44}px, 0, 0) rotate(0deg) scale(1)`, opacity: 0 }),
+  animate: { transform: 'translate3d(0px, 0, 0) rotate(0deg) scale(1)', opacity: 1, transition: { duration: 0.28, ease: easeOut } },
   exit: (d: Dir) =>
     d === 'skip'
-      ? { y: 36, opacity: 0, rotate: -2, scale: 0.96, transition: { duration: 0.22, ease: easeOut } }
-      : { x: d === 'jump' ? 44 : -44, opacity: 0, transition: { duration: 0.18, ease: easeOut } },
+      ? { transform: 'translate3d(0px, 36px, 0) rotate(-2deg) scale(0.96)', opacity: 0, transition: { duration: 0.22, ease: easeOut } }
+      : { transform: `translate3d(${d === 'jump' ? 44 : -44}px, 0, 0) rotate(0deg) scale(1)`, opacity: 0, transition: { duration: 0.18, ease: easeOut } },
 }
 
 export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialSheet?: 'swap' | 'overview' | null }) {
@@ -572,7 +572,7 @@ function ExerciseCard({
     <div className="stack gap-12" style={{ flex: 1 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <div className="ex-icon">
-          <EquipIcon type={meta.equip} size={34} />
+          <EquipIcon type={meta.equip} size={34} draw />
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <h1 className="display" style={{ fontSize: 24, lineHeight: 1.15 }}>
