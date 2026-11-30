@@ -101,11 +101,13 @@ interface ScreenProps {
   scrollKey?: string | number
   /** space reserved above the safe area for the bottom toolbar (px); grow it when something floats above the bar */
   bottomGap?: number
+  /** button shown on the large-title row, aligned with the title (iOS style, e.g. a profile/settings button) */
+  titleAccessory?: ReactNode
   children: ReactNode
 }
 
 /** An iOS-style screen: blurred nav bar, collapsing large title, push/modal transitions, edge swipe back. */
-export function Screen({ title, large, back, left, right, bottom, modal = false, scrollKey, bottomGap, children }: ScreenProps) {
+export function Screen({ title, large, back, left, right, bottom, modal = false, scrollKey, bottomGap, titleAccessory, children }: ScreenProps) {
   const ctx = useContext(NavCtx)
   const scrollRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -187,9 +189,12 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
         style={bottomGap != null ? ({ ['--bottom-gap' as string]: `${bottomGap}px`, transition: 'padding-bottom 0.25s' } as React.CSSProperties) : undefined}
       >
         {large && title && (
-          <motion.h1 className="large-title" style={{ scale: largeScale, transformOrigin: 'left center' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '2px 4px 14px' }}>
+            <motion.h1 className="large-title" style={{ scale: largeScale, transformOrigin: 'left center', margin: 0 }}>
             {title}
           </motion.h1>
+            {titleAccessory}
+          </div>
         )}
         {children}
       </div>

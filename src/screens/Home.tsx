@@ -53,11 +53,11 @@ export function Home({ nav }: { nav: Nav }) {
     <Screen
       title="IronHanna"
       large
-      right={
+      titleAccessory={
         <button
           className="icon-btn"
           aria-label="Settings"
-          style={{ width: 34, height: 34, marginRight: 8 }}
+          style={{ width: 36, height: 36, marginRight: 4, flex: 'none' }}
           onClick={() => {
             haptic('tap')
             sfx.select()
