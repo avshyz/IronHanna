@@ -222,19 +222,21 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
           </motion.div>
           <motion.div
             key="sheet"
-            className="sheet"
-            role="dialog"
-            aria-modal="true"
+            className="sheet-wrap"
             initial={{ transform: 'translate3d(0, 100%, 0)' }}
             animate={{ transform: 'translate3d(0, 0%, 0)', transition: { duration: 0.5, ease: easeDrawer } }}
             exit={{ transform: 'translate3d(0, 100%, 0)', transition: { duration: 0.42, ease: easeDrawer } }}
           >
+            {/* the visible sheet is the part you drag, so background and content move together */}
             <motion.div
+            className="sheet"
+            role="dialog"
+            aria-modal="true"
             drag="y"
             dragListener={false}
             dragControls={controls}
             dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0.04, bottom: 1 }}
+            dragElastic={{ top: 0, bottom: 1 }}
             dragTransition={{ bounceStiffness: 500, bounceDamping: 40 }}
             onDrag={(_, info) => scrim.set(Math.max(0, 1 - Math.max(0, info.offset.y) / 420))}
             onDragEnd={(_, info) => {

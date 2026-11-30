@@ -371,7 +371,7 @@ button.cell:active { background: var(--surface-3); transition: none; }
 
 /* --------------------------------------------------------------- sheet */
 .backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.5); }
-.sheet {
+.sheet-wrap {
   position: fixed;
   left: 0;
   right: 0;
@@ -379,6 +379,8 @@ button.cell:active { background: var(--surface-3); transition: none; }
   z-index: 41;
   max-width: 520px;
   margin: 0 auto;
+}
+.sheet {
   max-height: calc(100dvh - var(--safe-t) - 24px);
   overflow-y: auto;
   overscroll-behavior: contain;
