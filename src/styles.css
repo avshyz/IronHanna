@@ -571,6 +571,16 @@ button.cell:active { background: var(--surface-3); transition: none; }
   box-shadow: 0 0 0 2px var(--bg);
 }
 .one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.unit-toggle {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.unit-toggle.on { background: var(--swap-soft); color: var(--swap); }
 .swap-note {
   display: flex;
   align-items: center;

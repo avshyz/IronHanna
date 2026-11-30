@@ -661,6 +661,7 @@ function ExerciseCard({
   const last = past[past.length - 1]?.weight
   const best = past.length ? Math.max(...past.map((p) => p.weight as number)) : null
   const showBest = best != null && meta.weightLabel === undefined && best !== last
+  const [altUnit, setAltUnit] = useState(false)
 
   return (
     // read-once info at the top, the things you touch every set at the bottom (thumb zone)
@@ -783,7 +784,22 @@ function ExerciseCard({
       {meta.weightLabel !== null && (
         <div className="card stack gap-12" style={{ padding: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <span style={{ fontWeight: 600 }}>{meta.weightLabel ?? 'Weight'}</span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontWeight: 600 }}>{meta.weightLabel ?? 'Weight'}</span>
+              {/* this machine labelled in the other unit? view/edit there; saved in your base unit */}
+              <button
+                className={`unit-toggle ${altUnit ? 'on' : ''}`}
+                onClick={() => {
+                  haptic('select')
+                  sfx.select()
+                  setAltUnit((v) => !v)
+                }}
+                aria-pressed={altUnit}
+                aria-label="Show this weight in the other unit"
+              >
+                {unit} ⇄ {unit === 'kg' ? 'lb' : 'kg'}
+              </button>
+            </span>
             {last != null && (
               <span className="footnote">
                 Last {fmtWeight(last)} {unit}
@@ -791,34 +807,43 @@ function ExerciseCard({
               </span>
             )}
           </div>
-          <WeightStepper name={ex.name} />
+          <WeightStepper name={ex.name} alt={altUnit} />
         </div>
       )}
     </div>
   )
 }
 
-function WeightStepper({ name }: { name: string }) {
+/**
+ * Weight is always stored in your base unit (Settings). `alt` shows/edits it in the other unit
+ * for a machine labelled differently — converted on the fly, never saved as a preference.
+ */
+function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
   const weight = useStore((s) => s.weights[name])
-  const unit = useStore((s) => s.unit)
-  const step = unit === 'kg' ? 2.5 : 5
+  const base = useStore((s) => s.unit)
+  const shown = alt ? (base === 'kg' ? 'lb' : 'kg') : base
+  const f = !alt ? 1 : base === 'kg' ? 2.20462 : 1 / 2.20462
+  const toShown = (w: number) => (alt ? Math.round(w * f * 2) / 2 : w)
+  const step = shown === 'kg' ? 2.5 : 5
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
+  const value = weight ? toShown(weight) : undefined
 
   const bump = (d: number) => {
     haptic('tap')
     sfx.tap()
-    actions.setWeight(name, Math.max(0, (weight ?? 0) + d))
+    // step in the displayed unit, store in the base unit
+    actions.setWeight(name, Math.max(0, ((value ?? 0) + d) / f))
   }
   const commit = () => {
     const v = parseFloat(draft.replace(',', '.'))
-    if (!Number.isNaN(v)) actions.setWeight(name, v)
+    if (!Number.isNaN(v)) actions.setWeight(name, v / f)
     setEditing(false)
   }
 
   return (
     <div className="stepper">
-      <motion.button className="stepper-btn" whileTap={{ scale: 0.9 }} onClick={() => bump(-step)} aria-label={`Decrease by ${step}`}>
+      <motion.button className="stepper-btn" whileTap={{ scale: 0.9 }} onClick={() => bump(-step)} aria-label={`Decrease by ${step} ${shown}`}>
         <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
           <path d="M5 12h14" />
         </svg>
@@ -829,29 +854,31 @@ function WeightStepper({ name }: { name: string }) {
           autoFocus
           inputMode="decimal"
           enterKeyHint="done"
+          placeholder={shown}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-          aria-label="Weight"
+          aria-label={`Weight in ${shown}`}
         />
       ) : (
         <button
           className="stepper-value"
           onClick={() => {
             haptic('tap')
-            setDraft(weight != null ? String(weight) : '')
+            setDraft(value != null ? String(value) : '')
             setEditing(true)
           }}
-          aria-label={weight ? `Weight ${weight} ${unit}, tap to type` : 'Tap to type a weight'}
+          aria-label={value ? `Weight ${value} ${shown}, tap to type` : 'Tap to type a weight'}
         >
-          {weight ? (
+          {value ? (
             <>
-              <RollingNumber value={fmtWeight(weight)} />
-              <span style={{ fontSize: 17, color: 'var(--muted)', fontWeight: 600, alignSelf: 'flex-end', marginBottom: 12 }}>{unit}</span>
+              {alt && <span style={{ fontSize: 20, color: 'var(--muted)', fontWeight: 600, marginRight: 2 }}>≈</span>}
+              <RollingNumber value={fmtWeight(value)} />
+              <span style={{ fontSize: 17, color: alt ? 'var(--swap)' : 'var(--muted)', fontWeight: 600, alignSelf: 'flex-end', marginBottom: 12 }}>{shown}</span>
             </>
           ) : (
-            <span style={{ fontFamily: 'var(--font)', fontSize: 16, fontWeight: 500, color: 'var(--muted)' }}>Tap to set ({unit})</span>
+            <span style={{ fontFamily: 'var(--font)', fontSize: 16, fontWeight: 500, color: 'var(--muted)' }}>Tap to set ({shown})</span>
           )}
           <span className="stepper-edit" aria-hidden>
             <IconPencil size={14} />
