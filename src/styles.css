@@ -284,11 +284,11 @@ button.cell:active { background: var(--surface-3); transition: none; }
   pointer-events: none;
 }
 .swipe-content { position: relative; z-index: 1; cursor: pointer; }
+.swipe-actions { position: absolute; top: 0; bottom: 0; display: flex; }
+.swipe-actions.trailing { right: 0; }
+.swipe-actions.leading { left: 0; }
 .swipe-action {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 96px;
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -297,10 +297,9 @@ button.cell:active { background: var(--surface-3); transition: none; }
   font-size: 13px;
   font-weight: 600;
 }
-.swipe-action.trailing { right: 0; }
-.swipe-action.leading { left: 0; }
 .swipe-action.danger { background: var(--danger); color: #fff; }
 .swipe-action.accent { background: var(--accent); color: var(--accent-ink); }
+.swipe-action.neutral { background: var(--surface-3); color: var(--text); }
 
 .days-chip {
   flex: none;

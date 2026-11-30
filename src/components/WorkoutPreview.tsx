@@ -11,7 +11,7 @@ export function WorkoutPreviewSheet({
   onClose,
   onStart,
 }: {
-  target: { program: ProgramId; day: number } | null
+  target: { program: ProgramId; day: number; again?: boolean } | null
   week: number
   onClose: () => void
   onStart: (program: ProgramId, day: number) => void
@@ -70,7 +70,7 @@ export function WorkoutPreviewSheet({
               onStart(target.program, target.day)
             }}
           >
-            <IconPlay size={14} /> Start {w.title}
+            <IconPlay size={14} /> {target.again ? 'Do it again' : `Start ${w.title}`}
           </Btn>
         </>
       )}

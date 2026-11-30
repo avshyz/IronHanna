@@ -29,7 +29,7 @@ export function Home({ nav }: { nav: Nav }) {
   const totalSessions = sessions.length
   const [settings, setSettings] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
-  const [preview, setPreview] = useState<{ program: ProgramId; day: number } | null>(null)
+  const [preview, setPreview] = useState<{ program: ProgramId; day: number; again?: boolean } | null>(null)
   const { choose, confirmSheet } = useStartWorkout(() => nav.go({ name: 'session' }))
 
   const days = program ? PROGRAMS[program].weeks[week - 1] : []
@@ -216,11 +216,15 @@ export function Home({ nav }: { nav: Nav }) {
                   else choose(r.program, r.day)
                 }
                 // done workouts: swipe left to delete a faulty log
+                const peek = { label: 'Exercises', icon: <IconList size={18} />, tone: 'accent' as const, onPress: () => setPreview({ program: r.program, day: r.day, again: !!r.log }) }
+                // done: swipe left for Exercises + Delete, right for Exercises
                 if (r.log)
                   return (
                     <SwipeRow
                       key={r.key}
                       onTap={open}
+                      leading={peek}
+                      trailing={peek}
                       onDelete={() => {
                         sfx.skip()
                         actions.deleteSession(r.log!)
@@ -231,7 +235,6 @@ export function Home({ nav }: { nav: Nav }) {
                   )
                 // not done yet: swipe either way to look at its exercises before starting
                 if (r.state === 'todo' || r.state === 'next') {
-                  const peek = { label: 'Exercises', icon: <IconList size={18} />, tone: 'accent' as const, onPress: () => setPreview({ program: r.program, day: r.day }) }
                   return (
                     <SwipeRow key={r.key} onTap={open} leading={peek} trailing={peek}>
                       <WeekRow row={r} />

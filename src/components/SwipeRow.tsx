@@ -3,21 +3,23 @@ import { useRef, type ReactNode } from 'react'
 import { haptic } from '../lib/haptics'
 import { easeOut, springGesture } from '../lib/motion'
 
-const W = 96
+const W = 84
 
 export interface SwipeAction {
   label: string
   icon?: ReactNode
-  tone: 'danger' | 'accent'
+  tone: 'danger' | 'accent' | 'neutral'
   onPress: () => void
 }
 
 type Side = 'leading' | 'trailing' | null
+const asList = (a?: SwipeAction | SwipeAction[]) => (a ? (Array.isArray(a) ? a : [a]) : [])
 
 /**
- * iOS-style swipe row. Swipe left reveals the trailing action, swipe right the leading one.
- * Tracks the finger 1:1, opens on distance OR a flick, settles with a velocity-seeded spring.
- * Tap (without dragging) calls onTap. Wrap rows in <AnimatePresence initial={false}> so removed rows collapse out.
+ * iOS-style swipe row with one or more actions per side (like Mail): swipe left for `trailing`,
+ * right for `leading`. Tracks the finger 1:1, opens on distance OR a flick, settles with a
+ * velocity-seeded spring. Tap (without dragging) calls onTap. Wrap rows in
+ * <AnimatePresence initial={false}> so removed rows collapse out.
  * `onDelete` is shorthand for a trailing red Delete action.
  */
 export function SwipeRow({
@@ -30,55 +32,62 @@ export function SwipeRow({
   children: ReactNode
   onTap?: () => void
   onDelete?: () => void
-  leading?: SwipeAction
-  trailing?: SwipeAction
+  leading?: SwipeAction | SwipeAction[]
+  trailing?: SwipeAction | SwipeAction[]
 }) {
-  const trail: SwipeAction | undefined = trailing ?? (onDelete ? { label: 'Delete', tone: 'danger', onPress: onDelete } : undefined)
+  const lead = asList(leading)
+  const trail = [...asList(trailing), ...(onDelete ? [{ label: 'Delete', tone: 'danger' as const, onPress: onDelete }] : [])]
+  const leadW = lead.length * W
+  const trailW = trail.length * W
   const x = useMotionValue(0)
   const open = useRef<Side>(null)
-  const trailOpacity = useTransform(x, [-W, -24, 0], [1, 0.5, 0])
-  const leadOpacity = useTransform(x, [0, 24, W], [0, 0.5, 1])
+  const trailOpacity = useTransform(x, [-Math.max(trailW, 1), -24, 0], [1, 0.5, 0])
+  const leadOpacity = useTransform(x, [0, 24, Math.max(leadW, 1)], [0, 0.5, 1])
 
   const settle = (side: Side, velocity = 0) => {
     if (side !== open.current && side) haptic('select')
     open.current = side
-    animate(x, side === 'trailing' ? -W : side === 'leading' ? W : 0, { ...springGesture, velocity })
+    animate(x, side === 'trailing' ? -trailW : side === 'leading' ? leadW : 0, { ...springGesture, velocity })
   }
 
   const pick = (offset: number, velocity: number): Side => {
     // a flick back toward the middle closes whatever is open
     if (open.current === 'trailing' && velocity > 400) return null
     if (open.current === 'leading' && velocity < -400) return null
-    if (trail && (offset < -W / 2 || velocity < -400)) return 'trailing'
-    if (leading && (offset > W / 2 || velocity > 400)) return 'leading'
+    if (trail.length && (offset < -W / 2 || velocity < -400)) return 'trailing'
+    if (lead.length && (offset > W / 2 || velocity > 400)) return 'leading'
     return null
   }
 
-  const actionButton = (a: SwipeAction, side: 'leading' | 'trailing') => (
-    <motion.button
-      className={`swipe-action ${side} ${a.tone}`}
-      style={{ opacity: side === 'trailing' ? trailOpacity : leadOpacity }}
-      onClick={() => {
-        haptic(a.tone === 'danger' ? 'warning' : 'select')
-        settle(null)
-        a.onPress()
-      }}
-    >
-      {a.icon}
-      {a.label}
-    </motion.button>
+  const group = (actions: SwipeAction[], side: 'leading' | 'trailing') => (
+    <motion.div className={`swipe-actions ${side}`} style={{ width: actions.length * W, opacity: side === 'trailing' ? trailOpacity : leadOpacity }}>
+      {actions.map((a) => (
+        <button
+          key={a.label}
+          className={`swipe-action ${a.tone}`}
+          onClick={() => {
+            haptic(a.tone === 'danger' ? 'warning' : 'select')
+            settle(null)
+            a.onPress()
+          }}
+        >
+          {a.icon}
+          {a.label}
+        </button>
+      ))}
+    </motion.div>
   )
 
   return (
     <motion.div className="swipe-row" initial={false} exit={{ height: 0, opacity: 0, transition: { duration: 0.28, ease: easeOut } }}>
-      {leading && actionButton(leading, 'leading')}
-      {trail && actionButton(trail, 'trailing')}
+      {lead.length > 0 && group(lead, 'leading')}
+      {trail.length > 0 && group(trail, 'trailing')}
       <motion.div
         className="swipe-content"
         style={{ x }}
         drag="x"
-        dragConstraints={{ left: trail ? -W : 0, right: leading ? W : 0 }}
-        dragElastic={{ left: trail ? 0.2 : 0.05, right: leading ? 0.2 : 0.05 }}
+        dragConstraints={{ left: -trailW, right: leadW }}
+        dragElastic={{ left: trail.length ? 0.2 : 0.05, right: lead.length ? 0.2 : 0.05 }}
         dragMomentum={false}
         onDragEnd={(_, info) => settle(pick(x.get(), info.velocity.x), info.velocity.x)}
         onTap={() => {

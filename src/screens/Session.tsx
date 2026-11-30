@@ -13,17 +13,22 @@ import { sfx, unlockAudio } from '../lib/sound'
 import { useWakeLock } from '../lib/wakeLock'
 import { easeOut, enter, press, springUI } from '../lib/motion'
 
-type Dir = 'next' | 'skip' | 'jump'
+/** how the card changes: move (forward/back by position), skip (forward, old card drops), swap (replaced in place) */
+type Dir = { kind: 'move' | 'skip' | 'swap'; back: boolean }
 
 // Old card just fades (no movement) so two cards never visibly overlap; the new one follows a beat later
 // with a short, unhurried slide (tuned slower on request — it read as too abrupt on the phone). Transform strings keep it on the compositor.
+const D = 40
+const at = (x: number, y = 0, scale = 1) => `translate3d(${x}px, ${y}px, 0) scale(${scale})`
 const cardVariants: Variants = {
-  initial: (d: Dir) => ({ opacity: 0, transform: `translate3d(${d === 'jump' ? -28 : 28}px, 0, 0)` }),
-  animate: { opacity: 1, transform: 'translate3d(0px, 0, 0)', transition: { duration: 0.45, ease: easeOut, delay: 0.12 } },
-  exit: (d: Dir) =>
-    d === 'skip'
-      ? { opacity: 0, transform: 'translate3d(0px, 16px, 0)', transition: { duration: 0.25, ease: easeOut } }
-      : { opacity: 0, transform: 'translate3d(0px, 0, 0)', transition: { duration: 0.22, ease: easeOut } },
+  initial: ({ kind, back }: Dir) => (kind === 'swap' ? { opacity: 0, transform: at(0, 0, 1.04) } : { opacity: 0, transform: at(back ? -D : D) }),
+  animate: { opacity: 1, transform: at(0), transition: { duration: 0.45, ease: easeOut, delay: 0.12 } },
+  exit: ({ kind, back }: Dir) =>
+    kind === 'skip'
+      ? { opacity: 0, transform: at(0, 24), transition: { duration: 0.25, ease: easeOut } }
+      : kind === 'swap'
+        ? { opacity: 0, transform: at(0, 0, 0.96), transition: { duration: 0.22, ease: easeOut } }
+        : { opacity: 0, transform: at(back ? D : -D), transition: { duration: 0.22, ease: easeOut } },
 }
 
 export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialSheet?: 'swap' | 'overview' | null }) {
@@ -32,7 +37,7 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
   const last = useRef<Session | null>(live)
   if (live) last.current = live
   const ses = live ?? last.current
-  const [dir, setDir] = useState<Dir>('next')
+  const [dir, setDir] = useState<Dir>({ kind: 'move', back: false })
   const [sheet, setSheet] = useState<null | 'overview' | 'end' | 'confirm' | 'swap' | 'finish'>(initialSheet)
   // "Swapped from …" notes you've closed this workout (keyed by exercise slot + substitute)
   const [closedNotes, setClosedNotes] = useState<Set<string>>(() => new Set())
@@ -78,9 +83,11 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
     } else finish()
   }
 
-  const advance = (status: ExStatus[]) => {
+  const advance = (status: ExStatus[], kind: 'move' | 'skip' = 'move') => {
     const nx = findNext(status, idx)
     if (nx >= 0) {
+      // wrapping round to an earlier exercise reads as going back
+      setDir({ kind, back: nx < idx })
       actions.patchSession({ current: nx })
       return
     }
@@ -93,7 +100,6 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
   const onNext = () => {
     haptic('select')
     sfx.next()
-    setDir('next')
     actions.completeExercise(idx)
     advance(getState().session!.status)
   }
@@ -101,21 +107,23 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
   const onSkip = () => {
     haptic('warning')
     sfx.skip()
-    setDir('skip')
     const status = ses.status.slice()
     status[idx] = 'skipped'
     actions.patchSession({ status })
-    advance(status)
+    advance(status, 'skip')
   }
 
   const jumpTo = (i: number) => {
+    const fromSheet = sheet != null
     setSheet(null)
     if (i === idx) return
     haptic('select')
     sfx.back()
-    setDir('jump')
+    setDir({ kind: 'move', back: i < idx })
     // a skipped exercise stays skipped until it's actually done (Next) — jumping to it changes nothing else
-    actions.patchSession({ current: i })
+    // from a sheet: let it start sliding away first so the card's direction is visible
+    if (fromSheet) setTimeout(() => actions.patchSession({ current: i }), 160)
+    else actions.patchSession({ current: i })
   }
 
   const onRest = () => {
@@ -141,8 +149,9 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
     haptic('select')
     sfx.select()
     setSheet(null)
-    setDir('next')
-    actions.swapExercise(idx, name)
+    setDir({ kind: 'swap', back: false })
+    // let the sheet start closing so the swap is visible
+    setTimeout(() => actions.swapExercise(idx, name), 160)
   }
 
   return (
