@@ -11,6 +11,7 @@ import {
   type Variants,
 } from 'framer-motion'
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
 import { easeDrawer, exit as exitT, press as pressT, push as iosPush, springUI } from '../lib/motion'
@@ -106,7 +107,8 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
   const ctx = useContext(NavCtx)
   const scrollRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+    // instant: the content is fading anyway, and a smooth scroll on top of a fade looks like jank on phones
+    scrollRef.current?.scrollTo({ top: 0, behavior: 'instant' })
   }, [scrollKey])
   const { scrollY } = useScroll({ container: scrollRef })
   const barOpacity = useTransform(scrollY, large ? [24, 44] : [0, 8], [0, 1])
@@ -204,7 +206,9 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
-  return (
+  // Portal to <body>: inside a screen, iOS Safari layers the scroll area under the bottom bar,
+  // which would hide the sheet's bottom (e.g. Skip) and let taps hit the bar instead of the backdrop.
+  return createPortal(
     <AnimatePresence>
       {open && (
         <>
@@ -212,7 +216,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
             key="backdrop"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: { duration: 0.5, ease: easeDrawer } }}
-            exit={{ opacity: 0, transition: { duration: 0.3, ease: easeDrawer } }}
+            exit={{ opacity: 0, transition: { duration: 0.42, ease: easeDrawer } }}
           >
             <motion.div className="backdrop" style={{ opacity: scrim }} onClick={onClose} />
           </motion.div>
@@ -223,7 +227,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
             aria-modal="true"
             initial={{ transform: 'translate3d(0, 100%, 0)' }}
             animate={{ transform: 'translate3d(0, 0%, 0)', transition: { duration: 0.5, ease: easeDrawer } }}
-            exit={{ transform: 'translate3d(0, 100%, 0)', transition: { duration: 0.3, ease: easeDrawer } }}
+            exit={{ transform: 'translate3d(0, 100%, 0)', transition: { duration: 0.42, ease: easeDrawer } }}
           >
             <motion.div
             drag="y"
@@ -247,7 +251,8 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
           </motion.div>
         </>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   )
 }
 

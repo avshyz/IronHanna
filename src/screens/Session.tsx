@@ -15,14 +15,15 @@ import { easeOut, enter, press, springUI } from '../lib/motion'
 
 type Dir = 'next' | 'skip' | 'jump'
 
-// Card changes happen ~10× per workout: keep them short (<300ms), ease-out, small travel.
+// Old card just fades (no movement) so two cards never visibly overlap; the new one follows a beat later
+// with a short, unhurried slide (tuned slower on request — it read as too abrupt on the phone). Transform strings keep it on the compositor.
 const cardVariants: Variants = {
-  initial: (d: Dir) => ({ transform: `translate3d(${d === 'jump' ? -44 : 44}px, 0, 0) rotate(0deg) scale(1)`, opacity: 0 }),
-  animate: { transform: 'translate3d(0px, 0, 0) rotate(0deg) scale(1)', opacity: 1, transition: { duration: 0.28, ease: easeOut } },
+  initial: (d: Dir) => ({ opacity: 0, transform: `translate3d(${d === 'jump' ? -28 : 28}px, 0, 0)` }),
+  animate: { opacity: 1, transform: 'translate3d(0px, 0, 0)', transition: { duration: 0.45, ease: easeOut, delay: 0.12 } },
   exit: (d: Dir) =>
     d === 'skip'
-      ? { transform: 'translate3d(0px, 36px, 0) rotate(-2deg) scale(0.96)', opacity: 0, transition: { duration: 0.22, ease: easeOut } }
-      : { transform: `translate3d(${d === 'jump' ? 44 : -44}px, 0, 0) rotate(0deg) scale(1)`, opacity: 0, transition: { duration: 0.18, ease: easeOut } },
+      ? { opacity: 0, transform: 'translate3d(0px, 16px, 0)', transition: { duration: 0.25, ease: easeOut } }
+      : { opacity: 0, transform: 'translate3d(0px, 0, 0)', transition: { duration: 0.22, ease: easeOut } },
 }
 
 export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialSheet?: 'swap' | 'overview' | null }) {
