@@ -65,6 +65,8 @@ export interface State {
   /** completed[program][week] = day indexes */
   completed: Partial<Record<ProgramId, Record<number, number[]>>>
   session: Session | null
+  /** "always swap": pinKey(program, day, planned exercise) → substitute, applied when that workout starts */
+  pins: Record<string, string>
   /** when you (re)started each routine's 8 weeks — older workouts don't count toward this run's checkmarks */
   cycleStart: Partial<Record<ProgramId, number>>
   history: LogEntry[]
@@ -81,6 +83,7 @@ const initial: State = {
   weights: {},
   completed: {},
   session: null,
+  pins: {},
   cycleStart: {},
   history: [],
   sessions: [],
@@ -143,6 +146,9 @@ function shallowEqual(a: unknown, b: unknown) {
 /** the routine you're running (chosen in onboarding, switchable in Settings) */
 export const lastProgram = (s: State): ProgramId | null => s.program
 
+/** pinned swaps are per workout (routine + day), and follow the planned exercise across weeks */
+export const pinKey = (program: ProgramId, day: number, planned: string) => `${program}|${day}|${planned}`
+
 /** the exercise name actually performed at index i of the current session (after swaps) */
 export const doneAs = (ses: Session, original: string, i: number) => ses.swaps?.[i] ?? original
 
@@ -187,6 +193,8 @@ export const actions = {
         startedAt: Date.now(),
         current: 0,
         status: w.exercises.map(() => 'pending'),
+        // pinned swaps kick in automatically
+        swaps: w.exercises.map((e) => s.pins?.[pinKey(program, day, e.name)] ?? null),
         setsDone: w.exercises.map(() => 0),
         restEndsAt: null,
         restTotal: 0,
@@ -268,6 +276,17 @@ export const actions = {
       completed: { ...s.completed, [ses.program]: { ...prog, [ses.week]: [...days].sort() } },
     })
     return log
+  },
+
+  /** always do `alt` instead of `planned` in this workout (null = stop) */
+  setPin(program: ProgramId, day: number, planned: string, alt: string | null) {
+    setState((s) => {
+      const pins = { ...(s.pins ?? {}) }
+      const k = pinKey(program, day, planned)
+      if (alt) pins[k] = alt
+      else delete pins[k]
+      return { pins }
+    })
   },
 
   /** run the routine again from week 1 with fresh checkmarks (history and graphs are kept) */

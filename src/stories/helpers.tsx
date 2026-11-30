@@ -57,6 +57,7 @@ export function seed(patch: Partial<State>) {
     completed: { fullbody: { 1: [0, 1, 2], 2: [0, 1, 2], 3: [0, 1] }, upperlower: { 4: [0, 1, 2, 3], 5: [0, 1, 3], 6: [0] } },
     session: null,
     cycleStart: {},
+    pins: {},
     ...sampleHistory(),
     ...patch,
   })

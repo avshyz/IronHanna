@@ -3,10 +3,10 @@ import { useMemo, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { formatRest, metaFor, prettyName, PROGRAMS, youtubeUrl, type Exercise } from '../data'
 import { SUBS } from '../data/subs'
-import { EquipIcon, IconCheck, IconChevron, IconClose, IconList, IconPencil, IconNext, IconRewind, IconSkip, IconSwap, IconYouTube } from '../components/Icons'
+import { EquipIcon, IconCheck, IconChevron, IconClose, IconList, IconPencil, IconPin, IconNext, IconRewind, IconSkip, IconSwap, IconYouTube } from '../components/Icons'
 import { RestButton, RestTrack, useRestClock } from '../components/RestTimer'
 import { Btn, RollingNumber, Screen, Sheet } from '../components/UI'
-import { actions, doneAs, getState, useStore, type ExStatus, type Session } from '../store'
+import { actions, doneAs, getState, pinKey, useStore, type ExStatus, type Session } from '../store'
 import { fmtWeight, openExternal } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { sfx, unlockAudio } from '../lib/sound'
@@ -34,6 +34,9 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
   const ses = live ?? last.current
   const [dir, setDir] = useState<Dir>('next')
   const [sheet, setSheet] = useState<null | 'overview' | 'end' | 'confirm' | 'swap' | 'finish'>(initialSheet)
+  // "Swapped from …" notes you've closed this workout (keyed by exercise slot + substitute)
+  const [closedNotes, setClosedNotes] = useState<Set<string>>(() => new Set())
+  const pins = useStore((s) => s.pins ?? {})
   useWakeLock(!!live)
   // rest keeps running across exercises; it clears itself a moment after hitting zero
   const clock = useRestClock(ses?.restEndsAt ?? null, ses?.restTotal ?? 0, () => actions.patchSession({ restEndsAt: null }))
@@ -236,6 +239,15 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
               nextUp={nextUp}
               onJump={jumpTo}
               swappedFrom={ex.name !== planned.name ? planned.name : undefined}
+              workoutTitle={workout.title}
+              pinned={pins[pinKey(ses.program, ses.day, planned.name)] === ex.name}
+              onPin={(on) => {
+                haptic(on ? 'success' : 'select')
+                sfx.select()
+                actions.setPin(ses.program, ses.day, planned.name, on ? ex.name : null)
+              }}
+              noteClosed={closedNotes.has(`${idx}:${ex.name}`)}
+              onCloseNote={() => setClosedNotes((prev) => new Set(prev).add(`${idx}:${ex.name}`))}
             />
           </motion.div>
         </AnimatePresence>
@@ -323,7 +335,15 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
             <SwapRow
               key={alt.name}
               name={alt.name}
-              note={[alt.name === ex.name ? 'Doing this now' : '', alt.backExt ? `then add ${planned.sets} × 15 back extensions` : ''].filter(Boolean).join(' · ') || undefined}
+              note={
+                [
+                  alt.name === ex.name ? 'Doing this now' : '',
+                  pins[pinKey(ses.program, ses.day, planned.name)] === alt.name ? 'Always swapped here' : '',
+                  alt.backExt ? `then add ${planned.sets} × 15 back extensions` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || undefined
+              }
               selected={alt.name === ex.name}
               onPick={() => (alt.name === ex.name ? setSheet(null) : swapTo(alt.name))}
             />
@@ -537,6 +557,11 @@ function ExerciseCard({
   nextUp,
   onJump,
   swappedFrom,
+  workoutTitle,
+  pinned,
+  onPin,
+  noteClosed,
+  onCloseNote,
 }: {
   ex: Exercise
   wasSkipped: boolean
@@ -545,6 +570,12 @@ function ExerciseCard({
   onJump: (i: number) => void
   /** planned exercise when a substitute is being done */
   swappedFrom?: string
+  workoutTitle: string
+  /** this substitute is set to always replace the planned exercise in this workout */
+  pinned: boolean
+  onPin: (on: boolean) => void
+  noteClosed: boolean
+  onCloseNote: () => void
 }) {
   const backExt = !!swappedFrom && !!SUBS[swappedFrom]?.find((a) => a.name === ex.name)?.backExt
   const meta = metaFor(ex.name)
@@ -559,8 +590,9 @@ function ExerciseCard({
     // read-once info at the top, the things you touch every set at the bottom (thumb zone)
     <div className="stack gap-12" style={{ flex: 1 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div className="ex-icon">
+        <div className={`ex-icon ${swappedFrom ? 'is-swapped' : ''}`}>
           <EquipIcon type={meta.equip} size={34} draw />
+          {swappedFrom && <span className="ex-badge">{pinned ? <IconPin size={11} /> : <IconSwap size={11} />}</span>}
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <h1 className="display" style={{ fontSize: 24, lineHeight: 1.15 }}>
@@ -610,6 +642,32 @@ function ExerciseCard({
           <div className="stat-label">Rest</div>
         </div>
       </div>
+
+      <AnimatePresence initial={false}>
+        {swappedFrom && !noteClosed && (
+          <motion.div
+            key="swap-note"
+            className="swap-note"
+            initial={{ opacity: 0, transform: 'translate3d(0, -6px, 0)' }}
+            animate={{ opacity: 1, transform: 'translate3d(0, 0px, 0)', transition: { duration: 0.25, ease: easeOut } }}
+            exit={{ opacity: 0, transition: { duration: 0.15, ease: easeOut } }}
+          >
+            <span className="swap-note-icon">{pinned ? <IconPin size={16} /> : <IconSwap size={16} />}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 600, fontSize: 15 }}>Swapped from {prettyName(swappedFrom)}</div>
+              <div className="footnote" style={{ marginTop: 2 }}>
+                {pinned ? `Always swapped in ${workoutTitle}` : `Always do this instead in ${workoutTitle}?`}
+              </div>
+            </div>
+            <Btn className={`btn ${pinned ? 'btn-secondary' : 'btn-primary'}`} style={{ minHeight: 34, padding: '0 12px', fontSize: 14, borderRadius: 10 }} hapticKind={null} onClick={() => onPin(!pinned)}>
+              {pinned ? 'Unpin' : 'Always swap'}
+            </Btn>
+            <button className="icon-btn" style={{ width: 28, height: 28 }} aria-label="Close" onClick={onCloseNote}>
+              <IconClose size={13} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {backExt && (
         <div className="chip" style={{ alignSelf: 'flex-start', background: 'var(--accent-soft)', color: 'var(--accent)' }}>

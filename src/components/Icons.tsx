@@ -116,6 +116,9 @@ export const IconSwap = ({ size }: IP) => (
 export const IconPencil = ({ size }: IP) => (
   <svg {...s(size)}><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg>
 )
+export const IconPin = ({ size }: IP) => (
+  <svg {...s(size)}><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3-1-5zM12 14v6" /></svg>
+)
 export const IconTimer = ({ size }: IP) => (
   <svg {...s(size)}><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2M9 2h6" /></svg>
 )
