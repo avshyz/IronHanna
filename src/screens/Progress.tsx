@@ -127,7 +127,7 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
                       {allSessions.map((log) => {
                         const w = PROGRAMS[log.program].weeks[log.week - 1][log.day]
                         return (
-                          <SwipeRow key={`${log.t}-${log.day}`} onDelete={() => remove(log)} onTap={() => setPendingDelete(log)}>
+                          <SwipeRow key={`${log.t}-${log.day}`} onDelete={() => setPendingDelete(log)} onTap={() => setPendingDelete(log)}>
                             <div className="cell">
                               <div className="grow" style={{ minWidth: 0 }}>
                                 <div className="cell-title" style={{ fontSize: 16 }}>

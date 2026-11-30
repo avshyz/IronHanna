@@ -94,7 +94,7 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
       <div className="list">
         <AnimatePresence initial={false}>
           {[...entries].reverse().map((e) => (
-            <SwipeRow key={`${e.t}-${e.ex}`} onDelete={() => removeEntry(e)} onTap={() => setPendingDelete(e)}>
+            <SwipeRow key={`${e.t}-${e.ex}`} onDelete={() => setPendingDelete(e)} onTap={() => setPendingDelete(e)}>
               <div className="cell">
                 <div className="grow">
                   <div className="cell-title" style={{ fontSize: 16 }}>

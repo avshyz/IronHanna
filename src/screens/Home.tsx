@@ -32,6 +32,7 @@ export function Home({ nav }: { nav: Nav }) {
   const totalSessions = sessions.length
   const [settings, setSettings] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<SessionLog | null>(null)
   const [preview, setPreview] = useState<{ program: ProgramId; day: number; again?: boolean } | null>(null)
   const { choose, confirmSheet } = useStartWorkout(() => nav.go({ name: 'session' }))
 
@@ -237,10 +238,7 @@ export function Home({ nav }: { nav: Nav }) {
                       onTap={open}
                       leading={peek}
                       trailing={peek}
-                      onDelete={() => {
-                        sfx.skip()
-                        actions.deleteSession(r.log!)
-                      }}
+                      onDelete={() => setPendingDelete(r.log!)}
                     >
                       <WeekRow row={r} />
                     </SwipeRow>
@@ -290,6 +288,34 @@ export function Home({ nav }: { nav: Nav }) {
 
       {confirmSheet}
       <WorkoutPreviewSheet target={preview} week={week} onClose={() => setPreview(null)} onStart={choose} />
+
+      {/* delete a logged workout — always confirm */}
+      <Sheet open={pendingDelete != null} onClose={() => setPendingDelete(null)}>
+        <div className="stack gap-8">
+          <div className="list center" style={{ padding: 16 }}>
+            <div style={{ fontSize: 17, fontWeight: 600 }}>
+              Delete {pendingDelete ? PROGRAMS[pendingDelete.program].weeks[pendingDelete.week - 1][pendingDelete.day].title : ''}?
+            </div>
+            <div className="footnote" style={{ marginTop: 6, fontSize: 14 }}>
+              Are you sure? Its lifts are removed from your graphs and it’s no longer marked done. This can’t be undone.
+            </div>
+          </div>
+          <Btn
+            className="btn btn-danger btn-block"
+            hapticKind="warning"
+            onClick={() => {
+              sfx.skip()
+              if (pendingDelete) actions.deleteSession(pendingDelete)
+              setPendingDelete(null)
+            }}
+          >
+            Delete Workout
+          </Btn>
+          <Btn className="btn btn-secondary btn-block" onClick={() => setPendingDelete(null)}>
+            Cancel
+          </Btn>
+        </div>
+      </Sheet>
 
       {/* discard confirm — iOS action sheet */}
       <Sheet open={confirmDiscard} onClose={() => setConfirmDiscard(false)}>
