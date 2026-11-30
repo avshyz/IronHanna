@@ -1,7 +1,7 @@
 import { estimateMinutes, metaFor, prettyName, PROGRAMS, youtubeUrl, type ProgramId } from '../data'
 import { openExternal } from '../lib/format'
 import { haptic } from '../lib/haptics'
-import { EquipIcon, IconPin, IconPlay, IconYouTube } from './Icons'
+import { EquipIcon, IconPlay, IconSwap, IconYouTube } from './Icons'
 import { pinKey, useStore } from '../store'
 import { Btn, Sheet } from './UI'
 
@@ -37,11 +37,11 @@ export function WorkoutPreviewSheet({
               const amount = ex.unit === 'sec' ? `${ex.reps}s hold` : `${ex.reps} reps${meta.perSide ? ' / side' : ''}`
               return (
                 <div key={i} className="cell" style={{ paddingRight: 12 }}>
-                  <span className="cell-icon" style={{ position: 'relative' }}>
+                  <span className="cell-icon" style={{ position: 'relative', color: alt ? 'var(--swap)' : undefined }}>
                     <EquipIcon type={meta.equip} size={20} />
                     {alt && (
                       <span className="ex-badge" style={{ width: 16, height: 16, right: -5, bottom: -5 }}>
-                        <IconPin size={9} />
+                        <IconSwap size={9} />
                       </span>
                     )}
                   </span>

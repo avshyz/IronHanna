@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { formatRest, metaFor, prettyName, PROGRAMS, youtubeUrl, type Exercise } from '../data'
 import { SUBS } from '../data/subs'
-import { EquipIcon, IconCheck, IconChevron, IconClose, IconList, IconPencil, IconPin, IconNext, IconRewind, IconSkip, IconSwap, IconYouTube } from '../components/Icons'
+import { EquipIcon, IconCheck, IconChevron, IconClose, IconList, IconPencil, IconNext, IconRewind, IconSkip, IconSwap, IconYouTube } from '../components/Icons'
 import { RestButton, RestTrack, useRestClock } from '../components/RestTimer'
 import { Btn, RollingNumber, Screen, Sheet } from '../components/UI'
 import { actions, doneAs, getState, pinKey, useStore, type ExStatus, type Session } from '../store'
@@ -12,6 +12,9 @@ import { haptic } from '../lib/haptics'
 import { sfx, unlockAudio } from '../lib/sound'
 import { useWakeLock } from '../lib/wakeLock'
 import { easeOut, enter, press, springUI } from '../lib/motion'
+
+/** what's coming after the current exercise */
+type NextUp = { ex: Exercise; i: number; skipped: boolean; swapped: boolean }
 
 /** how the card changes: move (forward/back by position), skip (forward, old card drops), swap (replaced in place) */
 type Dir = { kind: 'move' | 'skip' | 'swap'; back: boolean }
@@ -138,11 +141,19 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
 
   const allSetsDone = ses.setsDone[idx] >= ex.sets
   // what comes after this one: the next unstarted exercise, or — once those run out — the next skipped one
-  const nextUp = ((): { ex: Exercise; skipped: boolean; i: number } | null => {
+  const nextUp = ((): NextUp | null => {
     const nx = findNext(ses.status, idx)
-    if (nx >= 0) return { ex: exAt(nx), skipped: false, i: nx }
     const sk = skippedOthers.find((i) => i > idx) ?? skippedOthers[0]
-    return sk != null ? { ex: exAt(sk), skipped: true, i: sk } : null
+    const i = nx >= 0 ? nx : sk
+    if (i == null) return null
+    const e = exAt(i)
+    const plannedName = workout.exercises[i].name
+    return {
+      ex: e,
+      i,
+      skipped: nx < 0,
+      swapped: e.name !== plannedName,
+    }
   })()
 
   const swapTo = (name: string | null) => {
@@ -253,7 +264,6 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
               nextUp={nextUp}
               onJump={jumpTo}
               swappedFrom={ex.name !== planned.name ? planned.name : undefined}
-              workoutTitle={workout.title}
               pinned={pins[pinKey(ses.program, ses.day, planned.name)] === ex.name}
               pinnedAlt={ex.name === planned.name ? pins[pinKey(ses.program, ses.day, planned.name)] : undefined}
               onPin={(on) => {
@@ -464,7 +474,17 @@ function Segments({ status, current, onJump }: { status: ExStatus[]; current: nu
 /** A quieter preview of what's coming. When it points at a skipped exercise it becomes the "do it now" action. */
 /** A quieter preview of what's coming. When it points at a skipped exercise it becomes the "do it now" action. */
 /** A quieter preview of what's coming. When it points at a skipped exercise the whole card is the "do it now" action. */
-function NextUpCard({ ex, skipped, onDoNow }: { ex: Exercise; skipped: boolean; onDoNow?: () => void }) {
+function NextUpCard({
+  ex,
+  skipped,
+  swapped,
+  onDoNow,
+}: {
+  ex: Exercise
+  skipped: boolean
+  swapped: boolean
+  onDoNow?: () => void
+}) {
   const meta = metaFor(ex.name)
   const amount = ex.unit === 'sec' ? `${ex.reps}s hold` : `${ex.reps} reps${meta.perSide ? ' / side' : ''}`
   return (
@@ -489,11 +509,18 @@ function NextUpCard({ ex, skipped, onDoNow }: { ex: Exercise; skipped: boolean; 
         {skipped ? 'Skipped earlier · do it now' : 'Next up'}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div className="ex-icon" style={{ width: 44, height: 44, borderRadius: 13 }}>
+        <div className={`ex-icon ${swapped ? 'is-swapped' : ''}`} style={{ width: 44, height: 44, borderRadius: 13 }}>
           <EquipIcon type={meta.equip} size={26} />
+          {swapped && (
+            <span className="ex-badge" style={{ width: 18, height: 18 }}>
+              <IconSwap size={10} />
+            </span>
+          )}
         </div>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ fontSize: 17, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{prettyName(ex.name)}</div>
+          <div className={swapped ? 'swap-name' : undefined} style={{ fontSize: 17, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {prettyName(ex.name)}
+          </div>
           <div className="footnote rounded" style={{ marginTop: 2 }}>
             {ex.sets} × {amount}
           </div>
@@ -607,7 +634,6 @@ function ExerciseCard({
   nextUp,
   onJump,
   swappedFrom,
-  workoutTitle,
   pinned,
   onPin,
   showNote,
@@ -617,11 +643,10 @@ function ExerciseCard({
   ex: Exercise
   wasSkipped: boolean
   sessionStart: number
-  nextUp: { ex: Exercise; skipped: boolean; i: number } | null
+  nextUp: NextUp | null
   onJump: (i: number) => void
   /** planned exercise when a substitute is being done */
   swappedFrom?: string
-  workoutTitle: string
   /** this substitute is set to always replace the planned exercise in this workout */
   pinned: boolean
   onPin: (on: boolean) => void
@@ -645,7 +670,7 @@ function ExerciseCard({
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <div className={`ex-icon ${swappedFrom ? 'is-swapped' : ''}`}>
           <EquipIcon type={meta.equip} size={34} draw />
-          {swappedFrom && <span className="ex-badge">{pinned ? <IconPin size={11} /> : <IconSwap size={11} />}</span>}
+          {swappedFrom && <span className="ex-badge"><IconSwap size={11} /></span>}
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           {/* a swapped exercise reads green; the "Swapped from…" card says what it replaced */}
@@ -702,27 +727,26 @@ function ExerciseCard({
             animate={{ opacity: 1, transform: 'translate3d(0, 0px, 0)', transition: { duration: 0.25, ease: easeOut } }}
             exit={{ opacity: 0, transition: { duration: 0.15, ease: easeOut } }}
           >
-            <span className="swap-note-icon">{pinned || pinnedAlt ? <IconPin size={16} /> : <IconSwap size={16} />}</span>
-            {/* one line each + a fixed-width button, so pinning never changes the card's height */}
+            {/* one wording for every case: the question is always about the exercise on screen */}
+            <span className="swap-note-icon">
+              <IconSwap size={16} />
+            </span>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="one-line" style={{ fontWeight: 600, fontSize: 15 }}>
-                {swappedFrom ? `Swapped from ${prettyName(swappedFrom)}` : `Back to ${prettyName(ex.name)}`}
+                Exercise swapped
               </div>
               <div className="footnote one-line" style={{ marginTop: 2 }}>
-                {swappedFrom
-                  ? pinned
-                    ? `Always swapped in ${workoutTitle}`
-                    : `Always swap in ${workoutTitle}?`
-                  : `${prettyName(pinnedAlt!)} is pinned in ${workoutTitle}`}
+                {pinned ? 'Always chosen for this workout' : 'Always choose this exercise?'}
               </div>
             </div>
             <Btn
-              className={`btn ${pinned || pinnedAlt ? 'btn-secondary' : 'btn-swap'}`}
-              style={{ minHeight: 34, width: 100, padding: 0, fontSize: 14, borderRadius: 10, flex: 'none' }}
+              className={`btn ${pinned ? 'btn-secondary' : 'btn-swap'}`}
+              style={{ minHeight: 34, width: 88, padding: 0, fontSize: 14, borderRadius: 10, flex: 'none' }}
               hapticKind={null}
-              onClick={() => onPin(!(pinned || pinnedAlt))}
+              // swapped: pin / unpin this substitute. Back on the planned one: "always" = drop the pinned substitute
+              onClick={() => (swappedFrom ? onPin(!pinned) : onPin(false))}
             >
-              {pinned || pinnedAlt ? 'Unpin' : 'Always swap'}
+              {pinned ? 'Unpin' : 'Always'}
             </Btn>
             <button className="icon-btn" style={{ width: 28, height: 28 }} aria-label="Close" onClick={onCloseNote}>
               <IconClose size={13} />
@@ -748,7 +772,14 @@ function ExerciseCard({
 
       <div style={{ flex: 1, minHeight: 4 }} />
 
-      {nextUp && <NextUpCard ex={nextUp.ex} skipped={nextUp.skipped} onDoNow={nextUp.skipped ? () => onJump(nextUp.i) : undefined} />}
+      {nextUp && (
+        <NextUpCard
+          ex={nextUp.ex}
+          skipped={nextUp.skipped}
+          swapped={nextUp.swapped}
+          onDoNow={nextUp.skipped ? () => onJump(nextUp.i) : undefined}
+        />
+      )}
 
       {meta.weightLabel !== null && (
         <div className="card stack gap-12" style={{ padding: 14 }}>
