@@ -249,21 +249,8 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
           {ses.status.filter((s) => s === 'done').length} of {n} done · Week {ses.week}
         </div>
 
-        {skippedIdx.length > 0 && (
-          <>
-            <div className="list-header" style={{ color: 'var(--skip)' }}>
-              Skipped — tap to do it now
-            </div>
-            <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
-              {skippedIdx.map((i) => (
-                <ExerciseRow key={i} ex={exAt(i)} i={i} status="skipped" current={false} onClick={() => jumpTo(i)} />
-              ))}
-            </div>
-          </>
-        )}
-
-        <div className="list-header">All exercises</div>
-        <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
+        {/* one list — skipped rows already stand out in orange */}
+        <div className="list" style={{ ['--sep-inset' as string]: '58px', marginTop: 16 }}>
           {workout.exercises.map((_, i) => (
             <ExerciseRow key={i} ex={exAt(i)} i={i} status={ses.status[i]} current={i === idx} onClick={() => jumpTo(i)} />
           ))}
