@@ -100,7 +100,7 @@ svg { display: block; }
   display: flex;
   flex-direction: column;
 }
-.screen-scroll.has-bottom { padding-bottom: calc(var(--safe-b) + 150px); }
+.screen-scroll.has-bottom { padding-bottom: calc(var(--safe-b) + var(--bottom-gap, 88px)); }
 /* content scrolls; never squash children to fit the viewport */
 .screen-scroll > * { flex-shrink: 0; }
 

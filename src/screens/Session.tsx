@@ -159,6 +159,8 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
       modal
       title={`${workout.title} · Week ${ses.week}`}
       scrollKey={idx}
+      // keep the weight card snug above the bar; make room only while the skipped chip floats there
+      bottomGap={skippedOthers.length > 0 && !nextUp?.skipped ? 132 : 88}
       left={
         <button className="icon-btn" style={{ width: 32, height: 32, marginLeft: 8 }} aria-label="Close workout" onClick={() => { haptic('tap'); nav.back() }}>
           <IconClose size={16} />

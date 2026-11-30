@@ -99,11 +99,13 @@ interface ScreenProps {
   modal?: boolean
   /** scrolls content back to top whenever this changes */
   scrollKey?: string | number
+  /** space reserved above the safe area for the bottom toolbar (px); grow it when something floats above the bar */
+  bottomGap?: number
   children: ReactNode
 }
 
 /** An iOS-style screen: blurred nav bar, collapsing large title, push/modal transitions, edge swipe back. */
-export function Screen({ title, large, back, left, right, bottom, modal = false, scrollKey, children }: ScreenProps) {
+export function Screen({ title, large, back, left, right, bottom, modal = false, scrollKey, bottomGap, children }: ScreenProps) {
   const ctx = useContext(NavCtx)
   const scrollRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -179,7 +181,11 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
         <div className="navbar-side right">{right}</div>
       </header>
 
-      <div ref={scrollRef} className={`screen-scroll ${bottom ? 'has-bottom' : ''}`}>
+      <div
+        ref={scrollRef}
+        className={`screen-scroll ${bottom ? 'has-bottom' : ''}`}
+        style={bottomGap != null ? ({ ['--bottom-gap' as string]: `${bottomGap}px`, transition: 'padding-bottom 0.25s' } as React.CSSProperties) : undefined}
+      >
         {large && title && (
           <motion.h1 className="large-title" style={{ scale: largeScale, transformOrigin: 'left center' }}>
             {title}
