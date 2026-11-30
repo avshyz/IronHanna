@@ -736,7 +736,7 @@ function ExerciseCard({
                 Exercise swapped
               </div>
               <div className="footnote one-line" style={{ marginTop: 2 }}>
-                {pinned ? 'Always chosen for this workout' : 'Always choose this exercise?'}
+                {pinned ? 'Always used in this workout' : 'Use it every time?'}
               </div>
             </div>
             <Btn
