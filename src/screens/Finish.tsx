@@ -158,7 +158,7 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
         <Btn className="btn btn-primary btn-block" onClick={nav.home}>
           Done
         </Btn>
-        <Btn className="btn btn-ghost btn-block" onClick={() => nav.replace({ name: 'progress', program: log.program })}>
+        <Btn className="btn btn-ghost btn-block" onClick={() => nav.replace({ name: 'progress', program: log.program, tab: 'exercises', group: workout.title })}>
           View Progress
         </Btn>
       </div>

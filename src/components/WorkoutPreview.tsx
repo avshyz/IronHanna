@@ -15,7 +15,7 @@ export function WorkoutPreviewSheet({
   target: { program: ProgramId; day: number; again?: boolean } | null
   week: number
   onClose: () => void
-  onStart: (program: ProgramId, day: number) => void
+  onStart: (program: ProgramId, day: number, confirmed?: boolean) => void
 }) {
   const w = target ? PROGRAMS[target.program].weeks[week - 1][target.day] : null
   const pins = useStore((s) => s.pins ?? {})
@@ -77,7 +77,7 @@ export function WorkoutPreviewSheet({
             style={{ marginTop: 20 }}
             onClick={() => {
               onClose()
-              onStart(target.program, target.day)
+              onStart(target.program, target.day, !!target.again)
             }}
           >
             <IconPlay size={14} /> {target.again ? 'Do it again' : `Start ${w.title}`}
