@@ -273,7 +273,15 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
         {/* one list — skipped rows already stand out in orange */}
         <div className="list" style={{ ['--sep-inset' as string]: '58px', marginTop: 16 }}>
           {workout.exercises.map((_, i) => (
-            <ExerciseRow key={i} ex={exAt(i)} i={i} status={ses.status[i]} current={i === idx} onClick={() => jumpTo(i)} />
+            <ExerciseRow
+              key={i}
+              ex={exAt(i)}
+              i={i}
+              status={ses.status[i]}
+              current={i === idx}
+              swappedFrom={exAt(i).name !== workout.exercises[i].name ? workout.exercises[i].name : undefined}
+              onClick={() => jumpTo(i)}
+            />
           ))}
         </div>
 
@@ -527,25 +535,47 @@ function SwapRow({ name, note, selected, onPick }: { name: string; note?: string
   )
 }
 
-function ExerciseRow({ ex, i, status, current, onClick }: { ex: Exercise; i: number; status: ExStatus; current: boolean; onClick: () => void }) {
+function ExerciseRow({
+  ex,
+  i,
+  status,
+  current,
+  swappedFrom,
+  onClick,
+}: {
+  ex: Exercise
+  i: number
+  status: ExStatus
+  current: boolean
+  /** planned exercise when this slot is swapped */
+  swappedFrom?: string
+  onClick: () => void
+}) {
   const color = status === 'done' ? 'var(--accent)' : status === 'skipped' ? 'var(--skip)' : 'var(--muted)'
   return (
     <button className="cell" onClick={onClick}>
       <span
         className="cell-icon num"
         style={{
+          position: 'relative',
           background: status === 'done' ? 'var(--accent)' : status === 'skipped' ? 'var(--skip-soft)' : 'var(--surface-3)',
           color: status === 'done' ? 'var(--accent-ink)' : color,
           fontSize: 14,
         }}
       >
         {status === 'done' ? <IconCheck size={16} /> : status === 'skipped' ? <IconSkip size={14} /> : i + 1}
+        {swappedFrom && (
+          <span className="ex-badge" style={{ width: 16, height: 16, right: -5, bottom: -5 }}>
+            <IconSwap size={9} />
+          </span>
+        )}
       </span>
       <div className="grow" style={{ minWidth: 0 }}>
         <div className="cell-title" style={{ fontSize: 16, fontWeight: current ? 600 : 400 }}>
           {prettyName(ex.name)}
         </div>
         <div className="cell-sub">
+          {swappedFrom && <span style={{ color: 'var(--accent)' }}>instead of {prettyName(swappedFrom)} · </span>}
           {ex.sets} × {ex.reps}
           {ex.unit === 'sec' ? 's' : ''} · {formatRest(ex.rest)}
         </div>

@@ -41,6 +41,8 @@ export function SwipeRow({
   const trailW = trail.length * W
   const x = useMotionValue(0)
   const open = useRef<Side>(null)
+  // on touch, lifting the finger after a swipe also fires a tap — which would close the row we just opened
+  const dragged = useRef(false)
   const trailOpacity = useTransform(x, [-Math.max(trailW, 1), -24, 0], [1, 0.5, 0])
   const leadOpacity = useTransform(x, [0, 24, Math.max(leadW, 1)], [0, 0.5, 1])
 
@@ -89,8 +91,11 @@ export function SwipeRow({
         dragConstraints={{ left: -trailW, right: leadW }}
         dragElastic={{ left: trail.length ? 0.2 : 0.05, right: lead.length ? 0.2 : 0.05 }}
         dragMomentum={false}
+        onPointerDown={() => (dragged.current = false)}
+        onDragStart={() => (dragged.current = true)}
         onDragEnd={(_, info) => settle(pick(x.get(), info.velocity.x), info.velocity.x)}
         onTap={() => {
+          if (dragged.current) return
           if (open.current) settle(null)
           else onTap?.()
         }}

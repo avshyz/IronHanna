@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useState } from 'react'
 import type { Nav } from '../App'
 import { estimateMinutes, metaFor, PROGRAMS, prettyName, TOTAL_WEEKS, type Equipment, type ProgramId, type Workout } from '../data'
-import { EquipIcon, IconChart, IconCheck, IconChevron, IconGear, IconList, IconNext, IconPlay, IconPlus } from '../components/Icons'
+import { EquipIcon, IconChart, IconCheck, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus } from '../components/Icons'
 import { Btn, Screen, Sheet, spring, Switch } from '../components/UI'
 import { actions, lastProgram, useStore, type Session, type SessionLog } from '../store'
 import { fmtDay } from '../lib/format'
@@ -241,6 +241,18 @@ export function Home({ nav }: { nav: Nav }) {
                     </SwipeRow>
                   )
                 }
+                // in progress: Exercises either way, Discard on the left swipe
+                if (r.state === 'active')
+                  return (
+                    <SwipeRow
+                      key={r.key}
+                      onTap={open}
+                      leading={peek}
+                      trailing={[peek, { label: 'Discard', icon: <IconClose size={16} />, tone: 'danger', onPress: () => setConfirmDiscard(true) }]}
+                    >
+                      <WeekRow row={r} />
+                    </SwipeRow>
+                  )
                 return <WeekRow key={r.key} row={r} onClick={open} />
               })}
             </AnimatePresence>
