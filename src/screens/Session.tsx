@@ -633,15 +633,12 @@ function ExerciseCard({
           {swappedFrom && <span className="ex-badge">{pinned ? <IconPin size={11} /> : <IconSwap size={11} />}</span>}
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <h1 className="display" style={{ fontSize: 24, lineHeight: 1.15 }}>
+          {/* a swapped exercise reads green; the "Swapped from…" card says what it replaced */}
+          <h1 className="display" style={{ fontSize: 24, lineHeight: 1.15, color: swappedFrom ? 'var(--accent)' : undefined }}>
             {prettyName(ex.name)}
           </h1>
           <div className="footnote" style={{ marginTop: 3 }}>
-            {swappedFrom ? (
-              <span style={{ color: 'var(--accent)' }}>instead of {prettyName(swappedFrom)}</span>
-            ) : (
-              meta.muscles.join(' · ')
-            )}
+            {meta.muscles.join(' · ')}
             {wasSkipped && <span style={{ color: 'var(--skip)' }}> · skipped earlier</span>}
           </div>
         </div>
@@ -691,13 +688,21 @@ function ExerciseCard({
             exit={{ opacity: 0, transition: { duration: 0.15, ease: easeOut } }}
           >
             <span className="swap-note-icon">{pinned ? <IconPin size={16} /> : <IconSwap size={16} />}</span>
+            {/* one line each + a fixed-width button, so pinning never changes the card's height */}
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 600, fontSize: 15 }}>Swapped from {prettyName(swappedFrom)}</div>
-              <div className="footnote" style={{ marginTop: 2 }}>
-                {pinned ? `Always swapped in ${workoutTitle}` : `Always do this instead in ${workoutTitle}?`}
+              <div className="one-line" style={{ fontWeight: 600, fontSize: 15 }}>
+                Swapped from {prettyName(swappedFrom)}
+              </div>
+              <div className="footnote one-line" style={{ marginTop: 2 }}>
+                {pinned ? `Always swapped in ${workoutTitle}` : `Always swap in ${workoutTitle}?`}
               </div>
             </div>
-            <Btn className={`btn ${pinned ? 'btn-secondary' : 'btn-primary'}`} style={{ minHeight: 34, padding: '0 12px', fontSize: 14, borderRadius: 10 }} hapticKind={null} onClick={() => onPin(!pinned)}>
+            <Btn
+              className={`btn ${pinned ? 'btn-secondary' : 'btn-primary'}`}
+              style={{ minHeight: 34, width: 100, padding: 0, fontSize: 14, borderRadius: 10, flex: "none" }}
+              hapticKind={null}
+              onClick={() => onPin(!pinned)}
+            >
               {pinned ? 'Unpin' : 'Always swap'}
             </Btn>
             <button className="icon-btn" style={{ width: 28, height: 28 }} aria-label="Close" onClick={onCloseNote}>

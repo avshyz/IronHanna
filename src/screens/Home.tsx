@@ -146,8 +146,15 @@ export function Home({ nav }: { nav: Nav }) {
         </AnimatePresence>
       </motion.div>
 
+      {/* collapses smoothly on discard so everything below slides up instead of jumping */}
+      <AnimatePresence initial={false}>
       {session && sw && (
-        <motion.div {...item(1)} style={{ marginTop: 12 }}>
+        <motion.div
+          key="resume"
+          {...item(1)}
+          exit={{ opacity: 0, height: 0, marginTop: 0, transition: { duration: 0.34, ease: easeInOut } }}
+          style={{ marginTop: 12, overflow: 'hidden' }}
+        >
           <Btn
             hapticKind="select"
             press={0.97}
@@ -202,6 +209,7 @@ export function Home({ nav }: { nav: Nav }) {
           </div>
         </motion.div>
       )}
+      </AnimatePresence>
 
       {/* this week: your path's workouts in order, then anything extra you did (redos, other routines) */}
       {program && (

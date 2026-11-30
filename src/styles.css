@@ -541,6 +541,7 @@ button.cell:active { background: var(--surface-3); transition: none; }
   color: var(--accent-ink);
   box-shadow: 0 0 0 2px var(--bg);
 }
+.one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .swap-note {
   display: flex;
   align-items: center;

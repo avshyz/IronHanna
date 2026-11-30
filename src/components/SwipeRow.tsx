@@ -45,6 +45,9 @@ export function SwipeRow({
   const dragged = useRef(false)
   const trailOpacity = useTransform(x, [-Math.max(trailW, 1), -24, 0], [1, 0.5, 0])
   const leadOpacity = useTransform(x, [0, 24, Math.max(leadW, 1)], [0, 0.5, 1])
+  // fully hidden at rest — otherwise the list's rounded corners anti-alias a sliver of the action colour into view
+  const trailVis = useTransform(x, (v) => (v < -0.5 ? 'visible' : 'hidden'))
+  const leadVis = useTransform(x, (v) => (v > 0.5 ? 'visible' : 'hidden'))
 
   const settle = (side: Side, velocity = 0) => {
     if (side !== open.current && side) haptic('select')
@@ -62,7 +65,10 @@ export function SwipeRow({
   }
 
   const group = (actions: SwipeAction[], side: 'leading' | 'trailing') => (
-    <motion.div className={`swipe-actions ${side}`} style={{ width: actions.length * W, opacity: side === 'trailing' ? trailOpacity : leadOpacity }}>
+    <motion.div
+      className={`swipe-actions ${side}`}
+      style={{ width: actions.length * W, opacity: side === 'trailing' ? trailOpacity : leadOpacity, visibility: side === 'trailing' ? trailVis : leadVis }}
+    >
       {actions.map((a) => (
         <button
           key={a.label}
