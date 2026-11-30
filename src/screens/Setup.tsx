@@ -59,7 +59,7 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
       <AnimatePresence mode="wait" initial={false}>
         {step === 'week' ? (
           <motion.div key="week" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0, transition: enter }} exit={{ opacity: 0, x: -20, transition: { duration: 0.15 } }}>
-            <div style={{ margin: '8px 4px 20px' }}>
+            <div style={{ margin: '8px 0 20px' }}>
               {firstRun && (
                 <div className="footnote accent" style={{ fontWeight: 600 }}>
                   WELCOME TO IRONHANNA
@@ -93,7 +93,7 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
           </motion.div>
         ) : (
           <motion.div key="path" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0, transition: enter }} exit={{ opacity: 0, x: 20, transition: { duration: 0.15 } }}>
-            <div style={{ margin: '8px 4px 0' }}>
+            <div style={{ margin: '8px 0 0' }}>
               <div className="footnote" style={{ textTransform: 'uppercase' }}>
                 Week {week} of 8
               </div>

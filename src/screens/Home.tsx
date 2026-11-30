@@ -5,7 +5,10 @@ import { estimateMinutes, metaFor, PROGRAMS, prettyName, TOTAL_WEEKS, type Equip
 import { EquipIcon, IconChart, IconCheck, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus } from '../components/Icons'
 import { Btn, Screen, Sheet, spring, Switch } from '../components/UI'
 import { actions, lastProgram, useStore, type Session, type SessionLog } from '../store'
-import { fmtDay } from '../lib/format'
+import { fmtDay, fmtDuration } from '../lib/format'
+
+/** minutes since the running workout started */
+const elapsed = (s: Session | null) => (s ? `${Math.max(0, Math.round((Date.now() - s.startedAt) / 60000))} min` : '')
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
 import { easeInOut, easeOut, stagger } from '../lib/motion'
@@ -57,7 +60,7 @@ export function Home({ nav }: { nav: Nav }) {
         <button
           className="icon-btn"
           aria-label="Settings"
-          style={{ width: 36, height: 36, marginRight: 4, flex: 'none' }}
+          style={{ width: 36, height: 36, flex: 'none' }}
           onClick={() => {
             haptic('tap')
             sfx.select()
@@ -366,7 +369,7 @@ function buildWeekRows(
       day: i,
       title: d.title,
       state: done ? 'done' : active ? 'active' : i === nextDay ? 'next' : 'todo',
-      sub: done ? (first ? fmtDay(first.t) : 'Done') : active ? 'In progress' : `${d.exercises.length} exercises · ~${estimateMinutes(d)} min`,
+      sub: done ? (first ? `${fmtDay(first.t)} · ${fmtDuration(first.durationSec)}` : 'Done') : active ? `In progress · ${elapsed(session)}` : `${d.exercises.length} exercises · ~${estimateMinutes(d)} min`,
       skipped: done ? first?.skipped : undefined,
       log: done ? first : undefined,
       equip: equipOf(d),
@@ -381,7 +384,7 @@ function buildWeekRows(
       title: w.title,
       routine: s.program !== program ? PROGRAMS[s.program].name : undefined,
       state: 'done',
-      sub: fmtDay(s.t),
+      sub: `${fmtDay(s.t)} · ${fmtDuration(s.durationSec)}`,
       skipped: s.skipped,
       log: s,
       equip: equipOf(w),
@@ -397,7 +400,7 @@ function buildWeekRows(
       title: w.title,
       routine: session.program !== program ? PROGRAMS[session.program].name : undefined,
       state: 'active',
-      sub: 'In progress',
+      sub: `In progress · ${elapsed(session)}`,
       equip: equipOf(w),
     })
   }

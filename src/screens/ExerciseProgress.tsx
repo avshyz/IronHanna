@@ -32,7 +32,7 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
 
   return (
     <Screen title={prettyName(exercise)} back={{ label: 'Progress', onClick: nav.back }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '6px 2px 18px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '2px 0 18px' }}>
         <div style={{ width: 60, height: 60, borderRadius: 16, background: 'var(--surface)', color: 'var(--accent)', display: 'grid', placeItems: 'center', flex: 'none' }}>
           <EquipIcon type={meta.equip} size={40} />
         </div>

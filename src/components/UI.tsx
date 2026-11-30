@@ -189,7 +189,7 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
         style={bottomGap != null ? ({ ['--bottom-gap' as string]: `${bottomGap}px`, transition: 'padding-bottom 0.25s' } as React.CSSProperties) : undefined}
       >
         {large && title && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '2px 4px 14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '2px 0 14px' }}>
             <motion.h1 className="large-title" style={{ scale: largeScale, transformOrigin: 'left center', margin: 0 }}>
             {title}
           </motion.h1>
