@@ -10,7 +10,7 @@ import {
   type HTMLMotionProps,
   type Variants,
 } from 'framer-motion'
-import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
@@ -288,15 +288,32 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
 }
 
 /** A number that slides when it changes. */
+const rollVariants = {
+  enter: (dir: number) => ({ y: `${55 * dir}%`, opacity: 0 }),
+  center: { y: 0, opacity: 1 },
+  exit: (dir: number) => ({ y: `${-55 * dir}%`, opacity: 0, transition: exitT }),
+}
+
+/** Number that rolls to its new value: up when it grows, down when it shrinks. */
 export function RollingNumber({ value, className = '' }: { value: string | number; className?: string }) {
+  // direction is decided when the value changes and kept until the next change
+  const [state, setState] = useState({ value, dir: 1 })
+  if (state.value !== value) {
+    const a = parseFloat(String(state.value).replace(',', '.'))
+    const b = parseFloat(String(value).replace(',', '.'))
+    setState({ value, dir: Number.isNaN(a) || Number.isNaN(b) || b >= a ? 1 : -1 })
+  }
+  const dir = state.dir
   return (
     <span className={className} style={{ display: 'inline-grid', overflow: 'hidden', verticalAlign: 'bottom' }}>
-      <AnimatePresence mode="popLayout" initial={false}>
+      <AnimatePresence mode="popLayout" initial={false} custom={dir}>
         <motion.span
           key={String(value)}
-          initial={{ y: '55%', opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: '-55%', opacity: 0, transition: exitT }}
+          custom={dir}
+          variants={rollVariants}
+          initial="enter"
+          animate="center"
+          exit="exit"
           transition={springUI}
           style={{ gridArea: '1/1' }}
         >
