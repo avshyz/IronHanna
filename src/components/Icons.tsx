@@ -21,7 +21,59 @@ import {
 } from '@hugeicons/core-free-icons'
 import type { Equipment } from '../data'
 
-// Equipment & body icons come from Hugeicons (free set, MIT) so they share one consistent line style.
+// Barbell and machine are drawn here (the free set's versions don't read at small sizes);
+// everything else comes from Hugeicons (free set, MIT). Same 24-grid, 1.6 stroke, round caps.
+const line = (size: number) => ({
+  width: size,
+  height: size,
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.6,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+})
+
+function BarbellGlyph({ size }: { size: number }) {
+  return (
+    <svg {...line(size)}>
+      <path d="M1.5 12h21" />
+      <rect x="4" y="6" width="2.6" height="12" rx="1" />
+      <rect x="7.4" y="8" width="2" height="8" rx="0.8" />
+      <rect x="17.4" y="6" width="2.6" height="12" rx="1" />
+      <rect x="14.6" y="8" width="2" height="8" rx="0.8" />
+    </svg>
+  )
+}
+
+function EzBarGlyph({ size }: { size: number }) {
+  return (
+    <svg {...line(size)}>
+      <path d="M1.5 12h5.5l2-2 3 4 3-4 2 2h5.5" />
+      <rect x="4" y="7" width="2.4" height="10" rx="1" />
+      <rect x="17.6" y="7" width="2.4" height="10" rx="1" />
+    </svg>
+  )
+}
+
+function MachineGlyph({ size }: { size: number }) {
+  return (
+    <svg {...line(size)}>
+      <path d="M5.5 21V3.5h13V21M3.5 21h17" />
+      <path d="M12 3.5v4.5" />
+      <rect x="8" y="9" width="8" height="2.6" rx="0.8" />
+      <rect x="8" y="12.6" width="8" height="2.6" rx="0.8" />
+      <rect x="8" y="16.2" width="8" height="2.6" rx="0.8" />
+    </svg>
+  )
+}
+
+const CUSTOM: Partial<Record<Equipment, (p: { size: number }) => React.ReactElement>> = {
+  barbell: BarbellGlyph,
+  ezbar: EzBarGlyph,
+  machine: MachineGlyph,
+}
+
 const EQUIP: Record<Equipment, IconSvgElement> = {
   barbell: EquipmentWeightliftingIcon,
   ezbar: EquipmentWeightliftingIcon,
@@ -39,7 +91,8 @@ const EQUIP: Record<Equipment, IconSvgElement> = {
 
 /** Equipment icon. `draw` gives it a small pop-in (used on the exercise header only). */
 export function EquipIcon({ type, size = 96, draw = false }: { type: Equipment; size?: number; draw?: boolean }) {
-  const icon = <HugeiconsIcon icon={EQUIP[type] ?? EquipmentGym01Icon} size={size} strokeWidth={1.6} color="currentColor" />
+  const Custom = CUSTOM[type]
+  const icon = Custom ? <Custom size={size} /> : <HugeiconsIcon icon={EQUIP[type] ?? EquipmentGym01Icon} size={size} strokeWidth={1.6} color="currentColor" />
   if (!draw) return icon
   return (
     <motion.span
