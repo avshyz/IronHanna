@@ -23,8 +23,8 @@
   --green: #30d158;
   --yt: #ff3b30;
 
-  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', system-ui, sans-serif;
-  --rounded: ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, 'Inter Variable', system-ui, sans-serif;
+  --font: 'Nunito Variable', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --rounded: 'Nunito Variable', ui-rounded, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 
   --r-xl: 22px;
   --r-lg: 16px;

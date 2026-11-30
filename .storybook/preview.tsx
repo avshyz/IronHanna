@@ -1,6 +1,6 @@
 import type { Preview } from '@storybook/react-vite'
 import { MotionConfig } from 'framer-motion'
-import '@fontsource-variable/inter'
+import '@fontsource-variable/nunito'
 import '../src/styles.css'
 
 const preview: Preview = {

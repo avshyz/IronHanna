@@ -383,7 +383,7 @@ export function Home({ nav }: { nav: Nav }) {
           >
             <div className="nudge-text">
               <div className="nudge-title">{staleDays} days on week {week}</div>
-              <div className="nudge-sub">Ready for week {week + 1}?</div>
+              <div className="nudge-sub">Ready to move on?</div>
             </div>
             <Btn
               className="nudge-go"

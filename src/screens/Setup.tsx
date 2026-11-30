@@ -112,7 +112,7 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
           style={{ originX: 0, originY: 0.5 }}
         >
           {/* same size and type as Home's title, sharing a layoutId: when onboarding ends it glides into place there */}
-          <motion.span layoutId="brand" className="title-lockup large-title" style={{ margin: 0 }}>
+          <motion.span layoutId="brand" layoutCrossfade={false} className="title-lockup large-title" style={{ margin: 0 }}>
             <LogoMark size={34} shown={started} />
             <motion.span
               initial={false}

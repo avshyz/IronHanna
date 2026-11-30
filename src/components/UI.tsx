@@ -201,7 +201,7 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
         {large && title && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '2px 0 14px' }}>
             <motion.h1 className="large-title" style={{ scale: largeScale, transformOrigin: 'left center', margin: 0 }}>
-              <motion.span layoutId={titleLayoutId} className="title-lockup" transition={{ duration: 0.5, ease: easeInOut }}>
+              <motion.span layoutId={titleLayoutId} layoutCrossfade={false} className="title-lockup" transition={{ duration: 0.5, ease: easeInOut }}>
                 {titleIcon}
                 {title}
               </motion.span>
