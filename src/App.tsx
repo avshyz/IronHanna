@@ -18,7 +18,7 @@ export type Route =
   | { name: 'picker' }
   | { name: 'session' }
   | { name: 'finish'; log: SessionLog; weekDone: boolean }
-  | { name: 'progress'; program: ProgramId; tab?: ProgressTab }
+  | { name: 'progress'; program: ProgramId; tab?: ProgressTab; group?: string }
   | { name: 'exercise'; program: ProgramId; exercise: string }
 
 export type Nav = {
@@ -86,7 +86,7 @@ export default function App() {
             {route.name === 'picker' && <Picker key="picker" nav={nav} />}
             {route.name === 'session' && <SessionScreen key="session" nav={nav} />}
             {route.name === 'finish' && <Finish key="finish" nav={nav} log={route.log} weekDone={route.weekDone} />}
-            {route.name === 'progress' && <Progress key={keyOf(route)} nav={nav} program={route.program} tab={route.tab} />}
+            {route.name === 'progress' && <Progress key={keyOf(route)} nav={nav} program={route.program} tab={route.tab} group={route.group} />}
             {route.name === 'exercise' && <ExerciseProgress key={keyOf(route)} nav={nav} program={route.program} exercise={route.exercise} />}
           </AnimatePresence>
         </div>

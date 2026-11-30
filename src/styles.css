@@ -335,6 +335,32 @@ button.cell:active { background: var(--surface-3); transition: none; }
 }
 .nudge:active { opacity: 0.7; }
 
+/* scrollable tab chips (one per workout) */
+.chip-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 16px -16px 0;
+  padding: 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.chip-tabs::-webkit-scrollbar { display: none; }
+.chip-tab {
+  position: relative;
+  flex: none;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.chip-tab[aria-selected='true'] { color: var(--accent-ink); }
+.chip-tab-pill { position: absolute; inset: 0; border-radius: 999px; background: var(--accent); }
+
 /* collapsible list section (iOS disclosure) */
 .disclosure {
   display: flex;
