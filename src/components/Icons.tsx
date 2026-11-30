@@ -1,109 +1,56 @@
-import { motion, type Transition } from 'framer-motion'
+import { motion } from 'framer-motion'
+import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
+import {
+  BackMuscleBodyIcon,
+  BicepsFlexedIcon,
+  BodyPartLegIcon,
+  BodyPartSixPackIcon,
+  BodyWeightIcon,
+  Dumbbell01Icon,
+  EquipmentBenchPressIcon,
+  EquipmentChestPressIcon,
+  EquipmentGym01Icon,
+  EquipmentGym02Icon,
+  EquipmentWeightliftingIcon,
+  PulleyIcon,
+  ShoulderIcon,
+  StretchHorizontalIcon,
+  WeightIcon,
+  WorkoutGymnasticsIcon,
+  YogaMatIcon,
+} from '@hugeicons/core-free-icons'
 import type { Equipment } from '../data'
 
-// line-draw is on-screen movement → ease-in-out, kept short since icons appear often
-const draw = (delay = 0): Transition => ({ pathLength: { duration: 0.45, ease: [0.77, 0, 0.175, 1], delay: delay * 0.6 }, opacity: { duration: 0.12, delay: delay * 0.6 } })
-const P = motion.path
-const R = motion.rect
-const C = motion.circle
-const L = motion.line
-const animOn = (d = 0) => ({ initial: { pathLength: 0, opacity: 0 }, animate: { pathLength: 1, opacity: 1 }, transition: draw(d) })
-const animOff = () => ({ initial: false as const })
+// Equipment & body icons come from Hugeicons (free set, MIT) so they share one consistent line style.
+const EQUIP: Record<Equipment, IconSvgElement> = {
+  barbell: EquipmentWeightliftingIcon,
+  ezbar: EquipmentWeightliftingIcon,
+  bench: EquipmentBenchPressIcon,
+  dumbbell: Dumbbell01Icon,
+  cable: PulleyIcon,
+  machine: EquipmentGym01Icon,
+  chestMachine: EquipmentChestPressIcon,
+  bar: EquipmentGym02Icon,
+  bodyweight: BodyWeightIcon,
+  mat: YogaMatIcon,
+  band: StretchHorizontalIcon,
+  plate: WeightIcon,
+}
 
-/** Line-art equipment glyphs that draw themselves in. */
-/** `draw` animates the strokes in — only use it where one icon appears at a time (the exercise header), not in lists. */
-export function EquipIcon({ type, size = 96, draw: drawIn = false }: { type: Equipment; size?: number; draw?: boolean }) {
-  const anim = drawIn ? animOn : animOff
-  const common = {
-    width: size,
-    height: size,
-    viewBox: '0 0 64 64',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 2.6,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-  }
-  switch (type) {
-    case 'barbell':
-      return (
-        <svg {...common}>
-          <L x1="4" y1="32" x2="60" y2="32" {...anim(0)} />
-          <R x="11" y="18" width="6" height="28" rx="2" {...anim(0.15)} />
-          <R x="18" y="23" width="4" height="18" rx="1.5" {...anim(0.25)} />
-          <R x="47" y="18" width="6" height="28" rx="2" {...anim(0.15)} />
-          <R x="42" y="23" width="4" height="18" rx="1.5" {...anim(0.25)} />
-        </svg>
-      )
-    case 'dumbbell':
-      return (
-        <svg {...common}>
-          <g transform="rotate(-30 32 32)">
-            <L x1="22" y1="32" x2="42" y2="32" {...anim(0)} />
-            <R x="12" y="22" width="7" height="20" rx="2.5" {...anim(0.15)} />
-            <R x="19" y="25" width="3.5" height="14" rx="1.5" {...anim(0.25)} />
-            <R x="45" y="22" width="7" height="20" rx="2.5" {...anim(0.15)} />
-            <R x="41.5" y="25" width="3.5" height="14" rx="1.5" {...anim(0.25)} />
-          </g>
-        </svg>
-      )
-    case 'cable':
-      return (
-        <svg {...common}>
-          <P d="M10 58 V8 H40" {...anim(0)} />
-          <C cx="40" cy="14" r="5" {...anim(0.2)} />
-          <P d="M45 14 V40" {...anim(0.35)} />
-          <P d="M38 40 H52 L49 50 H41 Z" {...anim(0.5)} />
-          <P d="M6 58 H22" {...anim(0.1)} />
-        </svg>
-      )
-    case 'machine':
-      return (
-        <svg {...common}>
-          <L x1="20" y1="6" x2="20" y2="58" {...anim(0)} />
-          <L x1="44" y1="6" x2="44" y2="58" {...anim(0)} />
-          {[26, 33, 40, 47].map((y, i) => (
-            <R key={y} x="15" y={y} width="34" height="5.5" rx="1.5" {...anim(0.15 + i * 0.08)} />
-          ))}
-          <L x1="32" y1="6" x2="32" y2="26" {...anim(0.45)} />
-          <P d="M49 42.5 H56" {...anim(0.6)} />
-          <C cx="57.5" cy="42.5" r="1.5" {...anim(0.6)} />
-        </svg>
-      )
-    case 'ezbar':
-      return (
-        <svg {...common}>
-          <P d="M4 32 H18 L24 27 L32 37 L40 27 L46 32 H60" {...anim(0)} />
-          <R x="11" y="20" width="6" height="24" rx="2" {...anim(0.15)} />
-          <R x="47" y="20" width="6" height="24" rx="2" {...anim(0.15)} />
-        </svg>
-      )
-    case 'band':
-      return (
-        <svg {...common}>
-          <P d="M14 46 C14 20 22 12 32 12 C42 12 50 20 50 46" {...anim(0)} />
-          <R x="8" y="46" width="12" height="7" rx="3" {...anim(0.2)} />
-          <R x="44" y="46" width="12" height="7" rx="3" {...anim(0.2)} />
-        </svg>
-      )
-    case 'plate':
-      return (
-        <svg {...common}>
-          <C cx="32" cy="32" r="22" {...anim(0)} />
-          <C cx="32" cy="32" r="13" {...anim(0.15)} />
-          <C cx="32" cy="32" r="4" {...anim(0.3)} />
-        </svg>
-      )
-    case 'bodyweight':
-      return (
-        <svg {...common}>
-          <C cx="32" cy="11" r="5" {...anim(0)} />
-          <P d="M32 17 V37" {...anim(0.15)} />
-          <P d="M18 12 L32 22 L46 12" {...anim(0.3)} />
-          <P d="M22 56 L32 37 L42 56" {...anim(0.45)} />
-        </svg>
-      )
-  }
+/** Equipment icon. `draw` gives it a small pop-in (used on the exercise header only). */
+export function EquipIcon({ type, size = 96, draw = false }: { type: Equipment; size?: number; draw?: boolean }) {
+  const icon = <HugeiconsIcon icon={EQUIP[type] ?? EquipmentGym01Icon} size={size} strokeWidth={1.6} color="currentColor" />
+  if (!draw) return icon
+  return (
+    <motion.span
+      style={{ display: 'grid' }}
+      initial={{ opacity: 0, transform: 'scale(0.85)' }}
+      animate={{ opacity: 1, transform: 'scale(1)' }}
+      transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
+    >
+      {icon}
+    </motion.span>
+  )
 }
 
 /* small UI icons */
@@ -161,30 +108,18 @@ export function bodyFocusFor(title: string): BodyFocus {
   return 'full'
 }
 
+const BODY: Record<BodyFocus, IconSvgElement> = {
+  full: WorkoutGymnasticsIcon,
+  upper: BicepsFlexedIcon,
+  lower: BodyPartLegIcon,
+  chest: BodyWeightIcon,
+  back: BackMuscleBodyIcon,
+  legsAbs: BodyPartSixPackIcon,
+  shoulders: ShoulderIcon,
+}
+
 export function WorkoutIcon({ focus, size = 24 }: { focus: BodyFocus; size?: number }) {
-  const on = 'currentColor'
-  const off = 'rgba(235,235,245,0.22)'
-  const lit = {
-    head: focus === 'full',
-    torso: ['full', 'upper', 'chest', 'back'].includes(focus),
-    arms: ['full', 'upper', 'chest', 'back', 'shoulders'].includes(focus),
-    shoulders: ['full', 'upper', 'shoulders'].includes(focus),
-    legs: ['full', 'lower', 'legsAbs'].includes(focus),
-    abs: ['full', 'legsAbs'].includes(focus),
-  }
-  const c = (k: keyof typeof lit) => (lit[k] ? on : off)
-  return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <circle cx="16" cy="5" r="3" stroke={c('head')} />
-      <path d="M11.5 10 H20.5 L19.5 19 H12.5 Z" stroke={c('torso')} />
-      {focus === 'chest' && <path d="M13 12.5 H19" stroke={on} />}
-      {focus === 'back' && <path d="M13 11.5 L16 16 L19 11.5" stroke={on} />}
-      <path d="M16 14.5 V18" stroke={c('abs')} />
-      <path d="M11.5 10 L7.5 18.5 M20.5 10 L24.5 18.5" stroke={c('arms')} />
-      <path d="M10.5 10.5 h0.01 M21.5 10.5 h0.01" stroke={c('shoulders')} strokeWidth="3.6" />
-      <path d="M13.5 19 L12.5 29.5 M18.5 19 L19.5 29.5" stroke={c('legs')} />
-    </svg>
-  )
+  return <HugeiconsIcon icon={BODY[focus]} size={size} strokeWidth={1.6} color="currentColor" />
 }
 
 export const IconTimer = ({ size }: IP) => (

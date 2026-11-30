@@ -1,13 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { EquipIcon, IconBack, IconChart, IconCheck, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus, IconRewind, IconSkip, IconTimer, IconYouTube } from '../components/Icons'
+import { EquipIcon, WorkoutIcon, type BodyFocus, IconBack, IconChart, IconCheck, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus, IconRewind, IconSkip, IconTimer, IconYouTube } from '../components/Icons'
 import type { Equipment as EquipmentType } from '../data'
 import { Canvas } from './helpers'
 
 const meta: Meta = { title: 'Foundations/Icons' }
 export default meta
 
-const EQUIP: EquipmentType[] = ['barbell', 'dumbbell', 'cable', 'machine', 'bodyweight']
+const EQUIP: EquipmentType[] = ['barbell', 'ezbar', 'bench', 'dumbbell', 'cable', 'machine', 'chestMachine', 'bar', 'bodyweight', 'mat', 'band', 'plate']
 
 /** Equipment glyphs draw themselves in. Click "Replay" to see it again. */
 export const Equipment: StoryObj = {
@@ -19,7 +19,7 @@ export const Equipment: StoryObj = {
           {EQUIP.map((e) => (
             <div key={e} className="hero" style={{ height: 120 }}>
               <div className="hero-grid" />
-              <EquipIcon type={e} size={64} draw />
+              <EquipIcon type={e} size={48} draw />
               <span className="footnote" style={{ position: 'absolute', bottom: 8 }}>
                 {e}
               </span>
@@ -32,6 +32,24 @@ export const Equipment: StoryObj = {
       </Canvas>
     )
   },
+}
+
+/** Body-focus icons used for workouts (Home, picker). */
+export const Workouts: StoryObj = {
+  render: () => (
+    <Canvas width={520}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
+        {(['full', 'upper', 'lower', 'chest', 'back', 'legsAbs', 'shoulders'] as BodyFocus[]).map((f) => (
+          <div key={f} className="stack" style={{ alignItems: 'center', gap: 6 }}>
+            <span className="accent">
+              <WorkoutIcon focus={f} size={36} />
+            </span>
+            <span className="footnote">{f}</span>
+          </div>
+        ))}
+      </div>
+    </Canvas>
+  ),
 }
 
 export const Interface: StoryObj = {

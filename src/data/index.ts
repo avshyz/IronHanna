@@ -34,7 +34,7 @@ export const PROGRAM_META: Record<ProgramId, { days: number; blurb: string; sche
 export const PROGRAM_IDS = Object.keys(PROGRAM_META) as ProgramId[]
 export const TOTAL_WEEKS = 8
 
-export type Equipment = 'barbell' | 'ezbar' | 'dumbbell' | 'cable' | 'machine' | 'bodyweight' | 'band' | 'plate'
+export type Equipment = 'barbell' | 'ezbar' | 'bench' | 'dumbbell' | 'cable' | 'machine' | 'chestMachine' | 'bar' | 'bodyweight' | 'mat' | 'band' | 'plate'
 
 interface ExerciseMeta {
   equip: Equipment
@@ -48,21 +48,21 @@ interface ExerciseMeta {
 }
 
 const M: Record<string, ExerciseMeta> = {
-  'ASSISTED DIP': { equip: 'machine', muscles: ['Chest', 'Triceps'], cue: 'Lean a little forward and sink until your shoulders pass your elbows.', weightLabel: 'Assist' },
+  'ASSISTED DIP': { equip: 'bar', muscles: ['Chest', 'Triceps'], cue: 'Lean a little forward and sink until your shoulders pass your elbows.', weightLabel: 'Assist' },
   'BACK SQUAT': { equip: 'barbell', muscles: ['Quads', 'Glutes'], cue: 'Big breath, brace, sit down between your heels and drive the floor away.' },
-  'BARBELL BENCH PRESS': { equip: 'barbell', muscles: ['Chest', 'Triceps', 'Front delts'], cue: 'Pin your shoulder blades, touch low chest, press up and slightly back.' },
+  'BARBELL BENCH PRESS': { equip: 'bench', muscles: ['Chest', 'Triceps', 'Front delts'], cue: 'Pin your shoulder blades, touch low chest, press up and slightly back.' },
   'BARBELL BENT OVER ROW': { equip: 'barbell', muscles: ['Upper back', 'Lats'], cue: 'Hinge to about 45°, row the bar to your belly button, no swinging.' },
   'BARBELL HIP THRUST': { equip: 'barbell', muscles: ['Glutes'], cue: 'Upper back on the bench, ribs down, finish the rep with your glutes.' },
   'BENT OVER REVERSE DUMBBELL FLYE': { equip: 'dumbbell', muscles: ['Rear delts'], cue: 'Hinge over, soft elbows, sweep the bells wide — not up.' },
-  'BICYCLE CRUNCH': { equip: 'bodyweight', muscles: ['Abs', 'Obliques'], cue: 'Rotate through the ribcage, slow and deliberate, no neck pulling.', weightLabel: null, perSide: true },
+  'BICYCLE CRUNCH': { equip: 'mat', muscles: ['Abs', 'Obliques'], cue: 'Rotate through the ribcage, slow and deliberate, no neck pulling.', weightLabel: null, perSide: true },
   'CABLE FLYE': { equip: 'cable', muscles: ['Chest'], cue: 'Lock a slight elbow bend and hug a big tree; squeeze at the middle.' },
   'CABLE LATERAL RAISE': { equip: 'cable', muscles: ['Side delts'], cue: 'Lead with the elbow and raise out to shoulder height.', perSide: true },
   'CABLE REVERSE FLYE': { equip: 'cable', muscles: ['Rear delts'], cue: 'Cross the cables and pull out wide at shoulder height.' },
   'CABLE SEATED ROW': { equip: 'cable', muscles: ['Mid back', 'Lats'], cue: 'Tall chest, pull to your stomach, let the blades reach forward on the way back.' },
   'CABLE TRICEP KICKBACK': { equip: 'cable', muscles: ['Triceps'], cue: 'Upper arm glued to your side, extend all the way back.', perSide: true },
   'CHEST-SUPPORTED T-BAR ROW': { equip: 'machine', muscles: ['Upper back', 'Lats'], cue: 'Chest stays on the pad; drive the elbows back and pause up top.' },
-  'CLOSE-GRIP BENCH PRESS': { equip: 'barbell', muscles: ['Triceps', 'Chest'], cue: 'Shoulder-width grip, elbows tucked close, touch low chest.' },
-  'CRUNCH': { equip: 'bodyweight', muscles: ['Abs'], cue: 'Curl your ribs toward your hips and exhale hard at the top.', weightLabel: null },
+  'CLOSE-GRIP BENCH PRESS': { equip: 'bench', muscles: ['Triceps', 'Chest'], cue: 'Shoulder-width grip, elbows tucked close, touch low chest.' },
+  'CRUNCH': { equip: 'mat', muscles: ['Abs'], cue: 'Curl your ribs toward your hips and exhale hard at the top.', weightLabel: null },
   'DEADLIFT': { equip: 'barbell', muscles: ['Hamstrings', 'Glutes', 'Back'], cue: 'Bar over mid-foot, lats tight, push the floor away and keep it close.' },
   'DUMBBELL FLOOR PRESS': { equip: 'dumbbell', muscles: ['Chest', 'Triceps'], cue: 'Lower until the elbows kiss the floor, then press straight up.' },
   'DUMBBELL INCLINE PRESS': { equip: 'dumbbell', muscles: ['Upper chest', 'Front delts'], cue: 'Bench around 30–45°, deep stretch at the bottom, press up and in.' },
@@ -76,19 +76,19 @@ const M: Record<string, ExerciseMeta> = {
   'EZ BAR CURL': { equip: 'ezbar', muscles: ['Biceps'], cue: 'Elbows by your sides, no hip swing, control the lowering.' },
   'GOBLET SQUAT': { equip: 'dumbbell', muscles: ['Quads', 'Glutes'], cue: 'Hold the bell at your chest, sit between your knees, stay tall.' },
   'HAMMER CURL': { equip: 'dumbbell', muscles: ['Biceps', 'Forearms'], cue: 'Neutral grip, thumbs up, curl without rocking.' },
-  'HANGING LEG RAISE': { equip: 'bodyweight', muscles: ['Abs'], cue: 'Kill the swing and tilt your pelvis up as the legs rise.', weightLabel: null },
+  'HANGING LEG RAISE': { equip: 'bar', muscles: ['Abs'], cue: 'Kill the swing and tilt your pelvis up as the legs rise.', weightLabel: null },
   'LAT PULLDOWN': { equip: 'cable', muscles: ['Lats', 'Biceps'], cue: 'Chest up, drive the elbows down to your sides.' },
   'LEG CURL': { equip: 'machine', muscles: ['Hamstrings'], cue: 'Curl all the way in and control the way back.' },
   'LEG EXTENSION': { equip: 'machine', muscles: ['Quads'], cue: 'Squeeze the quads to lock out, slow on the way down.' },
   'LEG PRESS': { equip: 'machine', muscles: ['Quads', 'Glutes'], cue: 'Go deep without your lower back peeling off the pad.' },
   'LYING LEG CURL': { equip: 'machine', muscles: ['Hamstrings'], cue: 'Hips pressed into the pad, curl fully, control down.' },
-  'MACHINE INCLINE CHEST PRESS': { equip: 'machine', muscles: ['Upper chest'], cue: 'Shoulder blades back, full stretch, press smoothly.' },
+  'MACHINE INCLINE CHEST PRESS': { equip: 'chestMachine', muscles: ['Upper chest'], cue: 'Shoulder blades back, full stretch, press smoothly.' },
   'MACHINE SEATED HIP ABDUCTION': { equip: 'machine', muscles: ['Glutes'], cue: 'Lean slightly forward and push the pads out with your glutes.' },
   'NEUTRAL-GRIP PULLDOWN': { equip: 'cable', muscles: ['Lats'], cue: 'Palms facing, pull the handle to your upper chest.' },
   'OVERHEAD PRESS': { equip: 'barbell', muscles: ['Shoulders', 'Triceps'], cue: 'Glutes tight, move your head out of the way, press up and back.' },
-  'PEC DECK': { equip: 'machine', muscles: ['Chest'], cue: 'Big stretch at the open, full squeeze when the pads meet.' },
-  'PLANK': { equip: 'bodyweight', muscles: ['Core'], cue: 'Straight line from head to heels, squeeze glutes and abs.', weightLabel: null },
-  'REVERSE PEC DECK': { equip: 'machine', muscles: ['Rear delts'], cue: 'Sweep the handles out and back, keep the traps quiet.' },
+  'PEC DECK': { equip: 'chestMachine', muscles: ['Chest'], cue: 'Big stretch at the open, full squeeze when the pads meet.' },
+  'PLANK': { equip: 'mat', muscles: ['Core'], cue: 'Straight line from head to heels, squeeze glutes and abs.', weightLabel: null },
+  'REVERSE PEC DECK': { equip: 'chestMachine', muscles: ['Rear delts'], cue: 'Sweep the handles out and back, keep the traps quiet.' },
   'REVERSE-GRIP LAT PULLDOWN': { equip: 'cable', muscles: ['Lats', 'Biceps'], cue: 'Underhand, shoulder-width grip; elbows down to your sides.' },
   'ROMANIAN DEADLIFT': { equip: 'barbell', muscles: ['Hamstrings', 'Glutes'], cue: 'Push the hips back with a neutral spine until the hamstrings stretch.' },
   'SEATED FACE PULL': { equip: 'cable', muscles: ['Rear delts', 'Upper back'], cue: 'Pull the rope toward your face, hands finishing wide.' },
