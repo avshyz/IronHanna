@@ -270,7 +270,7 @@ button.cell:active { background: var(--surface-3); transition: none; }
   color: var(--accent);
 }
 
-.swipe-row { position: relative; overflow: hidden; background: var(--danger); }
+.swipe-row { position: relative; overflow: hidden; background: var(--surface); }
 .swipe-row + .swipe-row::after,
 .cell + .swipe-row::after,
 .swipe-row + .cell::before {
@@ -284,17 +284,23 @@ button.cell:active { background: var(--surface-3); transition: none; }
   pointer-events: none;
 }
 .swipe-content { position: relative; z-index: 1; cursor: pointer; }
-.swipe-delete {
+.swipe-action {
   position: absolute;
   top: 0;
-  right: 0;
   bottom: 0;
-  width: 88px;
-  background: var(--danger);
-  color: #fff;
-  font-size: 15px;
+  width: 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 13px;
   font-weight: 600;
 }
+.swipe-action.trailing { right: 0; }
+.swipe-action.leading { left: 0; }
+.swipe-action.danger { background: var(--danger); color: #fff; }
+.swipe-action.accent { background: var(--accent); color: var(--accent-ink); }
 
 .days-chip {
   flex: none;

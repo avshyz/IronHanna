@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useState } from 'react'
 import type { Nav } from '../App'
 import { estimateMinutes, metaFor, PROGRAMS, prettyName, TOTAL_WEEKS, type Equipment, type ProgramId, type Workout } from '../data'
-import { EquipIcon, IconChart, IconCheck, IconChevron, IconGear, IconNext, IconPlay, IconPlus } from '../components/Icons'
+import { EquipIcon, IconChart, IconCheck, IconChevron, IconGear, IconList, IconNext, IconPlay, IconPlus } from '../components/Icons'
 import { Btn, Screen, Sheet, spring, Switch } from '../components/UI'
 import { actions, lastProgram, useStore, type Session, type SessionLog } from '../store'
 import { fmtDay } from '../lib/format'
@@ -11,6 +11,7 @@ import { haptic } from '../lib/haptics'
 import { easeInOut, easeOut, stagger } from '../lib/motion'
 import { useStartWorkout } from '../lib/useStartWorkout'
 import { SwipeRow } from '../components/SwipeRow'
+import { WorkoutPreviewSheet } from '../components/WorkoutPreview'
 
 // Home is seen every app open: one quick, staggered fade-up, nothing that loops
 const item = (i: number) => ({
@@ -28,6 +29,7 @@ export function Home({ nav }: { nav: Nav }) {
   const totalSessions = sessions.length
   const [settings, setSettings] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [preview, setPreview] = useState<{ program: ProgramId; day: number } | null>(null)
   const { choose, confirmSheet } = useStartWorkout(() => nav.go({ name: 'session' }))
 
   const days = program ? PROGRAMS[program].weeks[week - 1] : []
@@ -214,20 +216,29 @@ export function Home({ nav }: { nav: Nav }) {
                   else choose(r.program, r.day)
                 }
                 // done workouts: swipe left to delete a faulty log
-                return r.log ? (
-                  <SwipeRow
-                    key={r.key}
-                    onTap={open}
-                    onDelete={() => {
-                      sfx.skip()
-                      actions.deleteSession(r.log!)
-                    }}
-                  >
-                    <WeekRow row={r} />
-                  </SwipeRow>
-                ) : (
-                  <WeekRow key={r.key} row={r} onClick={open} />
-                )
+                if (r.log)
+                  return (
+                    <SwipeRow
+                      key={r.key}
+                      onTap={open}
+                      onDelete={() => {
+                        sfx.skip()
+                        actions.deleteSession(r.log!)
+                      }}
+                    >
+                      <WeekRow row={r} />
+                    </SwipeRow>
+                  )
+                // not done yet: swipe either way to look at its exercises before starting
+                if (r.state === 'todo' || r.state === 'next') {
+                  const peek = { label: 'Exercises', icon: <IconList size={18} />, tone: 'accent' as const, onPress: () => setPreview({ program: r.program, day: r.day }) }
+                  return (
+                    <SwipeRow key={r.key} onTap={open} leading={peek} trailing={peek}>
+                      <WeekRow row={r} />
+                    </SwipeRow>
+                  )
+                }
+                return <WeekRow key={r.key} row={r} onClick={open} />
               })}
             </AnimatePresence>
           </div>
@@ -251,6 +262,7 @@ export function Home({ nav }: { nav: Nav }) {
       </div>
 
       {confirmSheet}
+      <WorkoutPreviewSheet target={preview} week={week} onClose={() => setPreview(null)} onStart={choose} />
 
       {/* discard confirm — iOS action sheet */}
       <Sheet open={confirmDiscard} onClose={() => setConfirmDiscard(false)}>
