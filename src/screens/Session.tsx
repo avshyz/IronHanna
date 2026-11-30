@@ -451,6 +451,10 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
 }
 
 function Segments({ status, current, onJump }: { status: ExStatus[]; current: number; onJump: (i: number) => void }) {
+  // the bar fills and empties in the direction you move, like the card does
+  const [move, setMove] = useState({ current, prev: current, back: false })
+  if (move.current !== current) setMove({ current, prev: move.current, back: current < move.current })
+  const originX = (i: number) => (i === current ? (move.back ? 1 : 0) : i === move.prev ? (move.back ? 0 : 1) : 0)
   return (
     <div className="segments" role="list" aria-label="Workout progress">
       {status.map((s, i) => {
@@ -458,7 +462,7 @@ function Segments({ status, current, onJump }: { status: ExStatus[]; current: nu
         return (
           <button key={i} className="segment" role="listitem" aria-label={`Exercise ${i + 1}: ${s}`} onClick={() => onJump(i)} style={{ padding: 0 }}>
             <motion.span
-              style={{ position: 'absolute', inset: 0, borderRadius: 99, transformOrigin: 'left' }}
+              style={{ position: 'absolute', inset: 0, borderRadius: 99, originX: originX(i) }}
               initial={false}
               animate={{ background: color, scaleX: s !== 'pending' || i === current ? 1 : 0 }}
               transition={{ duration: 0.3, ease: easeOut }}
