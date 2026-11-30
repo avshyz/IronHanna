@@ -723,6 +723,9 @@ function ExerciseCard({
           <motion.div
             key="swap-note"
             className="swap-note"
+            // text wraps instead of truncating; height changes (pin/unpin) animate
+            layout
+            transition={{ layout: { duration: 0.25, ease: easeOut } }}
             initial={{ opacity: 0, transform: 'translate3d(0, -6px, 0)' }}
             animate={{ opacity: 1, transform: 'translate3d(0, 0px, 0)', transition: { duration: 0.25, ease: easeOut } }}
             exit={{ opacity: 0, transition: { duration: 0.15, ease: easeOut } }}
@@ -731,14 +734,12 @@ function ExerciseCard({
             <span className="swap-note-icon">
               <IconSwap size={16} />
             </span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="one-line" style={{ fontWeight: 600, fontSize: 15 }}>
-                Exercise swapped
-              </div>
-              <div className="footnote one-line" style={{ marginTop: 2 }}>
+            <motion.div layout="position" style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 600, fontSize: 15 }}>Exercise swapped</div>
+              <div className="footnote" style={{ marginTop: 2 }}>
                 {pinned ? 'Always used in this workout' : 'Use it every time?'}
               </div>
-            </div>
+            </motion.div>
             <Btn
               className={`btn ${pinned ? 'btn-secondary' : 'btn-swap'}`}
               style={{ minHeight: 34, width: 88, padding: 0, fontSize: 14, borderRadius: 10, flex: 'none' }}
