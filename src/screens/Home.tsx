@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Nav } from '../App'
 import { estimateMinutes, PROGRAMS, prettyName, TOTAL_WEEKS, type ProgramId, type Workout } from '../data'
-import { bodyFocusFor, IconChart, IconFire, IconHeart, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus } from '../components/Icons'
+import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus } from '../components/Icons'
 import { Btn, Screen, Sheet, spring, Switch } from '../components/UI'
 import { actions, lastProgram, useStore, type Session, type SessionLog } from '../store'
 import { fmtDay, fmtDuration } from '../lib/format'
@@ -11,7 +11,7 @@ import { fmtDay, fmtDuration } from '../lib/format'
 const elapsed = (s: Session | null) => (s ? `${Math.max(0, Math.round((Date.now() - s.startedAt) / 60000))} min` : '')
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
-import { easeInOut, easeOut, stagger } from '../lib/motion'
+import { easeInOut, easeOut, springUI, stagger } from '../lib/motion'
 import { useStartWorkout } from '../lib/useStartWorkout'
 import { SwipeRow } from '../components/SwipeRow'
 import { WorkoutPreviewSheet } from '../components/WorkoutPreview'
@@ -38,9 +38,11 @@ function StreakLine({ streak, onFreeze }: { streak: ReturnType<typeof weeklyStre
   return (
     <>
       <div className="footnote" style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 5, color: weeks > 0 ? 'var(--skip)' : undefined }}>
-        {weeks > 0 && <IconFire size={15} />}
+        <span style={{ display: 'inline-flex', opacity: weeks > 0 ? 1 : 0.6 }}>
+          <IconFire size={15} />
+        </span>
         <span style={{ minWidth: 0, fontWeight: weeks > 0 ? 600 : undefined }}>
-          {weeks > 0 ? `${weeks} week${weeks === 1 ? '' : 's'} in a row!` : 'Working on the first week of your streak'}
+          {weeks > 0 ? `${weeks} week${weeks === 1 ? '' : 's'} in a row!` : streak.needed > 0 ? `${streak.needed} more workout${streak.needed === 1 ? '' : 's'} to light your streak` : 'Streak lit — see you next week'}
           {streak.thisWeekFrozen && <span style={{ color: 'var(--swap)', fontWeight: 500 }}> · frozen this week</span>}
         </span>
       </div>
@@ -125,6 +127,7 @@ export function Home({ nav }: { nav: Nav }) {
   const freezes = useStore((s) => s.freezes ?? [])
   const streak = program ? weeklyStreak(sessions, program, freezes) : null
   const [freezeAsk, setFreezeAsk] = useState(false)
+  const [freezeSteps, setFreezeSteps] = useState<number[]>([])
 
   return (
     <Screen
@@ -220,7 +223,10 @@ export function Home({ nav }: { nav: Nav }) {
                     <div className="display h2">
                       {programDone ? 'Program complete' : weekDone ? `Week ${week} complete` : `Week ${week}`}
                     </div>
-                    <StreakLine streak={streak} onFreeze={() => setFreezeAsk(true)} />
+                    <StreakLine streak={streak} onFreeze={() => {
+                      setFreezeSteps([])
+                      setFreezeAsk(true)
+                    }} />
                   </div>
                 </div>
 
@@ -355,10 +361,54 @@ export function Home({ nav }: { nav: Nav }) {
         <div style={{ color: 'var(--swap)', marginTop: 8, display: 'grid', placeItems: 'center' }}>
           <IconFire size={40} />
         </div>
-        <div className="sheet-title center">Streak freeze</div>
-        <p className="muted center" style={{ margin: '6px 8px 0', fontSize: 15, lineHeight: 1.4 }}>
-          To get a streak freeze, call Avishay, tell him you love him, and ask him if he approves of a streak freeze.
-        </p>
+        <div className="sheet-title center">To use a streak freeze:</div>
+        <ol className="freeze-steps">
+          {[
+            'Call Avishay',
+            <>
+              Tell him “Avishay, I fucking love{' '}
+              <span style={{ whiteSpace: 'nowrap' }}>
+                you{' '}
+                <span style={{ display: 'inline-flex', color: '#ff6fae', verticalAlign: '-2px' }}>
+                  <IconHeart size={15} />
+                </span>
+                ”
+              </span>
+            </>,
+            'Ask him “Can I use a streak freeze?”',
+          ].map((step, i) => {
+            const done = freezeSteps.includes(i)
+            return (
+              <li key={i}>
+                <button
+                  className={`freeze-step ${done ? 'done' : ''}`}
+                  aria-pressed={done}
+                  onClick={() => {
+                    haptic(done ? 'tap' : 'success')
+                    sfx.select()
+                    setFreezeSteps((d) => (done ? d.filter((x) => x !== i) : [...d, i]))
+                  }}
+                >
+                  <span className="freeze-step-num">
+                    <AnimatePresence initial={false} mode="popLayout">
+                      <motion.span
+                        key={done ? 'check' : 'num'}
+                        initial={{ opacity: 0, scale: 0.5, filter: 'blur(3px)' }}
+                        animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                        exit={{ opacity: 0, scale: 0.5, filter: 'blur(3px)', transition: { duration: 0.12 } }}
+                        transition={springUI}
+                        style={{ display: 'grid' }}
+                      >
+                        {done ? <IconCheck size={14} /> : i + 1}
+                      </motion.span>
+                    </AnimatePresence>
+                  </span>
+                  <span className="freeze-step-text">{step}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ol>
         <div className="stack gap-8" style={{ marginTop: 20 }}>
           <Btn
             className="btn btn-love btn-block"

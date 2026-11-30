@@ -780,3 +780,11 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .skipped-card-cta { flex: none; display: flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 600; color: var(--skip); }
 .btn-love { background: #ff6fae; color: #2a0014; }
 .btn-love:active { background: #ff5a9f; }
+.freeze-steps { list-style: none; margin: 14px 0 0; padding: 4px 14px; border-radius: var(--r-lg); background: var(--surface-2); }
+.freeze-steps li { display: block; }
+.freeze-step { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 0; font-size: 15px; line-height: 1.35; text-align: left; color: var(--text); }
+.freeze-step-text { transition: color 0.2s, opacity 0.2s; }
+.freeze-step.done .freeze-step-text { color: var(--muted); }
+.freeze-step.done .freeze-step-num { background: #ff6fae; color: #2a0014; }
+.freeze-steps li + li { border-top: 0.5px solid var(--line); }
+.freeze-step-num { transition: background 0.2s, color 0.2s; flex: none; width: 24px; height: 24px; border-radius: 99px; display: grid; place-items: center; background: rgba(255, 111, 174, 0.18); color: #ff6fae; font-size: 13px; font-weight: 700; }
