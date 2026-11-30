@@ -289,12 +289,13 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
 
 /** A number that slides when it changes. */
 const rollVariants = {
-  enter: (dir: number) => ({ y: `${55 * dir}%`, opacity: 0 }),
+  // like an odometer: a bigger number drops in from above, a smaller one floats up from below
+  enter: (dir: number) => ({ y: `${-55 * dir}%`, opacity: 0 }),
   center: { y: 0, opacity: 1 },
-  exit: (dir: number) => ({ y: `${-55 * dir}%`, opacity: 0, transition: exitT }),
+  exit: (dir: number) => ({ y: `${55 * dir}%`, opacity: 0, transition: exitT }),
 }
 
-/** Number that rolls to its new value: up when it grows, down when it shrinks. */
+/** Number that rolls to its new value: down when it grows, up when it shrinks. */
 export function RollingNumber({ value, className = '' }: { value: string | number; className?: string }) {
   // direction is decided when the value changes and kept until the next change
   const [state, setState] = useState({ value, dir: 1 })
