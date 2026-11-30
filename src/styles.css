@@ -321,22 +321,34 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .nudge {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  margin-top: 14px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 14px;
-  font-weight: 500;
-  text-align: left;
+  gap: 10px;
+  overflow: hidden;
+  padding: 10px 10px 10px 14px;
+  border-radius: 14px;
+  background: var(--surface);
 }
-.nudge:active { opacity: 0.7; }
+.nudge-text { flex: 1; min-width: 0; }
+.nudge-title { font-size: 14px; font-weight: 600; color: var(--text); }
+.nudge-sub { font-size: 13px; color: var(--muted); margin-top: 1px; }
+.nudge-go {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.nudge-close { flex: none; width: 32px; height: 32px; border-radius: 99px; display: grid; place-items: center; background: var(--surface-3); color: var(--muted); }
+.nudge-close:active { opacity: 0.6; }
 
 /* scrollable tab chips (one per workout) */
 .chip-tabs {
+  position: relative;
   display: flex;
   gap: 6px;
   margin: 16px -16px 0;
@@ -358,8 +370,10 @@ button.cell:active { background: var(--surface-3); transition: none; }
   font-weight: 600;
   white-space: nowrap;
 }
+/* shared-layout pill: above chip backgrounds, below labels (chips themselves are not stacking contexts) */
+.chip-tab-pill { position: absolute; inset: 0; border-radius: 999px; background: var(--accent); z-index: 1; }
+.chip-tab-label { position: relative; z-index: 2; transition: color 0.2s; }
 .chip-tab[aria-selected='true'] { color: var(--accent-ink); }
-.chip-tab-pill { position: absolute; inset: 0; border-radius: 999px; background: var(--accent); }
 
 /* collapsible list section (iOS disclosure) */
 .disclosure {
@@ -423,7 +437,10 @@ button.cell:active { background: var(--surface-3); transition: none; }
   background: var(--bg-2);
   border-radius: 14px 14px 0 0;
   padding: 6px 16px calc(var(--safe-b) + 16px);
+  /* a sheet-coloured skirt below the bottom edge, so pulling it up never shows a gap */
+  box-shadow: 0 140px 0 0 var(--bg-2);
 }
+.sheet.fits { touch-action: none; }
 .sheet-grabber-zone { padding: 0 0 8px; touch-action: none; }
 .sheet-handle { width: 36px; height: 5px; border-radius: 99px; background: var(--dim); margin: 0 auto; }
 .sheet .list, .sheet .cell { background: var(--surface-2); }
@@ -745,21 +762,15 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .stepper-approx { font-size: 24px; font-weight: 600; color: var(--muted); margin-right: 2px; position: relative; top: -6px; line-height: 0; }
 /* line-height 0: ≈ must not make the row taller, or the number and unit drop when switching to the other unit */
 .stepper-unit { font-size: 17px; font-weight: 600; }
-.streak-danger {
-  margin-top: 8px;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: rgba(255, 69, 58, 0.16);
-  color: var(--danger);
-  font-size: 12px;
-  font-weight: 600;
+/* streak in danger: hot (red) fading into ice (cyan) — the freeze is the way out */
+.nudge.danger {
+  padding-left: 10px;
+  background: linear-gradient(100deg, rgba(255, 69, 58, 0.16) 0%, rgba(255, 69, 58, 0.06) 45%, rgba(100, 210, 255, 0.12) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
-.streak-danger:active { background: rgba(255, 69, 58, 0.26); }
+.nudge.danger .nudge-title { color: var(--danger); }
+.nudge.danger .nudge-go { background: var(--swap); color: #001a26; }
+.nudge-icon { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: rgba(100, 210, 255, 0.16); color: var(--swap); }
 /* skipped exercises: an orange-tinted card above Next Up, tap to go back to them */
 .skipped-card {
   width: 100%;
@@ -788,3 +799,6 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .freeze-step.done .freeze-step-num { background: #ff6fae; color: #2a0014; }
 .freeze-steps li + li { border-top: 0.5px solid var(--line); }
 .freeze-step-num { transition: background 0.2s, color 0.2s; flex: none; width: 24px; height: 24px; border-radius: 99px; display: grid; place-items: center; background: rgba(255, 111, 174, 0.18); color: #ff6fae; font-size: 13px; font-weight: 700; }
+/* onboarding brand lockup (logo + name) */
+.brand { display: inline-flex; align-items: center; gap: 10px; will-change: transform; }
+.title-lockup { display: inline-flex; align-items: center; gap: 10px; }

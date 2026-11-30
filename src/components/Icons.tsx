@@ -14,6 +14,8 @@ import {
   EquipmentGym02Icon,
   FavouriteIcon,
   FireIcon,
+  IceCubesIcon,
+  SnowflakeIcon,
   PulleyIcon,
   ShoulderIcon,
   StretchHorizontalIcon,
@@ -165,4 +167,12 @@ export function IconFire({ size = 16 }: IP) {
 
 export function IconHeart({ size = 16 }: IP) {
   return <HugeiconsIcon icon={FavouriteIcon} size={size} strokeWidth={2} color="currentColor" fill="currentColor" />
+}
+
+export function IconIce({ size = 16 }: IP) {
+  return <HugeiconsIcon icon={IceCubesIcon} size={size} strokeWidth={1.8} color="currentColor" />
+}
+
+export function IconSnowflake({ size = 16 }: IP) {
+  return <HugeiconsIcon icon={SnowflakeIcon} size={size} strokeWidth={2} color="currentColor" />
 }

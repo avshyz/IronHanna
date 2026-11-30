@@ -1,9 +1,9 @@
-import { AnimatePresence, motion } from 'framer-motion'
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Nav } from '../App'
 import { estimateMinutes, PROGRAMS, prettyName, TOTAL_WEEKS, type ProgramId, type Workout } from '../data'
-import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus } from '../components/Icons'
-import { Btn, Screen, Sheet, spring, Switch } from '../components/UI'
+import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus } from '../components/Icons'
+import { Btn, NavCtx, Screen, Sheet, spring, Switch } from '../components/UI'
 import { actions, lastProgram, useStore, type Session, type SessionLog } from '../store'
 import { fmtDay, fmtDuration } from '../lib/format'
 
@@ -16,7 +16,8 @@ import { useStartWorkout } from '../lib/useStartWorkout'
 import { SwipeRow } from '../components/SwipeRow'
 import { WorkoutPreviewSheet } from '../components/WorkoutPreview'
 import { WeekRow, type WeekRowData } from '../components/WeekRow'
-import { weeklyStreak } from '../lib/streak'
+import { LogoMark } from '../components/Brand'
+import { weeklyStreak, weekStart } from '../lib/streak'
 
 // content cross-fades while the container's height morphs between the two sizes (one motion, not two)
 const resetSwap = {
@@ -32,7 +33,7 @@ const slotSwap = {
   exit: { opacity: 0, scale: 0.97, filter: 'blur(6px)', transition: { duration: 0.2, ease: easeOut } },
 }
 
-function StreakLine({ streak, onFreeze }: { streak: ReturnType<typeof weeklyStreak> | null; onFreeze: () => void }) {
+function StreakLine({ streak }: { streak: ReturnType<typeof weeklyStreak> | null }) {
   if (!streak) return null
   const { weeks } = streak
   return (
@@ -46,19 +47,6 @@ function StreakLine({ streak, onFreeze }: { streak: ReturnType<typeof weeklyStre
           {streak.thisWeekFrozen && <span style={{ color: 'var(--swap)', fontWeight: 500 }}> · frozen this week</span>}
         </span>
       </div>
-      {/* not enough days left to hit the target: the streak would break on Monday */}
-      {streak.inDanger && (
-        <button
-          className="streak-danger"
-          onClick={() => {
-            haptic('warning')
-            onFreeze()
-          }}
-        >
-          Streak in danger · get a freeze
-          <IconChevron size={12} />
-        </button>
-      )}
     </>
   )
 }
@@ -89,20 +77,34 @@ function MorphHeight({ children, className, style }: { children: ReactNode; clas
 }
 
 // Home is seen every app open: one quick, staggered fade-up, nothing that loops
-const item = (i: number) => ({
+const item = (i: number, base = 0) => ({
   initial: { opacity: 0, y: 8 },
   animate: { opacity: 1, y: 0 },
-  transition: { duration: 0.35, ease: easeOut, delay: stagger(i) },
+  transition: { duration: 0.35, ease: easeOut, delay: base + stagger(i) },
 })
 
 export function Home({ nav }: { nav: Nav }) {
   const program = useStore(lastProgram)
+  const navTrans = useContext(NavCtx)
+  // arriving from onboarding: onboarding dissolves first, then Home's sections fade up
+  const it = (i: number) => item(i, navTrans.fade ? 0.22 : 0)
   const week = useStore((s) => s.week)!
-  const session = useStore((s) => s.session)
+  const liveSession = useStore((s) => s.session)
+  // While Home is sliding away (e.g. you just started a workout), keep showing what was there: swapping the
+  // week card for the lime resume card mid-transition reads as a flash. Home picks up the change next time it's shown.
+  const isPresent = useIsPresent()
+  const shownSession = useRef(liveSession)
+  if (isPresent) shownSession.current = liveSession
+  const session = shownSession.current
   const completed = useStore((s) => s.completed)
   const sessions = useStore((s) => s.sessions)
   const totalSessions = sessions.length
   const [settings, setSettings] = useState(false)
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => {
+    const r = requestAnimationFrame(() => setMounted(true))
+    return () => cancelAnimationFrame(r)
+  }, [])
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<SessionLog | null>(null)
   const [preview, setPreview] = useState<{ program: ProgramId; day: number; again?: boolean } | null>(null)
@@ -127,14 +129,22 @@ export function Home({ nav }: { nav: Nav }) {
   const freezes = useStore((s) => s.freezes ?? [])
   const streak = program ? weeklyStreak(sessions, program, freezes) : null
   const [freezeAsk, setFreezeAsk] = useState(false)
+  const [nudgeClosed, setNudgeClosed] = useState(false)
   const [freezeSteps, setFreezeSteps] = useState<number[]>([])
 
   return (
     <Screen
       title="IronHanna"
       large
+      titleIcon={<LogoMark size={34} />}
+      titleLayoutId={navTrans.fade ? 'brand' : undefined}
       titleAccessory={
-        <button
+        // settings arrives a beat after the screen, so it doesn't compete with the title
+        // (driven by `mounted`, not `initial`: the app's AnimatePresence initial={false} skips initials on launch)
+        <motion.button
+          initial={false}
+          animate={mounted ? { opacity: 1, scale: 1, filter: 'blur(0px)' } : { opacity: 0, scale: 0.9, filter: 'blur(4px)' }}
+          transition={mounted ? { duration: 0.3, ease: easeOut, delay: 0.25 } : { duration: 0 }}
           className="icon-btn"
           aria-label="Settings"
           style={{ width: 36, height: 36, flex: 'none' }}
@@ -145,12 +155,12 @@ export function Home({ nav }: { nav: Nav }) {
           }}
         >
           <IconGear size={19} />
-        </button>
+        </motion.button>
       }
     >
       {/* one slot at the top: the running workout when there is one, otherwise the week + streak card.
           Swapping (start, discard) cross-fades the two while the slot's height morphs between them. */}
-      <motion.div {...item(0)}>
+      <motion.div {...it(0)}>
       <MorphHeight>
         <AnimatePresence initial={false} mode="popLayout">
         {session && sw ? (
@@ -181,18 +191,19 @@ export function Home({ nav }: { nav: Nav }) {
                     <div style={{ fontSize: 14, fontWeight: 500, marginTop: 4, opacity: 0.75, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {sDone}/{sw.exercises.length} done{current ? ` · ${prettyName(current.name)}` : ''}
                     </div>
-                    <div style={{ display: 'flex', gap: 3, marginTop: 12 }}>
-                      {session.status.map((st, i) => (
-                        <span
-                          key={i}
-                          style={{ flex: 1, height: 4, borderRadius: 9, background: st === 'done' ? 'var(--accent-ink)' : st === 'skipped' ? '#c56a00' : 'rgba(0,0,0,.18)' }}
-                        />
-                      ))}
-                    </div>
                   </div>
                   <span style={{ width: 50, height: 50, borderRadius: 99, background: 'var(--accent-ink)', color: 'var(--accent)', display: 'grid', placeItems: 'center', flex: 'none' }}>
                     <IconPlay size={22} />
                   </span>
+                </div>
+                {/* progress through the workout, across the full width of the card */}
+                <div style={{ display: 'flex', gap: 3, marginTop: 14, position: 'relative' }}>
+                  {session.status.map((st, i) => (
+                    <span
+                      key={i}
+                      style={{ flex: 1, height: 4, borderRadius: 9, background: st === 'done' ? 'var(--accent-ink)' : st === 'skipped' ? '#c56a00' : 'rgba(0,0,0,.18)' }}
+                    />
+                  ))}
                 </div>
               </Btn>
               <div className="center">
@@ -223,10 +234,7 @@ export function Home({ nav }: { nav: Nav }) {
                     <div className="display h2">
                       {programDone ? 'Program complete' : weekDone ? `Week ${week} complete` : `Week ${week}`}
                     </div>
-                    <StreakLine streak={streak} onFreeze={() => {
-                      setFreezeSteps([])
-                      setFreezeAsk(true)
-                    }} />
+                    <StreakLine streak={streak} />
                   </div>
                 </div>
 
@@ -262,21 +270,6 @@ export function Home({ nav }: { nav: Nav }) {
                   </div>
                 )}
 
-                {staleDays != null && (
-                  <button
-                    className="nudge"
-                    onClick={() => {
-                      haptic('select')
-                      sfx.next()
-                      actions.setWeek(week + 1)
-                    }}
-                  >
-                    <span>
-                      Week {week} started {staleDays} days ago — move on to week {week + 1}?
-                    </span>
-                    <IconChevron size={14} />
-                  </button>
-                )}
               </motion.div>
             </AnimatePresence>
           </motion.div>
@@ -287,7 +280,7 @@ export function Home({ nav }: { nav: Nav }) {
 
       {/* this week: your path's workouts in order, then anything extra you did (redos, other routines) */}
       {program && (
-        <motion.div {...item(2)}>
+        <motion.div {...it(2)}>
           <div className="list-header">This week</div>
           <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
             <AnimatePresence initial={false}>
@@ -341,11 +334,85 @@ export function Home({ nav }: { nav: Nav }) {
 
       <div className="spacer" style={{ minHeight: 24 }} />
 
+      {/* bottom banners, right above the actions — one at a time: a streak in danger beats the next-week nudge */}
+      <AnimatePresence initial={false}>
+        {streak?.inDanger && (
+          <motion.div
+            key="danger"
+            className="nudge danger"
+            initial={{ opacity: 0, height: 0, marginBottom: 0 }}
+            animate={{ opacity: 1, height: 'auto', marginBottom: 12 }}
+            exit={{ opacity: 0, height: 0, marginBottom: 0, transition: { duration: 0.22, ease: easeOut } }}
+            transition={{ duration: 0.28, ease: easeOut }}
+          >
+            {/* the snowflake gives a little shiver when the card appears */}
+            <motion.span
+              className="nudge-icon"
+              initial={{ rotate: 0 }}
+              animate={{ rotate: [0, -10, 8, -5, 3, 0] }}
+              transition={{ duration: 0.7, delay: 0.35, ease: easeOut }}
+            >
+              <IconSnowflake size={22} />
+            </motion.span>
+            <div className="nudge-text">
+              <div className="nudge-title">Streak in danger</div>
+              <div className="nudge-sub">
+                {streak.needed} workout{streak.needed === 1 ? '' : 's'} left, {streak.daysLeft} day{streak.daysLeft === 1 ? '' : 's'} to go
+              </div>
+            </div>
+            <Btn
+              className="nudge-go"
+              hapticKind="warning"
+              onClick={() => {
+                setFreezeSteps([])
+                setFreezeAsk(true)
+              }}
+            >
+              Freeze it
+            </Btn>
+          </motion.div>
+        )}
+        {!streak?.inDanger && staleDays != null && !nudgeClosed && (
+          <motion.div
+            key="nudge"
+            className="nudge"
+            initial={{ opacity: 0, height: 0, marginBottom: 0 }}
+            animate={{ opacity: 1, height: 'auto', marginBottom: 12 }}
+            exit={{ opacity: 0, height: 0, marginBottom: 0, transition: { duration: 0.22, ease: easeOut } }}
+            transition={{ duration: 0.28, ease: easeOut }}
+          >
+            <div className="nudge-text">
+              <div className="nudge-title">{staleDays} days on week {week}</div>
+              <div className="nudge-sub">Ready for week {week + 1}?</div>
+            </div>
+            <Btn
+              className="nudge-go"
+              hapticKind="select"
+              onClick={() => {
+                sfx.next()
+                actions.setWeek(week + 1)
+              }}
+            >
+              Week {week + 1} <IconNext size={14} />
+            </Btn>
+            <button
+              className="nudge-close"
+              aria-label="Dismiss"
+              onClick={() => {
+                haptic('tap')
+                setNudgeClosed(true)
+              }}
+            >
+              <IconClose size={13} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <div className="tile-grid">
-        <motion.div {...item(3)}>
+        <motion.div {...it(3)}>
           <ActionTile icon={<IconPlus size={24} />} title="New workout" sub="Any week or routine" onClick={() => nav.go({ name: 'picker' })} />
         </motion.div>
-        <motion.div {...item(4)}>
+        <motion.div {...it(4)}>
           <ActionTile
             icon={<IconChart size={24} />}
             title="Progress"
@@ -498,21 +565,26 @@ function buildWeekRows(
   session: Session | null,
 ): WeekRowData[] {
   if (!program) return []
-  const thisWeek = sessions.filter((s) => s.week === week).sort((a, b) => a.t - b.t)
+  // "This week" is the calendar week (Mon–Sun): what you did since Monday, plus what's left of your
+  // current program week. You set the program's pace; the list just shows this week's training.
+  const since = weekStart(Date.now())
+  const thisWeek = sessions.filter((s) => s.t >= since).sort((a, b) => a.t - b.t)
   const firstOf = new Map<number, SessionLog>()
   const extras: SessionLog[] = []
   for (const s of thisWeek) {
-    if (s.program === program && !firstOf.has(s.day)) firstOf.set(s.day, s)
+    if (s.program === program && s.week === week && !firstOf.has(s.day)) firstOf.set(s.day, s)
     else extras.push(s)
   }
   const activeHere = (p: ProgramId, d: number) => !!session && session.program === p && session.week === week && session.day === d
   const nextDay = session ? -1 : days.findIndex((_, i) => !doneDays.includes(i))
 
-  const rows: WeekRowData[] = days.map((d, i) => {
+  const rows: WeekRowData[] = days.flatMap((d, i): WeekRowData[] => {
     const done = doneDays.includes(i)
     const first = firstOf.get(i)
+    // done in an earlier calendar week: it counts in the ring, but it isn't this week's training
+    if (done && !first) return []
     const active = !done && activeHere(program, i)
-    return {
+    return [{
       key: `base-${i}`,
       program,
       day: i,
@@ -522,7 +594,7 @@ function buildWeekRows(
       skipped: done ? first?.skipped : undefined,
       log: done ? first : undefined,
       focus: bodyFocusFor(d.title),
-    }
+    }]
   })
   for (const s of extras) {
     const w = PROGRAMS[s.program].weeks[s.week - 1][s.day]
@@ -531,7 +603,7 @@ function buildWeekRows(
       program: s.program,
       day: s.day,
       title: w.title,
-      routine: s.program !== program ? PROGRAMS[s.program].name : undefined,
+      routine: s.program !== program ? PROGRAMS[s.program].name : s.week !== week ? `Week ${s.week}` : undefined,
       state: 'done',
       sub: `${fmtDay(s.t)} · ${fmtDuration(s.durationSec)}`,
       skipped: s.skipped,

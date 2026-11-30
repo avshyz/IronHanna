@@ -14,7 +14,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { createPortal } from 'react-dom'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
-import { easeDrawer, exit as exitT, press as pressT, push as iosPush, dragSnap, springGesture, springUI } from '../lib/motion'
+import { easeDrawer, easeInOut, easeOut, exit as exitT, press as pressT, push as iosPush, dragSnap, springGesture, springUI } from '../lib/motion'
 import { IconBack } from './Icons'
 
 /** default UI spring — critically damped, no overshoot on button-driven changes */
@@ -24,6 +24,8 @@ export const spring = springUI
 export interface NavTransition {
   dir: number
   modal: boolean
+  /** finishing onboarding: no slide — the old screen fades out in place while the brand carries over */
+  fade?: boolean
 }
 export const NavCtx = createContext<NavTransition>({ dir: 1, modal: false })
 
@@ -64,14 +66,16 @@ const AT_REST = T('0%', '0%')
 
 function screenVariants(isModal: boolean): Variants {
   return {
-    initial: ({ dir, modal }: NavTransition) => {
+    initial: ({ dir, modal, fade }: NavTransition) => {
+      if (fade) return { transform: AT_REST }
       if (modal && dir > 0 && isModal) return { transform: T('0%', '100%') }
       if (modal && dir < 0) return { transform: T('0%', '0%', 0.94) }
       if (dir > 0) return { transform: T('100%', '0%') }
       return { transform: T('-30%', '0%') }
     },
     animate: { transform: AT_REST, transition: iosPush },
-    exit: ({ dir, modal }: NavTransition) => {
+    exit: ({ dir, modal, fade }: NavTransition) => {
+      if (fade) return { opacity: 0, transition: { duration: 0.25, ease: easeOut } }
       if (modal && dir > 0) return { transform: T('0%', '0%', 0.94), transition: iosPush }
       if (modal && dir < 0 && isModal) return { transform: T('0%', '100%'), transition: iosPush }
       if (dir > 0) return { transform: T('-30%', '0%'), transition: iosPush }
@@ -82,9 +86,9 @@ function screenVariants(isModal: boolean): Variants {
 
 /** black layer over a screen while another one covers it */
 const dimVariants: Variants = {
-  initial: ({ dir }: NavTransition) => ({ opacity: dir < 0 ? 0.45 : 0 }),
+  initial: ({ dir, fade }: NavTransition) => ({ opacity: !fade && dir < 0 ? 0.45 : 0 }),
   animate: { opacity: 0, transition: iosPush },
-  exit: ({ dir }: NavTransition) => ({ opacity: dir > 0 ? 0.45 : 0, transition: iosPush }),
+  exit: ({ dir, fade }: NavTransition) => ({ opacity: !fade && dir > 0 ? 0.45 : 0, transition: iosPush }),
 }
 
 interface ScreenProps {
@@ -101,13 +105,17 @@ interface ScreenProps {
   scrollKey?: string | number
   /** space reserved above the safe area for the bottom toolbar (px); grow it when something floats above the bar */
   bottomGap?: number
+  /** icon before the large title (Home shows the app logo there) */
+  titleIcon?: ReactNode
+  /** shared-layout id for the icon + title, so it can glide in from the same element on the previous screen */
+  titleLayoutId?: string
   /** button shown on the large-title row, aligned with the title (iOS style, e.g. a profile/settings button) */
   titleAccessory?: ReactNode
   children: ReactNode
 }
 
 /** An iOS-style screen: blurred nav bar, collapsing large title, push/modal transitions, edge swipe back. */
-export function Screen({ title, large, back, left, right, bottom, modal = false, scrollKey, bottomGap, titleAccessory, children }: ScreenProps) {
+export function Screen({ title, large, back, left, right, bottom, modal = false, scrollKey, bottomGap, titleIcon, titleLayoutId, titleAccessory, children }: ScreenProps) {
   const ctx = useContext(NavCtx)
   const scrollRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -123,7 +131,8 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
   const swipeBack = !!back && !modal && isStandalone()
   // who's on top: the incoming screen when pushing, the leaving one when going back
   const isPresent = useIsPresent()
-  const onTop = ctx.dir > 0 === isPresent
+  // a fade (onboarding → Home) keeps the outgoing screen on top so you see it dissolve into the one beneath
+  const onTop = ctx.fade ? !isPresent : ctx.dir > 0 === isPresent
   // backdrop blur is expensive to re-render while the page moves — swap it for a solid fill mid-slide
   const rootRef = useRef<HTMLDivElement>(null)
   const moving = (on: boolean) => {
@@ -142,7 +151,7 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
       exit="exit"
       onAnimationStart={() => moving(true)}
       onAnimationComplete={() => moving(false)}
-      style={{ zIndex: onTop ? 2 : 1, boxShadow: onTop ? '-8px 0 24px rgba(0,0,0,.45)' : undefined, transformOrigin: '50% 30%' }}
+      style={{ zIndex: onTop ? 2 : 1, boxShadow: onTop && !ctx.fade ? '-8px 0 24px rgba(0,0,0,.45)' : undefined, transformOrigin: '50% 30%' }}
     >
       <motion.div
         className="screen-drag"
@@ -192,8 +201,11 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
         {large && title && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '2px 0 14px' }}>
             <motion.h1 className="large-title" style={{ scale: largeScale, transformOrigin: 'left center', margin: 0 }}>
-            {title}
-          </motion.h1>
+              <motion.span layoutId={titleLayoutId} className="title-lockup" transition={{ duration: 0.5, ease: easeInOut }}>
+                {titleIcon}
+                {title}
+              </motion.span>
+            </motion.h1>
             {titleAccessory}
           </div>
         )}
@@ -212,6 +224,26 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
   const controls = useDragControls()
   // the scrim follows the finger while dragging; otherwise it fades on its own so the slide stays on the GPU
   const scrim = useMotionValue(1)
+  // does the content fit without scrolling? then the whole sheet can be dragged, not just the grabber
+  const sheetRef = useRef<HTMLDivElement>(null)
+  const [fits, setFits] = useState(true)
+  useEffect(() => {
+    if (!open) return
+    let ro: ResizeObserver | undefined
+    const raf = requestAnimationFrame(() => {
+      const el = sheetRef.current
+      if (!el) return
+      const check = () => setFits(el.scrollHeight <= el.clientHeight + 1)
+      check()
+      ro = new ResizeObserver(check)
+      ro.observe(el)
+      for (const c of Array.from(el.children)) ro.observe(c)
+    })
+    return () => {
+      cancelAnimationFrame(raf)
+      ro?.disconnect()
+    }
+  }, [open])
   useEffect(() => {
     if (!open) return
     // a drag-to-close leaves the scrim part-faded; start every open from full
@@ -244,14 +276,20 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
           >
             {/* the visible sheet is the part you drag, so background and content move together */}
             <motion.div
-            className="sheet"
+            ref={sheetRef}
+            className={`sheet ${fits ? 'fits' : ''}`}
             role="dialog"
             aria-modal="true"
             drag="y"
-            dragListener={false}
+            // when nothing inside scrolls, the whole sheet is a drag handle (Framer tells taps from drags, so
+            // buttons inside still work); when it scrolls, only the grabber drags so the content can scroll
+            dragListener={fits}
             dragControls={controls}
             dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0, bottom: 1 }}
+            // pulling up over-stretches a little and springs back (iOS rubber band); down follows the finger
+            dragElastic={{ top: 0.1, bottom: 1 }}
+            // no fling momentum: letting go just springs back to rest (or closes, below)
+            dragMomentum={false}
             dragTransition={dragSnap}
             onDrag={(_, info) => scrim.set(Math.max(0, 1 - Math.max(0, info.offset.y) / 420))}
             onDragEnd={(_, info) => {
@@ -260,7 +298,12 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
               else animate(scrim, 1, springGesture)
             }}
             >
-              <div className="sheet-grabber-zone" onPointerDown={(e) => controls.start(e)}>
+              <div
+                className="sheet-grabber-zone"
+                onPointerDown={(e) => {
+                  if (!fits) controls.start(e)
+                }}
+              >
                 <div className="sheet-handle" />
               </div>
               {children}

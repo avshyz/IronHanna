@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { metaFor, prettyName, PROGRAM_IDS, PROGRAMS, TOTAL_WEEKS, type ProgramId } from '../data'
 import { BarChart, Sparkline } from '../components/Charts'
@@ -155,25 +155,16 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
           ) : (
             <>
               {/* one tab per workout this week, plus Misc for lifts outside them */}
-              <div className="chip-tabs" role="tablist">
-                {groups.map((g) => (
-                  <button
-                    key={g.id}
-                    role="tab"
-                    aria-selected={g.id === active?.id}
-                    className="chip-tab"
-                    onClick={() => {
-                      haptic('select')
-                      sfx.select()
-                      setGroup(g.id)
-                      setShowUnlogged(false)
-                    }}
-                  >
-                    {g.id === active?.id && <motion.span layoutId="chip-tab-pill" className="chip-tab-pill" transition={springUI} />}
-                    <span style={{ position: 'relative' }}>{g.id}</span>
-                  </button>
-                ))}
-              </div>
+              <ChipTabs
+                ids={groups.map((g) => g.id)}
+                active={active?.id}
+                onPick={(id) => {
+                  haptic('select')
+                  sfx.select()
+                  setGroup(id)
+                  setShowUnlogged(false)
+                }}
+              />
 
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div key={active?.id ?? 'none'} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.16 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
@@ -359,5 +350,27 @@ function ExerciseCell({
         <IconChevron size={16} />
       </span>
     </button>
+  )
+}
+
+/**
+ * Scrollable chip tabs. The lime pill is one shared-layout element (layoutId) that glides to the chosen chip.
+ * It floats above every chip's own background (z-index 1) and below every label (z-index 2); the chips
+ * themselves never form a stacking context, so the pill can't slide under a neighbour mid-flight.
+ */
+function ChipTabs({ ids, active, onPick }: { ids: string[]; active?: string; onPick: (id: string) => void }) {
+  const row = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    row.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(active ?? '')}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+  }, [active])
+  return (
+    <div className="chip-tabs" role="tablist" ref={row}>
+      {ids.map((id) => (
+        <button key={id} data-id={id} role="tab" aria-selected={id === active} className="chip-tab" onClick={() => onPick(id)}>
+          {id === active && <motion.span layoutId="chip-tab-pill" className="chip-tab-pill" transition={springUI} />}
+          <span className="chip-tab-label">{id}</span>
+        </button>
+      ))}
+    </div>
   )
 }

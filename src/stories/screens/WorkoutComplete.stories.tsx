@@ -5,8 +5,42 @@ import { mockNav, Phone, seed } from '../helpers'
 const meta: Meta = { title: 'Screens/Workout Complete', parameters: { layout: 'centered' } }
 export default meta
 
+const log = (patch: object = {}) => ({ t: Date.now(), program: 'fullbody' as const, week: 6, day: 2, done: 7, skipped: 0, sets: 21, volume: 6400, durationSec: 3120, ...patch })
+
+/** A regular workout: check + fanfare. */
+export const Workout: StoryObj = {
+  beforeEach: () => seed({}),
+  render: () => (
+    <Phone>
+      <Finish nav={mockNav()} weekDone={false} log={log()} />
+    </Phone>
+  ),
+}
+
+/** The week's last workout: ring fills segment by segment, drum roll + big chord, second confetti wave. */
+export const WeekComplete: StoryObj = {
+  name: 'Week complete',
+  beforeEach: () => seed({ week: 6 }),
+  render: () => (
+    <Phone>
+      <Finish nav={mockNav()} weekDone log={log()} />
+    </Phone>
+  ),
+}
+
+/** Week 8's last workout: trophy in the ring. */
+export const ProgramComplete: StoryObj = {
+  name: 'Program complete',
+  beforeEach: () => seed({ week: 8 }),
+  render: () => (
+    <Phone>
+      <Finish nav={mockNav()} weekDone log={log({ week: 8 })} />
+    </Phone>
+  ),
+}
+
 export const WorkoutComplete: StoryObj = {
-  name: 'PRs',
+  name: 'Week complete with PRs',
   beforeEach: () => seed({}),
   render: () => (
     <Phone>

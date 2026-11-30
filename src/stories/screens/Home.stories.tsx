@@ -162,7 +162,7 @@ export const HomeStreakFreeze: StoryObj = {
   name: 'Streak freeze drawer',
   play: async ({ canvasElement }) => {
     await new Promise((r) => setTimeout(r, 600))
-    canvasElement.querySelector<HTMLButtonElement>('.streak-danger')?.click()
+    canvasElement.querySelector<HTMLButtonElement>('.nudge.danger .nudge-go')?.click()
   },
 }
 

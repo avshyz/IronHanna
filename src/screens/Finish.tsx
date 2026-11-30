@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { prettyName, PROGRAMS, TOTAL_WEEKS } from '../data'
 import { Btn, Confetti, Screen } from '../components/UI'
@@ -7,7 +7,7 @@ import { actions, useStore, type SessionLog } from '../store'
 import { fmtWeight } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
-import { easeOut, springCelebrate } from '../lib/motion'
+import { easeInOut, easeOut, springCelebrate } from '../lib/motion'
 
 function Trophy({ size = 26 }: { size?: number }) {
   return (
@@ -24,23 +24,34 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
   const workout = PROGRAMS[log.program].weeks[log.week - 1][log.day]
   const prs = log.prs ?? []
   const hasPr = useRef(prs.length > 0)
+  const [secondWave, setSecondWave] = useState(false)
+  const weekTotal = PROGRAMS[log.program].weeks[log.week - 1].length
   hasPr.current = prs.length > 0
 
   // schedule once per mount; no "already played" guard — that plus the cleanup's clearTimeout meant any
   // re-run (StrictMode, or the log's PRs arriving a render later) cancelled the fanfare for good
   useEffect(() => {
     const t1 = setTimeout(() => {
-      sfx.fanfare()
+      if (weekDone) sfx.weekFanfare()
+      else sfx.fanfare()
       haptic('success')
     }, 250)
+    // the week fanfare's big chord lands ~0.9s in: second confetti wave + a heavy haptic with it
+    const t3 = weekDone
+      ? setTimeout(() => {
+          setSecondWave(true)
+          haptic('heavy')
+        }, 250 + 920)
+      : undefined
     const t2 = setTimeout(() => {
       if (!hasPr.current) return
       sfx.pr()
       haptic('heavy')
-    }, 1500)
+    }, weekDone ? 2500 : 1500)
     return () => {
       clearTimeout(t1)
       clearTimeout(t2)
+      if (t3) clearTimeout(t3)
     }
   }, [])
 
@@ -50,8 +61,11 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
   return (
     <Screen modal title="">
       <Confetti />
+      {/* finishing the week: a second, bigger burst when the chord lands */}
+      {secondWave && <Confetti count={140} originY={0.22} />}
       <div className="spacer" style={{ minHeight: 0 }} />
       <div className="stack" style={{ alignItems: 'center', textAlign: 'center', paddingTop: 8 }}>
+        {weekDone ? <WeekBadge week={log.week} last={log.week >= TOTAL_WEEKS} /> : (
         <motion.div
           initial={{ scale: 0.6, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
@@ -62,13 +76,14 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
             <motion.path d="M5 12.5l4.5 4.5L19 7.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.35, delay: 0.35, ease: easeOut }} />
           </svg>
         </motion.div>
+        )}
 
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: easeOut, delay: 0.4 }}>
           <h1 className="display h1" style={{ marginTop: 22 }}>
-            Workout complete
+            {weekDone ? (log.week >= TOTAL_WEEKS ? 'Program complete!' : `Week ${log.week} complete!`) : 'Workout complete'}
           </h1>
           <div className="muted" style={{ marginTop: 6, fontSize: 15 }}>
-            {workout.title} · Week {log.week} · {PROGRAMS[log.program].name}
+            {weekDone ? `All ${weekTotal} workouts done · ${PROGRAMS[log.program].name}` : `${workout.title} · Week ${log.week} · ${PROGRAMS[log.program].name}`}
           </div>
         </motion.div>
       </div>
@@ -105,63 +120,110 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
         </motion.div>
       )}
 
-      {weekDone && (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, ease: easeOut, delay: 0.9 }}
-          className="card"
-          style={{ marginTop: 16, background: 'var(--accent-soft)', boxShadow: 'inset 0 0 0 1px rgba(212,255,58,.3)' }}
-        >
-          <div style={{ fontWeight: 700, color: 'var(--accent)' }}>{isLastWeek ? 'Program complete!' : `Week ${log.week} complete`}</div>
-          <div className="footnote" style={{ marginTop: 4 }}>
-            {isLastWeek ? 'All 8 weeks done. Run it again or try another path.' : 'Every workout this week is done.'}
-          </div>
-          {canAdvance && (
-            <Btn
-              className="btn btn-primary btn-block"
-              style={{ marginTop: 12 }}
-              hapticKind="heavy"
-              onClick={() => {
-                sfx.next()
-                actions.setWeek(log.week + 1)
-              }}
-            >
-              Start Week {log.week + 1}
-            </Btn>
-          )}
-          {isLastWeek && currentWeek === log.week && (
-            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-              <Btn
-                className="btn btn-primary grow"
-                hapticKind="success"
-                onClick={() => {
-                  sfx.next()
-                  actions.restartProgram(log.program)
-                }}
-              >
-                Run it again
-              </Btn>
-              <Btn className="btn btn-secondary grow" onClick={() => nav.go({ name: 'setup', mode: 'path' })}>
-                Switch path
-              </Btn>
-            </div>
-          )}
-          {weekDone && currentWeek !== log.week && (
-            <div style={{ marginTop: 10, fontWeight: 600 }}>You’re on week {currentWeek} now 💪</div>
-          )}
-        </motion.div>
+      {weekDone && currentWeek !== log.week && (
+        <div className="center" style={{ marginTop: 14, fontWeight: 600 }}>
+          You’re on week {currentWeek} now 💪
+        </div>
       )}
 
       <div className="spacer" />
-      <div className="stack gap-8" style={{ marginTop: 24 }}>
-        <Btn className="btn btn-primary btn-block" onClick={nav.home}>
-          Done
-        </Btn>
+      <motion.div
+        className="stack gap-8"
+        style={{ marginTop: 24 }}
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, ease: easeOut, delay: weekDone ? 1.3 : 0.6 }}
+      >
+        {/* finishing a week: the next step is the main action, side by side with "not now" */}
+        {canAdvance || (isLastWeek && weekDone && currentWeek === log.week) ? (
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Btn
+              className="btn btn-primary grow"
+              hapticKind="heavy"
+              onClick={() => {
+                sfx.next()
+                if (canAdvance) actions.setWeek(log.week + 1)
+                else actions.restartProgram(log.program)
+                nav.home()
+              }}
+            >
+              {canAdvance ? `Start week ${log.week + 1}` : 'Run it again'}
+            </Btn>
+            <Btn className="btn btn-secondary grow" onClick={nav.home}>
+              Not now
+            </Btn>
+          </div>
+        ) : (
+          <Btn className="btn btn-primary btn-block" onClick={nav.home}>
+            Done
+          </Btn>
+        )}
         <Btn className="btn btn-ghost btn-block" onClick={() => nav.replace({ name: 'progress', program: log.program, tab: 'exercises', group: workout.title })}>
-          View Progress
+          View progress
         </Btn>
-      </div>
+      </motion.div>
     </Screen>
+  )
+}
+
+/**
+ * Week-complete hero: a thick ring draws all the way round, then glows and the week number pops in the
+ * middle — bigger than the workout check, so finishing a week feels like more.
+ */
+function WeekBadge({ week, last }: { week: number; last: boolean }) {
+  const size = 132
+  const r = 56
+  const c = size / 2
+  const fillEnd = 1.0 // the ring finishes drawing as the fanfare's chord lands
+  return (
+    <motion.div
+      style={{ position: 'relative', width: size, height: size, display: 'grid', placeItems: 'center' }}
+      initial={{ scale: 0.9, opacity: 0 }}
+      animate={{ scale: 1, opacity: 1 }}
+      transition={{ ...springCelebrate, delay: 0.05 }}
+    >
+      {/* glow that blooms once the ring is full */}
+      <motion.div
+        aria-hidden
+        style={{ position: 'absolute', inset: 6, borderRadius: 99, background: 'var(--accent)', filter: 'blur(28px)' }}
+        initial={{ opacity: 0, scale: 0.6 }}
+        animate={{ opacity: [0, 0.55, 0.3], scale: [0.6, 1.15, 1] }}
+        transition={{ delay: fillEnd, duration: 0.9, ease: easeOut }}
+      />
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)' }}>
+        <circle cx={c} cy={c} r={r} stroke="var(--surface-3)" strokeWidth={14} fill="none" />
+        <motion.circle
+          cx={c}
+          cy={c}
+          r={r}
+          stroke="var(--accent)"
+          strokeWidth={14}
+          strokeLinecap="round"
+          fill="none"
+          initial={{ pathLength: 0 }}
+          animate={{ pathLength: 1 }}
+          transition={{ delay: 0.2, duration: fillEnd - 0.2, ease: easeInOut }}
+        />
+      </svg>
+      <motion.div
+        style={{ position: 'relative', textAlign: 'center', lineHeight: 1 }}
+        initial={{ scale: 0.8, opacity: 0, filter: 'blur(6px)' }}
+        animate={{ scale: 1, opacity: 1, filter: 'blur(0px)' }}
+        transition={{ ...springCelebrate, delay: fillEnd + 0.05 }}
+      >
+        {last ? (
+          <span style={{ color: '#ffd60a' }}>
+            <Trophy size={52} />
+          </span>
+        ) : (
+          <>
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', color: 'var(--muted)' }}>WEEK</div>
+            <div className="rounded" style={{ fontSize: 48, fontWeight: 800, color: 'var(--accent)', marginTop: 2 }}>
+              {week}
+            </div>
+          </>
+        )}
+      </motion.div>
+    </motion.div>
   )
 }

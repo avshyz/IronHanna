@@ -42,6 +42,13 @@ export default function App() {
 
   useEffect(() => setMuted(!sound), [sound])
 
+  // finishing onboarding swaps Setup for Home: fade, with the brand carried across (not a slide)
+  const [wasConfigured, setWasConfigured] = useState(configured)
+  if (configured !== wasConfigured) {
+    setWasConfigured(configured)
+    if (configured) setTrans({ dir: 1, modal: false, fade: true })
+  }
+
   const go = useCallback((r: Route) => {
     setTrans({ dir: 1, modal: isModal(r) })
     setStack((s) => [...s, r])

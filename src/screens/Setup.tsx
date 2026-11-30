@@ -1,13 +1,14 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { PROGRAM_IDS, PROGRAM_META, PROGRAMS, TOTAL_WEEKS, type ProgramId } from '../data'
 import { IconCheck } from '../components/Icons'
+import { LogoMark } from '../components/Brand'
 import { Btn, Screen, spring } from '../components/UI'
 import { actions, getState } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
-import { enter } from '../lib/motion'
+import { easeInOut, easeOut, enter } from '../lib/motion'
 
 export type SetupMode = 'first' | 'week' | 'path'
 
@@ -22,6 +23,45 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
   const [week, setWeek] = useState<number>(s.week ?? 1)
   const [program, setProgram] = useState<ProgramId | null>(s.program)
   const switching = mode === 'path' && s.program != null
+  // very first launch: the logo plays big in the middle, then rises into the header and the week picker fades in
+  const [intro, setIntro] = useState<'logo' | 'rise' | 'done'>(() => (firstRun && s.week == null && step === 'week' ? 'logo' : 'done'))
+  const headRef = useRef<HTMLDivElement>(null)
+  const [lift, setLift] = useState({ x: 0, y: 0 })
+  useLayoutEffect(() => {
+    if (intro !== 'logo' || !headRef.current) return
+    // how far the header sits above the middle of the screen — the logo starts there
+    const el = headRef.current
+    const r = el.getBoundingClientRect()
+    const parentW = el.parentElement?.clientWidth ?? r.width
+    // centre it horizontally at 1.6× (scaling from its left edge) and vertically a bit above the middle
+    setLift({ x: (parentW - el.offsetWidth * 1.6) / 2, y: window.innerHeight / 2 - (r.top + r.height / 2) - 40 })
+    // both phases scheduled once, up front (keying this effect on `intro` cancelled the second timer)
+    const t1 = setTimeout(() => setIntro('rise'), 1050)
+    const t2 = setTimeout(() => setIntro('done'), 1050 + 600)
+    return () => {
+      clearTimeout(t1)
+      clearTimeout(t2)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // the rest of the screen waits until the brand has finished rising into place
+  const revealed = intro === 'done'
+  // flips one frame after mount so the logo has a hidden state to animate from
+  const [started, setStarted] = useState(intro === 'done')
+  useEffect(() => {
+    if (started) return
+    const r = requestAnimationFrame(() => requestAnimationFrame(() => setStarted(true)))
+    return () => cancelAnimationFrame(r)
+  }, [started])
+  // staggered fade-up for what appears once the logo has risen. Driven by `animate` only: the step switcher's
+  // AnimatePresence initial={false} switches off every child's `initial`.
+  const reveal = (i: number) => ({
+    initial: false as const,
+    // clear the filter once shown: even blur(0px) makes a stacking context, which traps the week pill
+    // inside its cell so it slides *under* the neighbouring cells
+    animate: revealed ? { opacity: 1, y: 0, filter: 'blur(0px)', transitionEnd: { filter: 'none' } } : { opacity: 0, y: 14, filter: 'blur(4px)' },
+    transition: revealed ? { duration: 0.35, ease: easeOut, delay: Math.min(i * 0.04, 0.3) } : { duration: 0 },
+  })
 
   const finish = () => {
     if (!program) return
@@ -41,9 +81,11 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
 
   const bottom =
     step === 'week' && firstRun ? (
-      <Btn className="btn btn-primary btn-block" onClick={() => setStep('path')}>
-        Continue
-      </Btn>
+      <motion.div {...reveal(TOTAL_WEEKS + 2)}>
+        <Btn className="btn btn-primary btn-block" onClick={() => setStep('path')}>
+          Continue
+        </Btn>
+      </motion.div>
     ) : step === 'week' ? (
       <Btn className="btn btn-primary btn-block" hapticKind={null} onClick={finish}>
         Switch to week {week}
@@ -55,22 +97,45 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
     )
 
   return (
-    <Screen title={step === 'week' ? 'Week' : 'Path'} back={back} bottom={bottom}>
+    <Screen title={intro !== 'done' ? '' : step === 'week' ? 'Week' : 'Path'} back={back} bottom={bottom}>
+      {/* the brand stays put above every onboarding step, until Home (which carries it in its title) */}
+      {firstRun && (
+        <div style={{ margin: '8px 0 18px' }}>
+        {/* starts big in the middle of the screen, then rises into place */}
+        <motion.div
+          ref={headRef}
+          className="brand"
+          initial={false}
+          animate={intro === 'logo' ? { x: lift.x, y: lift.y, scale: 1.6 } : { x: 0, y: 0, scale: 1 }}
+          // placed in the middle instantly; only the rise is animated
+          transition={intro === 'logo' ? { duration: 0 } : { duration: 0.6, ease: easeInOut }}
+          style={{ originX: 0, originY: 0.5 }}
+        >
+          {/* same size and type as Home's title, sharing a layoutId: when onboarding ends it glides into place there */}
+          <motion.span layoutId="brand" className="title-lockup large-title" style={{ margin: 0 }}>
+            <LogoMark size={34} shown={started} />
+            <motion.span
+              initial={false}
+              animate={started ? { opacity: 1, x: 0, filter: 'blur(0px)' } : { opacity: 0, x: -8, filter: 'blur(6px)' }}
+              transition={started ? { duration: 0.4, ease: easeOut, delay: 0.45 } : { duration: 0 }}
+            >
+              IronHanna
+            </motion.span>
+          </motion.span>
+        </motion.div>
+        </div>
+      )}
       <AnimatePresence mode="wait" initial={false}>
         {step === 'week' ? (
           <motion.div key="week" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0, transition: enter }} exit={{ opacity: 0, x: -20, transition: { duration: 0.15 } }}>
-            <div style={{ margin: '8px 0 20px' }}>
-              {firstRun && (
-                <div className="footnote accent" style={{ fontWeight: 600 }}>
-                  WELCOME TO IRONHANNA
-                </div>
-              )}
-              <h1 className="display h1" style={{ marginTop: 4 }}>
+            <div style={{ margin: firstRun ? '0 0 20px' : '8px 0 20px' }}>
+              <motion.h1 className="display h1" style={{ marginTop: firstRun ? 0 : 4 }} {...reveal(0)}>
                 Which week are you on?
-              </h1>
+              </motion.h1>
             </div>
             <div className="week-grid">
               {Array.from({ length: TOTAL_WEEKS }, (_, i) => i + 1).map((w) => (
+                <motion.div key={w} style={{ display: 'grid' }} {...reveal(w)}>
                 <Btn
                   key={w}
                   hapticKind="select"
@@ -85,15 +150,16 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
                   {w === week && <motion.span layoutId="week-pill" className="seg-pill" transition={spring} />}
                   <span className="week-num">{w}</span>
                 </Btn>
+                </motion.div>
               ))}
             </div>
-            <p className="list-footer" style={{ marginTop: 14 }}>
+            <motion.p className="list-footer" style={{ marginTop: 14 }} {...reveal(TOTAL_WEEKS + 1)}>
               Weeks 1–4 build a strength base; weeks 5–8 switch to new exercise variations.
-            </p>
+            </motion.p>
           </motion.div>
         ) : (
           <motion.div key="path" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0, transition: enter }} exit={{ opacity: 0, x: 20, transition: { duration: 0.15 } }}>
-            <div style={{ margin: '8px 0 0' }}>
+            <div style={{ margin: firstRun ? 0 : '8px 0 0' }}>
               <div className="footnote" style={{ textTransform: 'uppercase' }}>
                 Week {week} of 8
               </div>

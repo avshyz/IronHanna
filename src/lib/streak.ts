@@ -38,5 +38,5 @@ export function weeklyStreak(sessions: SessionLog[], path: ProgramId, freezes: n
   const needed = Math.max(0, target - doneThisWeek)
   /** a running streak that can't be kept by working out once a day for the rest of the week */
   const inDanger = weeks > 0 && !thisWeekHit && !thisWeekFrozen && needed > daysLeft
-  return { weeks, thisWeekHit, thisWeekFrozen, inDanger, target, thisWeek, needed }
+  return { weeks, thisWeekHit, thisWeekFrozen, inDanger, target, thisWeek, needed, daysLeft }
 }
