@@ -12,65 +12,46 @@ import { fmtDate, fmtDuration, fmtWeight } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
 
-const SHORT: Record<ProgramId, string> = { fullbody: 'Full Body', upperlower: 'Upper/Lower', bodypart: 'Body Part' }
-
 export type ProgressTab = 'workouts' | 'exercises'
 
-export function Progress({ nav, program, tab = 'workouts' }: { nav: Nav; program: ProgramId; tab?: ProgressTab }) {
-  // program + tab live in the route so they survive drilling into an exercise and back
-  const setProgram = (p: ProgramId) => nav.replace({ name: 'progress', program: p, tab })
-  const setTab = (t: ProgressTab) => nav.replace({ name: 'progress', program, tab: t })
+export function Progress({ nav, program: initial, tab = 'workouts' }: { nav: Nav; program: ProgramId; tab?: ProgressTab }) {
+  // tab lives in the route so it survives drilling into an exercise and back
+  const setTab = (t: ProgressTab) => nav.replace({ name: 'progress', program: initial, tab: t })
   const history = useStore((s) => s.history)
   const sessions = useStore((s) => s.sessions)
+  const completedAll = useStore((s) => s.completed)
+  const unit = useStore((s) => s.unit)
+  const currentWeek = useStore((s) => s.week)
+  const path = useStore(lastProgram) ?? initial
   const [pendingDelete, setPendingDelete] = useState<SessionLog | null>(null)
-  const programSessions = useMemo(() => sessions.filter((s) => s.program === program).slice().reverse(), [sessions, program])
   const remove = (log: SessionLog) => {
     sfx.skip()
     actions.deleteSession(log)
   }
-  const completed = useStore((s) => s.completed[program] ?? {})
-  const unit = useStore((s) => s.unit)
-  const currentWeek = useStore((s) => s.week)
-  const currentProgram = useStore(lastProgram)
 
-  const data = useMemo(() => {
-    const p = PROGRAMS[program]
-    const ses = sessions.filter((s) => s.program === program)
-    // lifts carry across paths: a squat is a squat whichever routine it was logged in
-    const hist = history
-    const daysPerWeek = p.weeks[0].length
-    const weeksDone = Array.from({ length: TOTAL_WEEKS }, (_, i) => (completed[i + 1]?.length ?? 0) >= daysPerWeek).filter(Boolean).length
-    // exercises in order of first appearance across the program
+  // one view across routines: the target per week is the routine you're on now
+  const perWeekMax = PROGRAMS[path].weeks[0].length
+  const perWeek = Array.from({ length: TOTAL_WEEKS }, (_, i) =>
+    PROGRAM_IDS.reduce((n, p) => n + (completedAll[p]?.[i + 1]?.length ?? 0), 0),
+  )
+  const allSessions = useMemo(() => sessions.slice().sort((a, b) => b.t - a.t), [sessions])
+
+  const rows = useMemo(() => {
+    // every exercise you've logged (any routine), then the rest of your current routine's
     const names: string[] = []
-    p.weeks.forEach((w) => w.forEach((d) => d.exercises.forEach((e) => !names.includes(e.name) && names.push(e.name))))
-    const rows = names.map((name) => {
-      const entries = hist.filter((h) => h.ex === name)
+    history.forEach((h) => !names.includes(h.ex) && names.push(h.ex))
+    PROGRAMS[path].weeks.forEach((w) => w.forEach((d) => d.exercises.forEach((e) => !names.includes(e.name) && names.push(e.name))))
+    return names.map((name) => {
+      const entries = history.filter((h) => h.ex === name)
       const ws = entries.filter((e) => e.weight != null).map((e) => e.weight as number)
       return { name, entries, ws, last: ws[ws.length - 1], first: ws[0] }
     })
-    rows.sort((a, b) => Number(b.entries.length > 0) - Number(a.entries.length > 0))
-    return {
-      daysPerWeek,
-      weeksDone,
-      count: ses.length,
-      prs: ses.reduce((a, s) => a + (s.prs?.length ?? 0), 0),
-      time: ses.reduce((a, s) => a + s.durationSec, 0),
-      rows,
-    }
-  }, [program, history, sessions, completed])
-
-  const tiles: [string, string][] = [
-    ['Workouts', String(data.count)],
-    ['Weeks complete', `${data.weeksDone}/${TOTAL_WEEKS}`],
-    ['Personal records', String(data.prs)],
-    ['Time trained', data.time ? fmtDuration(data.time) : '0 min'],
-  ]
-  const logged = data.rows.filter((r) => r.entries.length)
-  const unlogged = data.rows.filter((r) => !r.entries.length)
+  }, [history, path])
+  const logged = rows.filter((r) => r.entries.length)
+  const unlogged = rows.filter((r) => !r.entries.length)
 
   return (
     <Screen title="Progress" large back={{ label: 'Back', onClick: nav.back }}>
-      {/* two views: what you did (workouts) and how your lifts are moving (exercises) */}
       <Segmented
         id="ptab"
         options={[
@@ -81,129 +62,109 @@ export function Progress({ nav, program, tab = 'workouts' }: { nav: Nav; program
         onChange={(v) => setTab(v as ProgressTab)}
       />
 
-      {/* controls stay put; only the data below them crossfades when you switch tab or routine */}
-      {tab === 'workouts' && (
-        <div style={{ marginTop: 16 }}>
-          <PathTimeline sessions={sessions} path={currentProgram} />
-        </div>
-      )}
-      <div style={{ marginTop: tab === 'workouts' ? 0 : 16 }}>
-        <Segmented id="prog" options={PROGRAM_IDS.map((id) => [id, SHORT[id]] as [string, string])} value={program} onChange={(v) => setProgram(v as ProgramId)} />
-      </div>
-
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
-          key={`${tab}-${program}`}
+          key={tab}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1, transition: { duration: 0.18, ease: [0.23, 1, 0.32, 1] } }}
           exit={{ opacity: 0, transition: { duration: 0.1 } }}
         >
-
           {tab === 'workouts' ? (
             <>
-          <div className="tile-grid" style={{ marginTop: 16 }}>
-            {tiles.map(([label, v]) => (
-              <div key={label} className="tile">
-                <div className="tile-value">{v}</div>
-                <div className="tile-label">{label}</div>
+              <div style={{ marginTop: 16 }}>
+                <PathTimeline sessions={sessions} path={path} />
               </div>
-            ))}
-          </div>
 
-          <div className="list-header">Workouts per week</div>
-          <div className="card" style={{ padding: '16px 14px 10px' }}>
-            <BarChart
-              max={data.daysPerWeek}
-              highlight={currentProgram === program && currentWeek ? currentWeek - 1 : undefined}
-              bars={Array.from({ length: TOTAL_WEEKS }, (_, i) => {
-                const v = completed[i + 1]?.length ?? 0
-                return {
-                  label: `W${i + 1}`,
-                  value: v,
-                  tip: (
-                    <>
-                      <b>
-                        {v}/{data.daysPerWeek}
-                      </b>{' '}
-                      in week {i + 1}
-                    </>
-                  ),
-                }
-              })}
-            />
-          </div>
-          <div className="list-footer">Out of {data.daysPerWeek} workouts each week. Tap a bar for details.</div>
+              <div className="list-header">Workouts per week</div>
+              <div className="card" style={{ padding: '16px 14px 10px' }}>
+                <BarChart
+                  max={perWeekMax}
+                  highlight={currentWeek ? currentWeek - 1 : undefined}
+                  bars={perWeek.map((v, i) => ({
+                    label: `W${i + 1}`,
+                    value: Math.min(v, perWeekMax),
+                    tip: (
+                      <>
+                        <b>{v}</b> workout{v === 1 ? '' : 's'} in week {i + 1}
+                      </>
+                    ),
+                  }))}
+                />
+              </div>
+              <div className="list-footer">Target: {perWeekMax} a week ({PROGRAMS[path].name}).</div>
 
-          <div className="list-header">Workout history</div>
-          {programSessions.length === 0 ? (
-            <div className="footnote" style={{ margin: '0 16px' }}>
-              No {PROGRAMS[program].name} workouts finished yet.
-            </div>
-          ) : (
-            <>
-              <div className="list">
-                <AnimatePresence initial={false}>
-                  {programSessions.map((log) => {
-                    const w = PROGRAMS[log.program].weeks[log.week - 1][log.day]
-                    return (
-                      <SwipeRow key={`${log.t}-${log.day}`} onDelete={() => remove(log)} onTap={() => setPendingDelete(log)}>
-                        <div className="cell">
-                          <div className="grow" style={{ minWidth: 0 }}>
-                            <div className="cell-title" style={{ fontSize: 16 }}>
-                              {w.title}
+              <div className="list-header">Past workouts</div>
+              {allSessions.length === 0 ? (
+                <div className="footnote" style={{ margin: '0 16px' }}>
+                  No workouts finished yet.
+                </div>
+              ) : (
+                <>
+                  <div className="list">
+                    <AnimatePresence initial={false}>
+                      {allSessions.map((log) => {
+                        const w = PROGRAMS[log.program].weeks[log.week - 1][log.day]
+                        return (
+                          <SwipeRow key={`${log.t}-${log.day}`} onDelete={() => remove(log)} onTap={() => setPendingDelete(log)}>
+                            <div className="cell">
+                              <div className="grow" style={{ minWidth: 0 }}>
+                                <div className="cell-title" style={{ fontSize: 16 }}>
+                                  {w.title}
+                                  {log.program !== path && <span className="footnote"> · {PROGRAMS[log.program].name}</span>}
+                                </div>
+                                <div className="cell-sub">
+                                  {fmtDate(log.t)} · Week {log.week}
+                                  {log.skipped > 0 && <span style={{ color: 'var(--skip)' }}> · {log.skipped} skipped</span>}
+                                </div>
+                              </div>
+                              <span className="cell-value" style={{ fontSize: 15 }}>
+                                {fmtDuration(log.durationSec)}
+                              </span>
                             </div>
-                            <div className="cell-sub">
-                              {fmtDate(log.t)} · Week {log.week} · {log.done}/{log.done + log.skipped} done
-                            </div>
-                          </div>
-                          <span className="cell-value" style={{ fontSize: 15 }}>
-                            {fmtDuration(log.durationSec)}
-                          </span>
-                        </div>
-                      </SwipeRow>
-                    )
-                  })}
-                </AnimatePresence>
-              </div>
-              <div className="list-footer">Swipe left (or tap) to delete a faulty log. Its lifts are removed from the graphs too.</div>
-            </>
-          )}
-            </>
-          ) : (
-            <>
-          <div className="list-header">{PROGRAMS[program].name} exercises</div>
-          {logged.length === 0 ? (
-            <div className="card center" style={{ padding: '28px 20px' }}>
-              <div style={{ fontWeight: 600 }}>No lifts logged yet</div>
-              <div className="footnote" style={{ marginTop: 6 }}>
-                Finish an exercise in a {PROGRAMS[program].name} workout and its weight shows up here with a graph.
-              </div>
-            </div>
-          ) : (
-            <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
-              {logged.map((r) => (
-                <ExerciseCell key={r.name} r={r} unit={unit} onClick={() => nav.go({ name: 'exercise', program, exercise: r.name })} />
-              ))}
-            </div>
-          )}
-
-          {unlogged.length > 0 && (
-            <>
-              <div className="list-header">Not logged yet</div>
-              <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
-                {unlogged.map((r) => (
-                  <div key={r.name} className="cell" style={{ opacity: 0.55 }}>
-                    <span className="cell-icon">
-                      <EquipIcon type={metaFor(r.name).equip} size={22} />
-                    </span>
-                    <div className="grow cell-title" style={{ fontSize: 16 }}>
-                      {prettyName(r.name)}
-                    </div>
+                          </SwipeRow>
+                        )
+                      })}
+                    </AnimatePresence>
                   </div>
-                ))}
-              </div>
+                  <div className="list-footer">Swipe left (or tap) to delete a faulty log. Its lifts are removed from the graphs too.</div>
+                </>
+              )}
             </>
-          )}
+          ) : (
+            <>
+              <div className="list-header">Exercises</div>
+              {logged.length === 0 ? (
+                <div className="card center" style={{ padding: '28px 20px' }}>
+                  <div style={{ fontWeight: 600 }}>No lifts logged yet</div>
+                  <div className="footnote" style={{ marginTop: 6 }}>
+                    Finish an exercise with a weight set and it shows up here with a graph.
+                  </div>
+                </div>
+              ) : (
+                <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
+                  {logged.map((r) => (
+                    <ExerciseCell key={r.name} r={r} unit={unit} onClick={() => nav.go({ name: 'exercise', program: path, exercise: r.name })} />
+                  ))}
+                </div>
+              )}
+
+              {unlogged.length > 0 && (
+                <>
+                  <div className="list-header">Not logged yet</div>
+                  <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
+                    {unlogged.map((r) => (
+                      <div key={r.name} className="cell" style={{ opacity: 0.55 }}>
+                        <span className="cell-icon">
+                          <EquipIcon type={metaFor(r.name).equip} size={22} />
+                        </span>
+                        <div className="grow cell-title" style={{ fontSize: 16 }}>
+                          {prettyName(r.name)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
             </>
           )}
         </motion.div>
