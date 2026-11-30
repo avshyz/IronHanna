@@ -2,6 +2,7 @@ import { animate, motion, useMotionValue, useTransform } from 'framer-motion'
 import { useRef, type ReactNode } from 'react'
 import { haptic } from '../lib/haptics'
 import { easeOut, springGesture } from '../lib/motion'
+import { IconTrash } from './Icons'
 
 const W = 84
 
@@ -36,7 +37,7 @@ export function SwipeRow({
   trailing?: SwipeAction | SwipeAction[]
 }) {
   const lead = asList(leading)
-  const trail = [...asList(trailing), ...(onDelete ? [{ label: 'Delete', tone: 'danger' as const, onPress: onDelete }] : [])]
+  const trail = [...asList(trailing), ...(onDelete ? [{ label: 'Delete', icon: <IconTrash size={18} />, tone: 'danger' as const, onPress: onDelete }] : [])]
   const leadW = lead.length * W
   const trailW = trail.length * W
   const x = useMotionValue(0)
