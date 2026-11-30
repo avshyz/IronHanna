@@ -608,7 +608,7 @@ function ExerciseRow({
         )}
       </span>
       <div className="grow" style={{ minWidth: 0 }}>
-        <div className="cell-title" style={{ fontSize: 16, fontWeight: current ? 600 : 400, color: swappedFrom ? 'var(--swap)' : undefined }}>
+        <div className="cell-title" style={{ fontSize: 16, fontWeight: current ? 600 : 400, color: swappedFrom ? 'var(--swap)' : status === 'skipped' ? 'var(--skip)' : undefined }}>
           {prettyName(ex.name)}
         </div>
         <div className="cell-sub">
