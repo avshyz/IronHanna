@@ -824,7 +824,8 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
   const shown = alt ? (base === 'kg' ? 'lb' : 'kg') : base
   const f = !alt ? 1 : base === 'kg' ? 2.20462 : 1 / 2.20462
   const toShown = (w: number) => (alt ? Math.round(w * f * 2) / 2 : w)
-  const step = shown === 'kg' ? 2.5 : 5
+  // +/- always move in your base unit's step; the other unit is only an estimate on screen
+  const step = base === 'kg' ? 2.5 : 5
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const value = weight ? toShown(weight) : undefined
@@ -832,8 +833,7 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
   const bump = (d: number) => {
     haptic('tap')
     sfx.tap()
-    // step in the displayed unit, store in the base unit
-    actions.setWeight(name, Math.max(0, ((value ?? 0) + d) / f))
+    actions.setWeight(name, Math.max(0, (weight ?? 0) + d))
   }
   const commit = () => {
     const v = parseFloat(draft.replace(',', '.'))
@@ -843,7 +843,7 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
 
   return (
     <div className="stepper">
-      <motion.button className="stepper-btn" whileTap={{ scale: 0.9 }} onClick={() => bump(-step)} aria-label={`Decrease by ${step} ${shown}`}>
+      <motion.button className="stepper-btn" whileTap={{ scale: 0.9 }} onClick={() => bump(-step)} aria-label={`Decrease by ${step} ${base}`}>
         <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
           <path d="M5 12h14" />
         </svg>
