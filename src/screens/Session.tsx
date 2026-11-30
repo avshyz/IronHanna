@@ -787,9 +787,15 @@ function ExerciseCard({
 
       {meta.weightLabel !== null && (
         <div className="card stack gap-12" style={{ padding: 14 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontWeight: 600 }}>{meta.weightLabel ?? 'Weight'}</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{meta.weightLabel ?? 'Weight'}</span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+              {last != null && (
+                <span className="footnote">
+                  Last {fmtWeight(last)} {unit}
+                  {showBest ? ` · Best ${fmtWeight(best)}` : ''}
+                </span>
+              )}
               {/* this machine labelled in the other unit? view/edit there; saved in your base unit */}
               <button
                 className={`unit-toggle ${altUnit ? 'on' : ''}`}
@@ -804,12 +810,6 @@ function ExerciseCard({
                 {unit} ⇄ {unit === 'kg' ? 'lb' : 'kg'}
               </button>
             </span>
-            {last != null && (
-              <span className="footnote">
-                Last {fmtWeight(last)} {unit}
-                {showBest ? ` · Best ${fmtWeight(best)}` : ''}
-              </span>
-            )}
           </div>
           <WeightStepper name={ex.name} alt={altUnit} />
         </div>
@@ -865,9 +865,41 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
         >
           {value ? (
             <>
-              {alt && <span style={{ fontSize: 20, color: 'var(--muted)', fontWeight: 600, marginRight: 2 }}>≈</span>}
-              <RollingNumber value={fmtWeight(value)} />
-              <span style={{ fontSize: 17, color: alt ? 'var(--swap)' : 'var(--muted)', fontWeight: 600, alignSelf: 'flex-end', marginBottom: 12 }}>{shown}</span>
+              {/* one baseline row: ≈, number and unit sit on the number's baseline whatever the unit */}
+              <span className="stepper-figure">
+                <AnimatePresence initial={false} mode="popLayout">
+                  {alt && (
+                    <motion.span
+                      key="approx"
+                      className="stepper-approx"
+                      initial={{ opacity: 0, scale: 0.5, filter: 'blur(4px)' }}
+                      animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                      exit={{ opacity: 0, scale: 0.5, filter: 'blur(4px)', transition: { duration: 0.15 } }}
+                      transition={springUI}
+                    >
+                      ≈
+                    </motion.span>
+                  )}
+                </AnimatePresence>
+                <motion.span layout="position" transition={springUI} style={{ display: 'inline-flex' }}>
+                  <RollingNumber value={fmtWeight(value)} />
+                </motion.span>
+                <motion.span layout="position" transition={springUI} className="stepper-unit-slot">
+                  <AnimatePresence initial={false} mode="popLayout">
+                    <motion.span
+                      key={shown}
+                      className="stepper-unit"
+                      style={{ color: alt ? 'var(--swap)' : 'var(--muted)' }}
+                      initial={{ opacity: 0, y: 10, filter: 'blur(3px)' }}
+                      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                      exit={{ opacity: 0, y: -10, filter: 'blur(3px)', transition: { duration: 0.15 } }}
+                      transition={springUI}
+                    >
+                      {shown}
+                    </motion.span>
+                  </AnimatePresence>
+                </motion.span>
+              </span>
             </>
           ) : (
             <span style={{ fontFamily: 'var(--font)', fontSize: 16, fontWeight: 500, color: 'var(--muted)' }}>Tap to set ({shown})</span>
