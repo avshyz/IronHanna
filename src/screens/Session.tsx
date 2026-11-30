@@ -39,8 +39,8 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
   const ses = live ?? last.current
   const [dir, setDir] = useState<Dir>({ kind: 'move', back: false })
   const [sheet, setSheet] = useState<null | 'overview' | 'end' | 'confirm' | 'swap' | 'finish'>(initialSheet)
-  // "Swapped from …" notes you've closed this workout (keyed by exercise slot + substitute)
-  const [closedNotes, setClosedNotes] = useState<Set<string>>(() => new Set())
+  // "Swapped from …" shows only right after you swap by hand — not for pinned swaps applied at start
+  const [freshSwaps, setFreshSwaps] = useState<Set<string>>(() => new Set())
   const pins = useStore((s) => s.pins ?? {})
   useWakeLock(!!live)
   // rest keeps running across exercises; it clears itself a moment after hitting zero
@@ -150,6 +150,9 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
     sfx.select()
     setSheet(null)
     setDir({ kind: 'swap', back: false })
+    // show the note for a fresh swap — and for going back to the planned exercise while a swap is pinned
+    const pinnedHere = pins[pinKey(ses.program, ses.day, planned.name)]
+    if (name || pinnedHere) setFreshSwaps((prev) => new Set(prev).add(`${idx}:${name ?? planned.name}`))
     // let the sheet start closing so the swap is visible
     setTimeout(() => actions.swapExercise(idx, name), 160)
   }
@@ -252,13 +255,20 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
               swappedFrom={ex.name !== planned.name ? planned.name : undefined}
               workoutTitle={workout.title}
               pinned={pins[pinKey(ses.program, ses.day, planned.name)] === ex.name}
+              pinnedAlt={ex.name === planned.name ? pins[pinKey(ses.program, ses.day, planned.name)] : undefined}
               onPin={(on) => {
                 haptic(on ? 'success' : 'select')
                 sfx.select()
                 actions.setPin(ses.program, ses.day, planned.name, on ? ex.name : null)
               }}
-              noteClosed={closedNotes.has(`${idx}:${ex.name}`)}
-              onCloseNote={() => setClosedNotes((prev) => new Set(prev).add(`${idx}:${ex.name}`))}
+              showNote={freshSwaps.has(`${idx}:${ex.name}`)}
+              onCloseNote={() =>
+                setFreshSwaps((prev) => {
+                  const next = new Set(prev)
+                  next.delete(`${idx}:${ex.name}`)
+                  return next
+                })
+              }
             />
           </motion.div>
         </AnimatePresence>
@@ -573,7 +583,7 @@ function ExerciseRow({
         )}
       </span>
       <div className="grow" style={{ minWidth: 0 }}>
-        <div className="cell-title" style={{ fontSize: 16, fontWeight: current ? 600 : 400, color: swappedFrom ? 'var(--accent)' : undefined }}>
+        <div className="cell-title" style={{ fontSize: 16, fontWeight: current ? 600 : 400, color: swappedFrom ? 'var(--swap)' : undefined }}>
           {prettyName(ex.name)}
         </div>
         <div className="cell-sub">
@@ -600,8 +610,9 @@ function ExerciseCard({
   workoutTitle,
   pinned,
   onPin,
-  noteClosed,
+  showNote,
   onCloseNote,
+  pinnedAlt,
 }: {
   ex: Exercise
   wasSkipped: boolean
@@ -614,8 +625,10 @@ function ExerciseCard({
   /** this substitute is set to always replace the planned exercise in this workout */
   pinned: boolean
   onPin: (on: boolean) => void
-  noteClosed: boolean
+  showNote: boolean
   onCloseNote: () => void
+  /** doing the planned exercise although a swap is pinned for it here */
+  pinnedAlt?: string
 }) {
   const backExt = !!swappedFrom && !!SUBS[swappedFrom]?.find((a) => a.name === ex.name)?.backExt
   const meta = metaFor(ex.name)
@@ -636,7 +649,7 @@ function ExerciseCard({
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           {/* a swapped exercise reads green; the "Swapped from…" card says what it replaced */}
-          <h1 className="display" style={{ fontSize: 24, lineHeight: 1.15, color: swappedFrom ? 'var(--accent)' : undefined }}>
+          <h1 className="display" style={{ fontSize: 24, lineHeight: 1.15, color: swappedFrom ? 'var(--swap)' : undefined }}>
             {prettyName(ex.name)}
           </h1>
           <div className="footnote" style={{ marginTop: 3 }}>
@@ -681,7 +694,7 @@ function ExerciseCard({
       </div>
 
       <AnimatePresence initial={false}>
-        {swappedFrom && !noteClosed && (
+        {showNote && (swappedFrom || pinnedAlt) && (
           <motion.div
             key="swap-note"
             className="swap-note"
@@ -689,23 +702,27 @@ function ExerciseCard({
             animate={{ opacity: 1, transform: 'translate3d(0, 0px, 0)', transition: { duration: 0.25, ease: easeOut } }}
             exit={{ opacity: 0, transition: { duration: 0.15, ease: easeOut } }}
           >
-            <span className="swap-note-icon">{pinned ? <IconPin size={16} /> : <IconSwap size={16} />}</span>
+            <span className="swap-note-icon">{pinned || pinnedAlt ? <IconPin size={16} /> : <IconSwap size={16} />}</span>
             {/* one line each + a fixed-width button, so pinning never changes the card's height */}
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="one-line" style={{ fontWeight: 600, fontSize: 15 }}>
-                Swapped from {prettyName(swappedFrom)}
+                {swappedFrom ? `Swapped from ${prettyName(swappedFrom)}` : `Back to ${prettyName(ex.name)}`}
               </div>
               <div className="footnote one-line" style={{ marginTop: 2 }}>
-                {pinned ? `Always swapped in ${workoutTitle}` : `Always swap in ${workoutTitle}?`}
+                {swappedFrom
+                  ? pinned
+                    ? `Always swapped in ${workoutTitle}`
+                    : `Always swap in ${workoutTitle}?`
+                  : `${prettyName(pinnedAlt!)} is pinned in ${workoutTitle}`}
               </div>
             </div>
             <Btn
-              className={`btn ${pinned ? 'btn-secondary' : 'btn-primary'}`}
-              style={{ minHeight: 34, width: 100, padding: 0, fontSize: 14, borderRadius: 10, flex: "none" }}
+              className={`btn ${pinned || pinnedAlt ? 'btn-secondary' : 'btn-swap'}`}
+              style={{ minHeight: 34, width: 100, padding: 0, fontSize: 14, borderRadius: 10, flex: 'none' }}
               hapticKind={null}
-              onClick={() => onPin(!pinned)}
+              onClick={() => onPin(!(pinned || pinnedAlt))}
             >
-              {pinned ? 'Unpin' : 'Always swap'}
+              {pinned || pinnedAlt ? 'Unpin' : 'Always swap'}
             </Btn>
             <button className="icon-btn" style={{ width: 28, height: 28 }} aria-label="Close" onClick={onCloseNote}>
               <IconClose size={13} />

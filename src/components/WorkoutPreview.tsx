@@ -46,7 +46,7 @@ export function WorkoutPreviewSheet({
                     )}
                   </span>
                   <div className="grow" style={{ minWidth: 0 }}>
-                    <div className="cell-title" style={{ fontSize: 16, color: alt ? 'var(--accent)' : undefined }}>
+                    <div className="cell-title" style={{ fontSize: 16, color: alt ? 'var(--swap)' : undefined }}>
                       {prettyName(ex.name)}
                     </div>
                     <div className="cell-sub">
