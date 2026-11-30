@@ -81,13 +81,23 @@ export function Progress({ nav, program, tab = 'workouts' }: { nav: Nav; program
         onChange={(v) => setTab(v as ProgressTab)}
       />
 
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div key={`${tab}-${program}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}>
-          {tab === 'workouts' && <div style={{ marginTop: 16 }}><PathTimeline sessions={sessions} path={currentProgram} /></div>}
+      {/* controls stay put; only the data below them crossfades when you switch tab or routine */}
+      {tab === 'workouts' && (
+        <div style={{ marginTop: 16 }}>
+          <PathTimeline sessions={sessions} path={currentProgram} />
+        </div>
+      )}
+      <div style={{ marginTop: tab === 'workouts' ? 0 : 16 }}>
+        <Segmented id="prog" options={PROGRAM_IDS.map((id) => [id, SHORT[id]] as [string, string])} value={program} onChange={(v) => setProgram(v as ProgramId)} />
+      </div>
 
-          <div style={{ marginTop: tab === 'workouts' ? 0 : 16 }}>
-            <Segmented id="prog" options={PROGRAM_IDS.map((id) => [id, SHORT[id]] as [string, string])} value={program} onChange={(v) => setProgram(v as ProgramId)} />
-          </div>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={`${tab}-${program}`}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1, transition: { duration: 0.18, ease: [0.23, 1, 0.32, 1] } }}
+          exit={{ opacity: 0, transition: { duration: 0.1 } }}
+        >
 
           {tab === 'workouts' ? (
             <>
