@@ -571,11 +571,10 @@ function ExerciseRow({
         )}
       </span>
       <div className="grow" style={{ minWidth: 0 }}>
-        <div className="cell-title" style={{ fontSize: 16, fontWeight: current ? 600 : 400 }}>
+        <div className="cell-title" style={{ fontSize: 16, fontWeight: current ? 600 : 400, color: swappedFrom ? 'var(--accent)' : undefined }}>
           {prettyName(ex.name)}
         </div>
         <div className="cell-sub">
-          {swappedFrom && <span style={{ color: 'var(--accent)' }}>instead of {prettyName(swappedFrom)} · </span>}
           {ex.sets} × {ex.reps}
           {ex.unit === 'sec' ? 's' : ''} · {formatRest(ex.rest)}
         </div>

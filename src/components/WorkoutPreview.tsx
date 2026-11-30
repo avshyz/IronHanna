@@ -46,11 +46,10 @@ export function WorkoutPreviewSheet({
                     )}
                   </span>
                   <div className="grow" style={{ minWidth: 0 }}>
-                    <div className="cell-title" style={{ fontSize: 16 }}>
+                    <div className="cell-title" style={{ fontSize: 16, color: alt ? 'var(--accent)' : undefined }}>
                       {prettyName(ex.name)}
                     </div>
                     <div className="cell-sub">
-                      {alt && <span style={{ color: 'var(--accent)' }}>instead of {prettyName(planned.name)} · </span>}
                       {ex.sets} × {amount} · {ex.rest[0]}–{ex.rest[1]} min rest
                     </div>
                   </div>
