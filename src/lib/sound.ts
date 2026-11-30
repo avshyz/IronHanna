@@ -1,0 +1,108 @@
+// WebAudio synth — no audio files needed. iOS requires the context to be created/resumed
+// in a user gesture, so we unlock on the first pointerdown anywhere in the app.
+let ctx: AudioContext | null = null
+let muted = false
+
+export function setMuted(m: boolean) {
+  muted = m
+}
+
+export function unlockAudio() {
+  try {
+    if (!ctx) {
+      const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+      ctx = new AC()
+    }
+    if (ctx.state === 'suspended') void ctx.resume()
+    const o = ctx.createOscillator()
+    const g = ctx.createGain()
+    g.gain.value = 0
+    o.connect(g).connect(ctx.destination)
+    o.start()
+    o.stop(ctx.currentTime + 0.01)
+  } catch {
+    /* audio unavailable */
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', unlockAudio, { passive: true })
+}
+
+type Wave = OscillatorType
+
+function tone(freq: number, start: number, dur: number, vol = 0.3, type: Wave = 'square', slideTo?: number) {
+  if (!ctx || muted) return
+  if (ctx.state === 'suspended') void ctx.resume()
+  const o = ctx.createOscillator()
+  const g = ctx.createGain()
+  o.type = type
+  const t = ctx.currentTime + start
+  o.frequency.setValueAtTime(freq, t)
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur)
+  g.gain.setValueAtTime(0.0001, t)
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.012)
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+  o.connect(g).connect(ctx.destination)
+  o.start(t)
+  o.stop(t + dur + 0.03)
+}
+
+function noise(start: number, dur: number, vol = 0.15, from = 2000, to = 400) {
+  if (!ctx || muted) return
+  const len = Math.floor(ctx.sampleRate * dur)
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate)
+  const data = buf.getChannelData(0)
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1
+  const src = ctx.createBufferSource()
+  src.buffer = buf
+  const f = ctx.createBiquadFilter()
+  f.type = 'bandpass'
+  const t = ctx.currentTime + start
+  f.frequency.setValueAtTime(from, t)
+  f.frequency.exponentialRampToValueAtTime(to, t + dur)
+  const g = ctx.createGain()
+  g.gain.setValueAtTime(vol, t)
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+  src.connect(f).connect(g).connect(ctx.destination)
+  src.start(t)
+}
+
+export const sfx = {
+  tap: () => tone(1400, 0, 0.03, 0.06, 'sine'),
+  select: () => tone(880, 0, 0.06, 0.12, 'triangle'),
+  set: () => {
+    tone(660, 0, 0.08, 0.18, 'triangle')
+    tone(990, 0.07, 0.12, 0.18, 'triangle')
+  },
+  next: () => {
+    tone(523, 0, 0.08, 0.16, 'triangle')
+    tone(784, 0.06, 0.14, 0.16, 'triangle')
+  },
+  skip: () => noise(0, 0.22, 0.25, 3000, 300),
+  back: () => tone(700, 0, 0.12, 0.14, 'triangle', 440),
+  tick: () => tone(660, 0, 0.09, 0.18),
+  restDone: () => {
+    tone(988, 0, 0.18)
+    tone(988, 0.24, 0.18)
+    tone(1319, 0.48, 0.45)
+  },
+  fanfare: () => {
+    // da-da-da-DAAA, with a fifth on top
+    const seq: [number, number, number][] = [
+      [523, 0, 0.12],
+      [659, 0.13, 0.12],
+      [784, 0.26, 0.12],
+      [1047, 0.42, 0.6],
+    ]
+    seq.forEach(([f, s, d]) => {
+      tone(f, s, d, 0.2, 'square')
+      tone(f * 1.5, s, d, 0.07, 'triangle')
+    })
+    tone(784, 0.42, 0.6, 0.12, 'triangle')
+    noise(0.42, 0.5, 0.12, 6000, 1500)
+  },
+  pr: () => {
+    ;[784, 988, 1175, 1568].forEach((f, i) => tone(f, i * 0.08, 0.22, 0.14, 'sine'))
+  },
+}

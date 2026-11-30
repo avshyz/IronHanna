@@ -1,0 +1,730 @@
+import { AnimatePresence, motion, type Variants } from 'framer-motion'
+import { useMemo, useRef, useState } from 'react'
+import type { Nav } from '../App'
+import { formatRest, metaFor, prettyName, PROGRAMS, youtubeUrl, type Exercise } from '../data'
+import { SUBS } from '../data/subs'
+import { EquipIcon, IconCheck, IconChevron, IconClose, IconList, IconPencil, IconNext, IconRewind, IconSkip, IconSwap, IconYouTube } from '../components/Icons'
+import { RestButton, RestTrack, useRestClock } from '../components/RestTimer'
+import { Btn, RollingNumber, Screen, Sheet } from '../components/UI'
+import { actions, doneAs, getState, useStore, type ExStatus, type Session } from '../store'
+import { fmtWeight, openExternal } from '../lib/format'
+import { haptic } from '../lib/haptics'
+import { sfx, unlockAudio } from '../lib/sound'
+import { useWakeLock } from '../lib/wakeLock'
+import { easeOut, enter, press, springUI } from '../lib/motion'
+
+type Dir = 'next' | 'skip' | 'jump'
+
+// Card changes happen ~10× per workout: keep them short (<300ms), ease-out, small travel.
+const cardVariants: Variants = {
+  initial: (d: Dir) => ({ x: d === 'jump' ? -44 : 44, opacity: 0 }),
+  animate: { x: 0, y: 0, opacity: 1, rotate: 0, scale: 1, transition: { duration: 0.28, ease: easeOut } },
+  exit: (d: Dir) =>
+    d === 'skip'
+      ? { y: 36, opacity: 0, rotate: -2, scale: 0.96, transition: { duration: 0.22, ease: easeOut } }
+      : { x: d === 'jump' ? 44 : -44, opacity: 0, transition: { duration: 0.18, ease: easeOut } },
+}
+
+export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialSheet?: 'swap' | 'overview' | null }) {
+  const live = useStore((s) => s.session)
+  // keep rendering the last session while this screen animates out after finishing
+  const last = useRef<Session | null>(live)
+  if (live) last.current = live
+  const ses = live ?? last.current
+  const [dir, setDir] = useState<Dir>('next')
+  const [sheet, setSheet] = useState<null | 'overview' | 'end' | 'confirm' | 'swap' | 'finish'>(initialSheet)
+  useWakeLock(!!live)
+  // rest keeps running across exercises; it clears itself a moment after hitting zero
+  const clock = useRestClock(ses?.restEndsAt ?? null, ses?.restTotal ?? 0, () => actions.patchSession({ restEndsAt: null }))
+
+  if (!ses) return null
+  const workout = PROGRAMS[ses.program].weeks[ses.week - 1][ses.day]
+  const n = workout.exercises.length
+  const idx = ses.current
+  // the exercise as actually performed (a swap keeps sets, reps and rest)
+  const exAt = (i: number): Exercise => ({ ...workout.exercises[i], name: doneAs(ses, workout.exercises[i].name, i) })
+  const planned = workout.exercises[idx]
+  const ex = exAt(idx)
+  const skippedIdx = ses.status.map((s, i) => (s === 'skipped' ? i : -1)).filter((i) => i >= 0)
+  const othersPending = ses.status.some((s, i) => s !== 'done' && i !== idx)
+  // skipped ones you're not currently doing
+  const skippedOthers = skippedIdx.filter((i) => i !== idx)
+
+  const findNext = (status: ExStatus[], from: number) => {
+    for (let i = from + 1; i < n; i++) if (status[i] === 'pending') return i
+    for (let i = 0; i < from; i++) if (status[i] === 'pending') return i
+    return -1
+  }
+
+  const finish = () => {
+    setSheet(null)
+    const log = actions.finishSession()
+    if (!log) return
+    const s = getState()
+    const weekDone = (s.completed[log.program]?.[log.week]?.length ?? 0) >= PROGRAMS[log.program].weeks[log.week - 1].length
+    nav.replace({ name: 'finish', log, weekDone })
+  }
+
+  // anything not done (skipped, or never reached besides the current one) needs a confirm before finishing
+  const notStarted = ses.status.filter((st) => st === 'pending').length
+  const requestFinish = () => {
+    if (skippedIdx.length > 0 || notStarted > 0) {
+      haptic('warning')
+      setSheet('confirm')
+    } else finish()
+  }
+
+  const advance = (status: ExStatus[]) => {
+    const nx = findNext(status, idx)
+    if (nx >= 0) {
+      actions.patchSession({ current: nx })
+      return
+    }
+    if (status.some((s) => s === 'skipped')) {
+      haptic('warning')
+      setSheet('end')
+    } else setSheet('finish')
+  }
+
+  const onNext = () => {
+    haptic('select')
+    sfx.next()
+    setDir('next')
+    actions.completeExercise(idx)
+    advance(getState().session!.status)
+  }
+
+  const onSkip = () => {
+    haptic('warning')
+    sfx.skip()
+    setDir('skip')
+    const status = ses.status.slice()
+    status[idx] = 'skipped'
+    actions.patchSession({ status })
+    advance(status)
+  }
+
+  const jumpTo = (i: number) => {
+    setSheet(null)
+    if (i === idx) return
+    haptic('select')
+    sfx.back()
+    setDir('jump')
+    // a skipped exercise stays skipped until it's actually done (Next) — jumping to it changes nothing else
+    actions.patchSession({ current: i })
+  }
+
+  const onRest = () => {
+    unlockAudio()
+    haptic('heavy')
+    sfx.set()
+    const setsDone = ses.setsDone.slice()
+    if (setsDone[idx] < ex.sets) setsDone[idx] += 1
+    const total = ex.rest[0] * 60
+    actions.patchSession({ setsDone, restEndsAt: Date.now() + total * 1000, restTotal: total })
+  }
+
+  const allSetsDone = ses.setsDone[idx] >= ex.sets
+  // what comes after this one: the next unstarted exercise, or — once those run out — the next skipped one
+  const nextUp = ((): { ex: Exercise; skipped: boolean; i: number } | null => {
+    const nx = findNext(ses.status, idx)
+    if (nx >= 0) return { ex: exAt(nx), skipped: false, i: nx }
+    const sk = skippedOthers.find((i) => i > idx) ?? skippedOthers[0]
+    return sk != null ? { ex: exAt(sk), skipped: true, i: sk } : null
+  })()
+
+  const swapTo = (name: string | null) => {
+    haptic('select')
+    sfx.select()
+    setSheet(null)
+    setDir('next')
+    actions.swapExercise(idx, name)
+  }
+
+  return (
+    <Screen
+      modal
+      title={`${workout.title} · Week ${ses.week}`}
+      scrollKey={idx}
+      left={
+        <button className="icon-btn" style={{ width: 32, height: 32, marginLeft: 8 }} aria-label="Close workout" onClick={() => { haptic('tap'); nav.back() }}>
+          <IconClose size={16} />
+        </button>
+      }
+      right={
+        <button
+          className="icon-btn"
+          style={{ marginRight: 8, width: 32, height: 32 }}
+          onClick={() => {
+            haptic('tap')
+            setSheet('overview')
+          }}
+          aria-label="Workout overview"
+        >
+          <IconList size={17} />
+        </button>
+      }
+      bottom={
+        <>
+        <RestTrack clock={clock} />
+        {/* skipped sits with Swap/Skip: same thumb zone, same decision */}
+        <AnimatePresence>
+          {skippedOthers.length > 0 && !nextUp?.skipped && (
+            <motion.button
+              key="skipped"
+              className="chip chip-skip toolbar-float"
+              initial={{ opacity: 0, y: 8, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.96, transition: { duration: 0.15, ease: easeOut } }}
+              transition={enter}
+              whileTap={{ scale: 0.97 }}
+              onClick={() => {
+                haptic('tap')
+                if (skippedOthers.length === 1) jumpTo(skippedOthers[0])
+                else setSheet('overview')
+              }}
+              aria-label={`${skippedOthers.length} skipped — go back`}
+            >
+              <IconRewind size={14} />
+              <RollingNumber value={skippedOthers.length} /> {ses.status[idx] === 'skipped' ? 'other ' : ''}skipped · do {skippedOthers.length === 1 ? 'it' : 'them'} now
+              <IconChevron size={13} />
+            </motion.button>
+          )}
+        </AnimatePresence>
+        <div className="toolbar-inner">
+          <Btn className="btn btn-secondary" onClick={() => setSheet('swap')} aria-label="Swap or skip this exercise">
+            <IconSwap size={18} /> Swap
+          </Btn>
+          <RestButton clock={clock} onStart={onRest} seconds={ex.rest[0] * 60} primary={!allSetsDone} />
+          <Btn
+            className={`btn ${allSetsDone ? 'btn-primary' : 'btn-secondary'}`}
+            hapticKind={null}
+            onClick={onNext}
+            style={{ position: 'relative', overflow: 'visible' }}
+          >
+            {allSetsDone && (
+              <motion.span
+                aria-hidden
+                style={{ position: 'absolute', inset: 0, borderRadius: 14, boxShadow: '0 0 0 0 rgba(212,255,58,.6)' }}
+                animate={{ boxShadow: ['0 0 0 0 rgba(212,255,58,.55)', '0 0 0 10px rgba(212,255,58,0)'] }}
+                transition={{ duration: 1.2, repeat: 2, ease: easeOut }}
+              />
+            )}
+            {othersPending ? 'Next' : 'Finish'} <IconNext size={19} />
+          </Btn>
+        </div>
+        </>
+      }
+    >
+      <Segments status={ses.status} current={idx} onJump={jumpTo} />
+      <div style={{ position: 'relative', flex: 1, display: 'flex', flexDirection: 'column' }}>
+        <AnimatePresence mode="popLayout" initial={false} custom={dir}>
+          <motion.div
+            key={`${idx}-${ex.name}`}
+            custom={dir}
+            variants={cardVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
+          >
+            <ExerciseCard
+              ex={ex}
+              wasSkipped={ses.status[idx] === 'skipped'}
+              sessionStart={ses.startedAt}
+              nextUp={nextUp}
+              onJump={jumpTo}
+              swappedFrom={ex.name !== planned.name ? planned.name : undefined}
+            />
+          </motion.div>
+        </AnimatePresence>
+      </div>
+
+
+      {/* overview / skipped list */}
+      <Sheet open={sheet === 'overview'} onClose={() => setSheet(null)}>
+        <div className="sheet-title">{workout.title}</div>
+        <div className="footnote" style={{ margin: '0 4px' }}>
+          {ses.status.filter((s) => s === 'done').length} of {n} done · Week {ses.week}
+        </div>
+
+        {skippedIdx.length > 0 && (
+          <>
+            <div className="list-header" style={{ color: 'var(--skip)' }}>
+              Skipped — tap to do it now
+            </div>
+            <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
+              {skippedIdx.map((i) => (
+                <ExerciseRow key={i} ex={exAt(i)} i={i} status="skipped" current={false} onClick={() => jumpTo(i)} />
+              ))}
+            </div>
+          </>
+        )}
+
+        <div className="list-header">All exercises</div>
+        <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
+          {workout.exercises.map((_, i) => (
+            <ExerciseRow key={i} ex={exAt(i)} i={i} status={ses.status[i]} current={i === idx} onClick={() => jumpTo(i)} />
+          ))}
+        </div>
+
+        <Btn className="btn btn-tinted btn-block" style={{ marginTop: 20 }} onClick={requestFinish}>
+          Finish Workout Now
+        </Btn>
+      </Sheet>
+
+      {/* everything done or skipped */}
+      <Sheet open={sheet === 'end'} onClose={() => setSheet(null)}>
+        <div className="stack gap-16" style={{ alignItems: 'center', textAlign: 'center', padding: '8px 4px 0' }}>
+          <motion.div
+            initial={{ scale: 0.9, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ ...springUI, delay: 0.15 }}
+            style={{ width: 64, height: 64, borderRadius: 99, background: 'var(--skip-soft)', color: 'var(--skip)', display: 'grid', placeItems: 'center' }}
+          >
+            <IconRewind size={30} />
+          </motion.div>
+          <div>
+            <div className="display h2">Done for today?</div>
+            <p className="muted" style={{ margin: '6px 0 0', fontSize: 15 }}>
+              You’ve been through everything, but skipped {skippedIdx.length} exercise{skippedIdx.length === 1 ? '' : 's'}.
+            </p>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
+            {skippedIdx.map((i) => (
+              <span key={i} className="chip chip-skip">
+                {prettyName(exAt(i).name)}
+              </span>
+            ))}
+          </div>
+          <div className="stack gap-8" style={{ width: '100%' }}>
+            <Btn
+              className="btn btn-primary btn-block"
+              onClick={() => {
+                if (skippedIdx.length === 1) jumpTo(skippedIdx[0])
+                else setSheet('overview')
+              }}
+            >
+              <IconRewind size={18} /> Go to Skipped
+            </Btn>
+            <Btn className="btn btn-secondary btn-block" onClick={requestFinish}>
+              Finish Workout
+            </Btn>
+          </div>
+        </div>
+      </Sheet>
+
+      {/* machine taken? swap for one of the book's alternatives, or skip */}
+      <Sheet open={sheet === 'swap'} onClose={() => setSheet(null)}>
+        <div className="sheet-title">Swap {prettyName(planned.name)}</div>
+        <div className="footnote" style={{ margin: '2px 4px 0' }}>
+          Machine taken? Alternatives keep the same sets, reps and rest.
+        </div>
+        <div className="list-header">Planned</div>
+        <div className="list">
+          <SwapRow
+            name={planned.name}
+            note={ex.name === planned.name ? 'Doing this now' : 'Tap to switch back'}
+            selected={ex.name === planned.name}
+            onPick={() => (ex.name === planned.name ? setSheet(null) : swapTo(null))}
+          />
+        </div>
+        <div className="list-header">Alternatives</div>
+        <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
+          {(SUBS[planned.name] ?? []).map((alt) => (
+            <SwapRow
+              key={alt.name}
+              name={alt.name}
+              note={[alt.name === ex.name ? 'Doing this now' : '', alt.backExt ? `then add ${planned.sets} × 15 back extensions` : ''].filter(Boolean).join(' · ') || undefined}
+              selected={alt.name === ex.name}
+              onPick={() => (alt.name === ex.name ? setSheet(null) : swapTo(alt.name))}
+            />
+          ))}
+        </div>
+        <Btn
+          className="btn btn-skip btn-block"
+          style={{ marginTop: 20 }}
+          hapticKind={null}
+          onClick={() => {
+            setSheet(null)
+            onSkip()
+          }}
+        >
+          <IconSkip size={18} /> Skip for Now
+        </Btn>
+      </Sheet>
+
+      {/* everything done — one last check before wrapping up */}
+      <Sheet open={sheet === 'finish'} onClose={() => setSheet(null)}>
+        <div className="stack gap-8">
+          <div className="list center" style={{ padding: 16 }}>
+            <div style={{ fontSize: 17, fontWeight: 600 }}>Finish workout?</div>
+            <div className="footnote" style={{ marginTop: 6, fontSize: 14 }}>
+              All {n} exercises done. You can’t add to this workout after finishing.
+            </div>
+          </div>
+          <Btn className="btn btn-primary btn-block" hapticKind="success" onClick={finish}>
+            Finish Workout
+          </Btn>
+          <Btn className="btn btn-secondary btn-block" onClick={() => setSheet(null)}>
+            Not Yet
+          </Btn>
+        </div>
+      </Sheet>
+
+      {/* finishing with exercises left over */}
+      <Sheet open={sheet === 'confirm'} onClose={() => setSheet(null)}>
+        <div className="stack gap-8">
+          <div className="list center" style={{ padding: '16px' }}>
+            <div style={{ fontSize: 17, fontWeight: 600 }}>Are you sure?</div>
+            <div className="footnote" style={{ marginTop: 6, fontSize: 14 }}>
+              {skippedIdx.length > 0
+                ? `You still have ${skippedIdx.length} skipped exercise${skippedIdx.length === 1 ? '' : 's'}`
+                : 'You still have exercises left'}
+              {notStarted > 0 && skippedIdx.length > 0 ? ` and ${notStarted} not started` : ''}. They won’t count for this workout.
+            </div>
+          </div>
+          <Btn
+            className="btn btn-danger btn-block"
+            hapticKind="warning"
+            onClick={() => {
+              setSheet(null)
+              finish()
+            }}
+          >
+            Finish Anyway
+          </Btn>
+          <Btn className="btn btn-secondary btn-block" onClick={() => setSheet(skippedIdx.length ? 'end' : null)}>
+            Cancel
+          </Btn>
+        </div>
+      </Sheet>
+    </Screen>
+  )
+}
+
+function Segments({ status, current, onJump }: { status: ExStatus[]; current: number; onJump: (i: number) => void }) {
+  return (
+    <div className="segments" role="list" aria-label="Workout progress">
+      {status.map((s, i) => {
+        const color = i === current ? 'var(--text)' : s === 'done' ? 'var(--accent)' : s === 'skipped' ? 'var(--skip)' : 'transparent'
+        return (
+          <button key={i} className="segment" role="listitem" aria-label={`Exercise ${i + 1}: ${s}`} onClick={() => onJump(i)} style={{ padding: 0 }}>
+            <motion.span
+              style={{ position: 'absolute', inset: 0, borderRadius: 99, transformOrigin: 'left' }}
+              initial={false}
+              animate={{ background: color, scaleX: s !== 'pending' || i === current ? 1 : 0 }}
+              transition={{ duration: 0.3, ease: easeOut }}
+            />
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** A quieter preview of what's coming, so you can set up the next station while resting. */
+/** A quieter preview of what's coming. When it points at a skipped exercise it becomes the "do it now" action. */
+/** A quieter preview of what's coming. When it points at a skipped exercise it becomes the "do it now" action. */
+/** A quieter preview of what's coming. When it points at a skipped exercise the whole card is the "do it now" action. */
+function NextUpCard({ ex, skipped, onDoNow }: { ex: Exercise; skipped: boolean; onDoNow?: () => void }) {
+  const meta = metaFor(ex.name)
+  const amount = ex.unit === 'sec' ? `${ex.reps}s hold` : `${ex.reps} reps${meta.perSide ? ' / side' : ''}`
+  return (
+    <motion.div
+      className={`next-up ${skipped ? 'is-skipped' : ''}`}
+      role={onDoNow ? 'button' : undefined}
+      tabIndex={onDoNow ? 0 : undefined}
+      aria-label={onDoNow ? `Do ${prettyName(ex.name)} now` : undefined}
+      whileTap={onDoNow ? { scale: 0.98 } : undefined}
+      transition={press}
+      style={{ cursor: onDoNow ? 'pointer' : undefined }}
+      onClick={
+        onDoNow &&
+        (() => {
+          haptic('tap')
+          onDoNow()
+        })
+      }
+    >
+      <div className="footnote next-up-label" style={{ textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+        {skipped && <IconRewind size={13} />}
+        {skipped ? 'Skipped earlier · do it now' : 'Next up'}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div className="ex-icon" style={{ width: 44, height: 44, borderRadius: 13 }}>
+          <EquipIcon type={meta.equip} size={26} />
+        </div>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ fontSize: 17, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{prettyName(ex.name)}</div>
+          <div className="footnote rounded" style={{ marginTop: 2 }}>
+            {ex.sets} × {amount}
+          </div>
+        </div>
+        <a
+          className="yt-btn"
+          style={{ width: 40, height: 40 }}
+          href={youtubeUrl(ex.name)}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => {
+            e.stopPropagation()
+            haptic('tap')
+            openExternal(e, youtubeUrl(ex.name))
+          }}
+          aria-label={`Watch how to do ${prettyName(ex.name)} on YouTube`}
+        >
+          <IconYouTube size={20} />
+        </a>
+      </div>
+    </motion.div>
+  )
+}
+
+function SwapRow({ name, note, selected, onPick }: { name: string; note?: string; selected: boolean; onPick: () => void }) {
+  return (
+    <div className="cell" style={{ padding: 0, gap: 0 }}>
+      <button className="cell" style={{ flex: 1, minWidth: 0, background: 'transparent' }} onClick={onPick}>
+        <span className="cell-icon" style={selected ? { background: 'var(--accent)', color: 'var(--accent-ink)' } : undefined}>
+          {selected ? <IconCheck size={16} /> : <EquipIcon type={metaFor(name).equip} size={20} />}
+        </span>
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="cell-title" style={{ fontSize: 16, fontWeight: selected ? 600 : 400 }}>
+            {prettyName(name)}
+          </div>
+          {note && <div className="cell-sub">{note}</div>}
+        </div>
+      </button>
+      <a
+        className="yt-btn"
+        style={{ width: 36, height: 36, marginRight: 12, background: 'var(--surface-3)' }}
+        href={youtubeUrl(name)}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => { haptic('tap'); openExternal(e, youtubeUrl(name)) }}
+        aria-label={`Watch how to do ${prettyName(name)} on YouTube`}
+      >
+        <IconYouTube size={20} />
+      </a>
+    </div>
+  )
+}
+
+function ExerciseRow({ ex, i, status, current, onClick }: { ex: Exercise; i: number; status: ExStatus; current: boolean; onClick: () => void }) {
+  const color = status === 'done' ? 'var(--accent)' : status === 'skipped' ? 'var(--skip)' : 'var(--muted)'
+  return (
+    <button className="cell" onClick={onClick}>
+      <span
+        className="cell-icon num"
+        style={{
+          background: status === 'done' ? 'var(--accent)' : status === 'skipped' ? 'var(--skip-soft)' : 'var(--surface-3)',
+          color: status === 'done' ? 'var(--accent-ink)' : color,
+          fontSize: 14,
+        }}
+      >
+        {status === 'done' ? <IconCheck size={16} /> : status === 'skipped' ? <IconSkip size={14} /> : i + 1}
+      </span>
+      <div className="grow" style={{ minWidth: 0 }}>
+        <div className="cell-title" style={{ fontSize: 16, fontWeight: current ? 600 : 400 }}>
+          {prettyName(ex.name)}
+        </div>
+        <div className="cell-sub">
+          {ex.sets} × {ex.reps}
+          {ex.unit === 'sec' ? 's' : ''} · {formatRest(ex.rest)}
+        </div>
+      </div>
+      {current && (
+        <span className="chip" style={{ height: 22, fontSize: 11, background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+          Now
+        </span>
+      )}
+    </button>
+  )
+}
+
+function ExerciseCard({
+  ex,
+  wasSkipped,
+  sessionStart,
+  nextUp,
+  onJump,
+  swappedFrom,
+}: {
+  ex: Exercise
+  wasSkipped: boolean
+  sessionStart: number
+  nextUp: { ex: Exercise; skipped: boolean; i: number } | null
+  onJump: (i: number) => void
+  /** planned exercise when a substitute is being done */
+  swappedFrom?: string
+}) {
+  const backExt = !!swappedFrom && !!SUBS[swappedFrom]?.find((a) => a.name === ex.name)?.backExt
+  const meta = metaFor(ex.name)
+  const history = useStore((s) => s.history)
+  const unit = useStore((s) => s.unit)
+  const past = useMemo(() => history.filter((h) => h.ex === ex.name && h.t < sessionStart && h.weight), [history, ex.name, sessionStart])
+  const last = past[past.length - 1]?.weight
+  const best = past.length ? Math.max(...past.map((p) => p.weight as number)) : null
+  const showBest = best != null && meta.weightLabel === undefined && best !== last
+
+  return (
+    // read-once info at the top, the things you touch every set at the bottom (thumb zone)
+    <div className="stack gap-12" style={{ flex: 1 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div className="ex-icon">
+          <EquipIcon type={meta.equip} size={34} />
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <h1 className="display" style={{ fontSize: 24, lineHeight: 1.15 }}>
+            {prettyName(ex.name)}
+          </h1>
+          <div className="footnote" style={{ marginTop: 3 }}>
+            {swappedFrom ? (
+              <span style={{ color: 'var(--accent)' }}>instead of {prettyName(swappedFrom)}</span>
+            ) : (
+              meta.muscles.join(' · ')
+            )}
+            {wasSkipped && <span style={{ color: 'var(--skip)' }}> · skipped earlier</span>}
+          </div>
+        </div>
+        <a
+          className="yt-btn"
+          href={youtubeUrl(ex.name)}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => {
+            haptic('tap')
+            openExternal(e, youtubeUrl(ex.name))
+          }}
+          aria-label={`Watch how to do ${prettyName(ex.name)} on YouTube`}
+        >
+          <IconYouTube size={24} />
+        </a>
+      </div>
+
+      <div className="stats-row">
+        <div className="stats-cell">
+          <div className="stats-value">{ex.sets}</div>
+          <div className="stat-label">Sets</div>
+        </div>
+        <div className="stats-cell">
+          <div className="stats-value">
+            {ex.reps}
+            {ex.unit === 'sec' && <span className="stat-unit">s</span>}
+          </div>
+          <div className="stat-label">{ex.unit === 'sec' ? 'Hold' : meta.perSide ? 'Reps / side' : 'Reps'}</div>
+        </div>
+        <div className="stats-cell">
+          <div className="stats-value">
+            {ex.rest[0]}–{ex.rest[1]}
+            <span className="stat-unit">min</span>
+          </div>
+          <div className="stat-label">Rest</div>
+        </div>
+      </div>
+
+      {backExt && (
+        <div className="chip" style={{ alignSelf: 'flex-start', background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+          Then add {ex.sets} × 15 back extensions
+        </div>
+      )}
+
+      {meta.cue && (
+        <div className="cue">
+          <span className="accent" style={{ flex: 'none', marginTop: 1 }}>
+            <IconCheck size={18} />
+          </span>
+          <span>{meta.cue}</span>
+        </div>
+      )}
+
+      <div style={{ flex: 1, minHeight: 4 }} />
+
+      {nextUp && <NextUpCard ex={nextUp.ex} skipped={nextUp.skipped} onDoNow={nextUp.skipped ? () => onJump(nextUp.i) : undefined} />}
+
+      {meta.weightLabel !== null && (
+        <div className="card stack gap-12" style={{ padding: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+            <span style={{ fontWeight: 600 }}>{meta.weightLabel ?? 'Weight'}</span>
+            {last != null && (
+              <span className="footnote">
+                Last {fmtWeight(last)} {unit}
+                {showBest ? ` · Best ${fmtWeight(best)}` : ''}
+              </span>
+            )}
+          </div>
+          <WeightStepper name={ex.name} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function WeightStepper({ name }: { name: string }) {
+  const weight = useStore((s) => s.weights[name])
+  const unit = useStore((s) => s.unit)
+  const step = unit === 'kg' ? 2.5 : 5
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+
+  const bump = (d: number) => {
+    haptic('tap')
+    sfx.tap()
+    actions.setWeight(name, Math.max(0, (weight ?? 0) + d))
+  }
+  const commit = () => {
+    const v = parseFloat(draft.replace(',', '.'))
+    if (!Number.isNaN(v)) actions.setWeight(name, v)
+    setEditing(false)
+  }
+
+  return (
+    <div className="stepper">
+      <motion.button className="stepper-btn" whileTap={{ scale: 0.9 }} onClick={() => bump(-step)} aria-label={`Decrease by ${step}`}>
+        <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+          <path d="M5 12h14" />
+        </svg>
+      </motion.button>
+      {editing ? (
+        <input
+          className="stepper-input"
+          autoFocus
+          inputMode="decimal"
+          enterKeyHint="done"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          aria-label="Weight"
+        />
+      ) : (
+        <button
+          className="stepper-value"
+          onClick={() => {
+            haptic('tap')
+            setDraft(weight != null ? String(weight) : '')
+            setEditing(true)
+          }}
+          aria-label={weight ? `Weight ${weight} ${unit}, tap to type` : 'Tap to type a weight'}
+        >
+          {weight ? (
+            <>
+              <RollingNumber value={fmtWeight(weight)} />
+              <span style={{ fontSize: 17, color: 'var(--muted)', fontWeight: 600, alignSelf: 'flex-end', marginBottom: 12 }}>{unit}</span>
+            </>
+          ) : (
+            <span style={{ fontFamily: 'var(--font)', fontSize: 16, fontWeight: 500, color: 'var(--muted)' }}>Tap to set ({unit})</span>
+          )}
+          <span className="stepper-edit" aria-hidden>
+            <IconPencil size={14} />
+          </span>
+        </button>
+      )}
+      <motion.button className="stepper-btn plus" whileTap={{ scale: 0.9 }} onClick={() => bump(step)} aria-label={`Increase by ${step}`}>
+        <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+          <path d="M5 12h14M12 5v14" />
+        </svg>
+      </motion.button>
+    </div>
+  )
+}

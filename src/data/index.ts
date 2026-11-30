@@ -1,0 +1,144 @@
+import raw from './program.json'
+import { ALT_PARENT, guessEquip } from './subs'
+
+export type ProgramId = 'fullbody' | 'upperlower' | 'bodypart'
+
+export interface Exercise {
+  name: string
+  sets: number
+  reps: number
+  unit: 'reps' | 'sec'
+  rpe: number
+  /** rest range in minutes, [low, high] */
+  rest: [number, number]
+}
+
+export interface Workout {
+  title: string
+  exercises: Exercise[]
+}
+
+export interface Program {
+  name: string
+  weeks: Workout[][]
+}
+
+export const PROGRAMS = raw as unknown as Record<ProgramId, Program>
+
+export const PROGRAM_META: Record<ProgramId, { days: number; blurb: string; schedule: string }> = {
+  fullbody: { days: 3, blurb: 'Every muscle, three times a week', schedule: 'Mon · Wed · Fri' },
+  upperlower: { days: 4, blurb: 'Alternate lower and upper days', schedule: 'Mon · Tue · Thu · Fri' },
+  bodypart: { days: 5, blurb: 'One or two muscle groups per day', schedule: 'Mon · Tue · Wed · Fri · Sat' },
+}
+
+export const PROGRAM_IDS = Object.keys(PROGRAM_META) as ProgramId[]
+export const TOTAL_WEEKS = 8
+
+export type Equipment = 'barbell' | 'dumbbell' | 'cable' | 'machine' | 'bodyweight'
+
+interface ExerciseMeta {
+  equip: Equipment
+  muscles: string[]
+  /** short form cue */
+  cue: string
+  /** reps are counted per side */
+  perSide?: boolean
+  /** weight field label override; null hides it */
+  weightLabel?: string | null
+}
+
+const M: Record<string, ExerciseMeta> = {
+  'ASSISTED DIP': { equip: 'machine', muscles: ['Chest', 'Triceps'], cue: 'Lean a little forward and sink until your shoulders pass your elbows.', weightLabel: 'Assist' },
+  'BACK SQUAT': { equip: 'barbell', muscles: ['Quads', 'Glutes'], cue: 'Big breath, brace, sit down between your heels and drive the floor away.' },
+  'BARBELL BENCH PRESS': { equip: 'barbell', muscles: ['Chest', 'Triceps', 'Front delts'], cue: 'Pin your shoulder blades, touch low chest, press up and slightly back.' },
+  'BARBELL BENT OVER ROW': { equip: 'barbell', muscles: ['Upper back', 'Lats'], cue: 'Hinge to about 45°, row the bar to your belly button, no swinging.' },
+  'BARBELL HIP THRUST': { equip: 'barbell', muscles: ['Glutes'], cue: 'Upper back on the bench, ribs down, finish the rep with your glutes.' },
+  'BENT OVER REVERSE DUMBBELL FLYE': { equip: 'dumbbell', muscles: ['Rear delts'], cue: 'Hinge over, soft elbows, sweep the bells wide — not up.' },
+  'BICYCLE CRUNCH': { equip: 'bodyweight', muscles: ['Abs', 'Obliques'], cue: 'Rotate through the ribcage, slow and deliberate, no neck pulling.', weightLabel: null, perSide: true },
+  'CABLE FLYE': { equip: 'cable', muscles: ['Chest'], cue: 'Lock a slight elbow bend and hug a big tree; squeeze at the middle.' },
+  'CABLE LATERAL RAISE': { equip: 'cable', muscles: ['Side delts'], cue: 'Lead with the elbow and raise out to shoulder height.', perSide: true },
+  'CABLE REVERSE FLYE': { equip: 'cable', muscles: ['Rear delts'], cue: 'Cross the cables and pull out wide at shoulder height.' },
+  'CABLE SEATED ROW': { equip: 'cable', muscles: ['Mid back', 'Lats'], cue: 'Tall chest, pull to your stomach, let the blades reach forward on the way back.' },
+  'CABLE TRICEP KICKBACK': { equip: 'cable', muscles: ['Triceps'], cue: 'Upper arm glued to your side, extend all the way back.', perSide: true },
+  'CHEST-SUPPORTED T-BAR ROW': { equip: 'machine', muscles: ['Upper back', 'Lats'], cue: 'Chest stays on the pad; drive the elbows back and pause up top.' },
+  'CLOSE-GRIP BENCH PRESS': { equip: 'barbell', muscles: ['Triceps', 'Chest'], cue: 'Shoulder-width grip, elbows tucked close, touch low chest.' },
+  'CRUNCH': { equip: 'bodyweight', muscles: ['Abs'], cue: 'Curl your ribs toward your hips and exhale hard at the top.', weightLabel: null },
+  'DEADLIFT': { equip: 'barbell', muscles: ['Hamstrings', 'Glutes', 'Back'], cue: 'Bar over mid-foot, lats tight, push the floor away and keep it close.' },
+  'DUMBBELL FLOOR PRESS': { equip: 'dumbbell', muscles: ['Chest', 'Triceps'], cue: 'Lower until the elbows kiss the floor, then press straight up.' },
+  'DUMBBELL INCLINE PRESS': { equip: 'dumbbell', muscles: ['Upper chest', 'Front delts'], cue: 'Bench around 30–45°, deep stretch at the bottom, press up and in.' },
+  'DUMBBELL LATERAL RAISE': { equip: 'dumbbell', muscles: ['Side delts'], cue: 'Think “out” toward the walls, stop around shoulder height.' },
+  'DUMBBELL ROW': { equip: 'dumbbell', muscles: ['Lats', 'Upper back'], cue: 'Brace on the bench and pull the bell toward your hip.', perSide: true },
+  'DUMBBELL SEATED SHOULDER PRESS': { equip: 'dumbbell', muscles: ['Shoulders', 'Triceps'], cue: 'Back on the pad, full range from shoulders to lockout.' },
+  'DUMBBELL SINGLE-LEG HIP THRUST': { equip: 'dumbbell', muscles: ['Glutes'], cue: 'One foot planted, weight on the hip, drive up and squeeze.', perSide: true },
+  'DUMBBELL SKULL CRUSHER': { equip: 'dumbbell', muscles: ['Triceps'], cue: 'Upper arms stay still; lower beside your head and extend.' },
+  'DUMBBELL SUPINATED CURL': { equip: 'dumbbell', muscles: ['Biceps'], cue: 'Palms up, elbows pinned, hard squeeze at the top.' },
+  'DUMBBELL WALKING LUNGE': { equip: 'dumbbell', muscles: ['Quads', 'Glutes'], cue: 'Medium steps, back knee toward the floor, push through the front foot.', perSide: true },
+  'EZ BAR CURL': { equip: 'barbell', muscles: ['Biceps'], cue: 'Elbows by your sides, no hip swing, control the lowering.' },
+  'GOBLET SQUAT': { equip: 'dumbbell', muscles: ['Quads', 'Glutes'], cue: 'Hold the bell at your chest, sit between your knees, stay tall.' },
+  'HAMMER CURL': { equip: 'dumbbell', muscles: ['Biceps', 'Forearms'], cue: 'Neutral grip, thumbs up, curl without rocking.' },
+  'HANGING LEG RAISE': { equip: 'bodyweight', muscles: ['Abs'], cue: 'Kill the swing and tilt your pelvis up as the legs rise.', weightLabel: null },
+  'LAT PULLDOWN': { equip: 'cable', muscles: ['Lats', 'Biceps'], cue: 'Chest up, drive the elbows down to your sides.' },
+  'LEG CURL': { equip: 'machine', muscles: ['Hamstrings'], cue: 'Curl all the way in and control the way back.' },
+  'LEG EXTENSION': { equip: 'machine', muscles: ['Quads'], cue: 'Squeeze the quads to lock out, slow on the way down.' },
+  'LEG PRESS': { equip: 'machine', muscles: ['Quads', 'Glutes'], cue: 'Go deep without your lower back peeling off the pad.' },
+  'LYING LEG CURL': { equip: 'machine', muscles: ['Hamstrings'], cue: 'Hips pressed into the pad, curl fully, control down.' },
+  'MACHINE INCLINE CHEST PRESS': { equip: 'machine', muscles: ['Upper chest'], cue: 'Shoulder blades back, full stretch, press smoothly.' },
+  'MACHINE SEATED HIP ABDUCTION': { equip: 'machine', muscles: ['Glutes'], cue: 'Lean slightly forward and push the pads out with your glutes.' },
+  'NEUTRAL-GRIP PULLDOWN': { equip: 'cable', muscles: ['Lats'], cue: 'Palms facing, pull the handle to your upper chest.' },
+  'OVERHEAD PRESS': { equip: 'barbell', muscles: ['Shoulders', 'Triceps'], cue: 'Glutes tight, move your head out of the way, press up and back.' },
+  'PEC DECK': { equip: 'machine', muscles: ['Chest'], cue: 'Big stretch at the open, full squeeze when the pads meet.' },
+  'PLANK': { equip: 'bodyweight', muscles: ['Core'], cue: 'Straight line from head to heels, squeeze glutes and abs.', weightLabel: null },
+  'REVERSE PEC DECK': { equip: 'machine', muscles: ['Rear delts'], cue: 'Sweep the handles out and back, keep the traps quiet.' },
+  'REVERSE-GRIP LAT PULLDOWN': { equip: 'cable', muscles: ['Lats', 'Biceps'], cue: 'Underhand, shoulder-width grip; elbows down to your sides.' },
+  'ROMANIAN DEADLIFT': { equip: 'barbell', muscles: ['Hamstrings', 'Glutes'], cue: 'Push the hips back with a neutral spine until the hamstrings stretch.' },
+  'SEATED FACE PULL': { equip: 'cable', muscles: ['Rear delts', 'Upper back'], cue: 'Pull the rope toward your face, hands finishing wide.' },
+  'SEATED LEG CURL': { equip: 'machine', muscles: ['Hamstrings'], cue: 'Lean forward slightly for extra stretch, curl fully.' },
+  'SINGLE-ARM CABLE CURL': { equip: 'cable', muscles: ['Biceps'], cue: 'Face away from the stack, arm slightly behind you, curl.', perSide: true },
+  'SINGLE-ARM PULLDOWN': { equip: 'cable', muscles: ['Lats'], cue: 'Weaker arm first, then match those reps with the other.', perSide: true },
+  'SINGLE-ARM ROPE TRICEP EXTENSION': { equip: 'cable', muscles: ['Triceps'], cue: 'Elbow fixed, extend fully and pause at lockout.', perSide: true },
+  'SINGLE-LEG LEG EXTENSION': { equip: 'machine', muscles: ['Quads'], cue: 'One leg at a time, squeeze hard at the top.', perSide: true },
+  'SINGLE-LEG LYING LEG CURL': { equip: 'machine', muscles: ['Hamstrings'], cue: 'One leg at a time, hips down, full curl.', perSide: true },
+  'STANDING CALF RAISE': { equip: 'machine', muscles: ['Calves'], cue: 'All the way up on your toes, deep stretch at the bottom, no bouncing.' },
+}
+
+const FALLBACK: ExerciseMeta = { equip: 'machine', muscles: [], cue: '' }
+
+export function metaFor(name: string): ExerciseMeta {
+  if (M[name]) return M[name]
+  // substitutes from the book: guess equipment, borrow muscles from the exercise they replace
+  const parent = ALT_PARENT[name]
+  if (parent) {
+    const equip = guessEquip(name)
+    const noWeight = equip === 'bodyweight' && /CRUNCH|SIT-UP|HOLD|BAND WALK|PUSH-UP/.test(name)
+    return { equip, muscles: M[parent]?.muscles ?? [], cue: '', weightLabel: noWeight ? null : undefined }
+  }
+  return FALLBACK
+}
+
+export function prettyName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/(^|[\s-])([a-z])/g, (_, p, c) => p + c.toUpperCase())
+    .replace(/\bEz\b/, 'EZ')
+    .replace(/\bJm\b/, 'JM')
+    .replace(/\bV Sit/, 'V-Sit')
+    .replace(/\bT-bar\b/i, 'T-Bar')
+}
+
+export function youtubeUrl(name: string): string {
+  const q = `${prettyName(name)} how to proper form`
+  return `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`
+}
+
+export function formatRest([lo, hi]: [number, number]): string {
+  return `${lo}–${hi} min`
+}
+
+/** rough session length in minutes: ~40s per set of work + average rest */
+export function estimateMinutes(w: Workout): number {
+  const secs = w.exercises.reduce((acc, e) => {
+    const rest = ((e.rest[0] + e.rest[1]) / 2) * 60
+    return acc + e.sets * 40 + (e.sets - 1) * rest + 60
+  }, 0)
+  return Math.round(secs / 60 / 5) * 5
+}

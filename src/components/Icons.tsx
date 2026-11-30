@@ -1,0 +1,149 @@
+import { motion, type Transition } from 'framer-motion'
+import type { Equipment } from '../data'
+
+// line-draw is on-screen movement → ease-in-out, kept short since icons appear often
+const draw = (delay = 0): Transition => ({ pathLength: { duration: 0.45, ease: [0.77, 0, 0.175, 1], delay: delay * 0.6 }, opacity: { duration: 0.12, delay: delay * 0.6 } })
+const P = motion.path
+const R = motion.rect
+const C = motion.circle
+const L = motion.line
+const anim = (d = 0) => ({ initial: { pathLength: 0, opacity: 0 }, animate: { pathLength: 1, opacity: 1 }, transition: draw(d) })
+
+/** Line-art equipment glyphs that draw themselves in. */
+export function EquipIcon({ type, size = 96 }: { type: Equipment; size?: number }) {
+  const common = {
+    width: size,
+    height: size,
+    viewBox: '0 0 64 64',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 2.6,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+  }
+  switch (type) {
+    case 'barbell':
+      return (
+        <svg {...common}>
+          <L x1="4" y1="32" x2="60" y2="32" {...anim(0)} />
+          <R x="11" y="18" width="6" height="28" rx="2" {...anim(0.15)} />
+          <R x="18" y="23" width="4" height="18" rx="1.5" {...anim(0.25)} />
+          <R x="47" y="18" width="6" height="28" rx="2" {...anim(0.15)} />
+          <R x="42" y="23" width="4" height="18" rx="1.5" {...anim(0.25)} />
+        </svg>
+      )
+    case 'dumbbell':
+      return (
+        <svg {...common}>
+          <g transform="rotate(-30 32 32)">
+            <L x1="22" y1="32" x2="42" y2="32" {...anim(0)} />
+            <R x="12" y="22" width="7" height="20" rx="2.5" {...anim(0.15)} />
+            <R x="19" y="25" width="3.5" height="14" rx="1.5" {...anim(0.25)} />
+            <R x="45" y="22" width="7" height="20" rx="2.5" {...anim(0.15)} />
+            <R x="41.5" y="25" width="3.5" height="14" rx="1.5" {...anim(0.25)} />
+          </g>
+        </svg>
+      )
+    case 'cable':
+      return (
+        <svg {...common}>
+          <P d="M10 58 V8 H40" {...anim(0)} />
+          <C cx="40" cy="14" r="5" {...anim(0.2)} />
+          <P d="M45 14 V40" {...anim(0.35)} />
+          <P d="M38 40 H52 L49 50 H41 Z" {...anim(0.5)} />
+          <P d="M6 58 H22" {...anim(0.1)} />
+        </svg>
+      )
+    case 'machine':
+      return (
+        <svg {...common}>
+          <L x1="20" y1="6" x2="20" y2="58" {...anim(0)} />
+          <L x1="44" y1="6" x2="44" y2="58" {...anim(0)} />
+          {[26, 33, 40, 47].map((y, i) => (
+            <R key={y} x="15" y={y} width="34" height="5.5" rx="1.5" {...anim(0.15 + i * 0.08)} />
+          ))}
+          <L x1="32" y1="6" x2="32" y2="26" {...anim(0.45)} />
+          <P d="M49 42.5 H56" {...anim(0.6)} />
+          <C cx="57.5" cy="42.5" r="1.5" {...anim(0.6)} />
+        </svg>
+      )
+    case 'bodyweight':
+      return (
+        <svg {...common}>
+          <C cx="32" cy="11" r="5" {...anim(0)} />
+          <P d="M32 17 V37" {...anim(0.15)} />
+          <P d="M18 12 L32 22 L46 12" {...anim(0.3)} />
+          <P d="M22 56 L32 37 L42 56" {...anim(0.45)} />
+        </svg>
+      )
+  }
+}
+
+/* small UI icons */
+type IP = { size?: number }
+const s = (size = 22) => ({
+  width: size,
+  height: size,
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 2,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+})
+
+export const IconClose = ({ size }: IP) => (
+  <svg {...s(size)}><path d="M6 6l12 12M18 6L6 18" /></svg>
+)
+export const IconBack = ({ size }: IP) => (
+  <svg {...s(size)}><path d="M15 5l-7 7 7 7" /></svg>
+)
+export const IconNext = ({ size }: IP) => (
+  <svg {...s(size)}><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+)
+export const IconChevron = ({ size }: IP) => (
+  <svg {...s(size)}><path d="M9 6l6 6-6 6" /></svg>
+)
+export const IconSkip = ({ size }: IP) => (
+  <svg {...s(size)}><path d="M5 5l9 7-9 7V5zM18 5v14" /></svg>
+)
+export const IconSwap = ({ size }: IP) => (
+  <svg {...s(size)}><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" /></svg>
+)
+export const IconPencil = ({ size }: IP) => (
+  <svg {...s(size)}><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg>
+)
+export const IconTimer = ({ size }: IP) => (
+  <svg {...s(size)}><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2M9 2h6" /></svg>
+)
+export const IconRewind = ({ size }: IP) => (
+  <svg {...s(size)}><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>
+)
+export const IconList = ({ size }: IP) => (
+  <svg {...s(size)}><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg>
+)
+export const IconCheck = ({ size }: IP) => (
+  <svg {...s(size)}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+)
+export const IconGear = ({ size }: IP) => (
+  <svg {...s(size)}>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+  </svg>
+)
+export const IconPlay = ({ size }: IP) => (
+  <svg {...s(size)} fill="currentColor" stroke="none"><path d="M8 5.5v13l11-6.5z" /></svg>
+)
+export const IconChart = ({ size }: IP) => (
+  <svg {...s(size)}><path d="M4 19h16M7 15l4-4 3 3 5-6" /></svg>
+)
+export const IconPlus = ({ size }: IP) => (
+  <svg {...s(size)}><path d="M12 5v14M5 12h14" /></svg>
+)
+/** monochrome outline "play" mark for YouTube links — follows currentColor */
+export const IconYouTube = ({ size = 20 }: IP) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
+    <rect x="2.5" y="5" width="19" height="14" rx="4.5" />
+    <path d="M10 9.2v5.6l4.8-2.8z" />
+  </svg>
+)

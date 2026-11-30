@@ -1,0 +1,7409 @@
+{
+ "fullbody": {
+  "name": "Full Body",
+  "weeks": [
+   [
+    {
+     "title": "Full Body #1",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "LAT PULLDOWN",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SUPINATED CURL",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Full Body #2",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "OVERHEAD PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "CHEST-SUPPORTED T-BAR ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CABLE FLYE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CRUNCH",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SKULL CRUSHER",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Full Body #3",
+     "exercises": [
+      {
+       "name": "DUMBBELL WALKING LUNGE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL INCLINE PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "REVERSE-GRIP LAT PULLDOWN",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL LATERAL RAISE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Full Body #1",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "LAT PULLDOWN",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SUPINATED CURL",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Full Body #2",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "OVERHEAD PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "CHEST-SUPPORTED T-BAR ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CABLE FLYE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CRUNCH",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SKULL CRUSHER",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Full Body #3",
+     "exercises": [
+      {
+       "name": "DUMBBELL WALKING LUNGE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL INCLINE PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "REVERSE-GRIP LAT PULLDOWN",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL LATERAL RAISE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Full Body #1",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "LAT PULLDOWN",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SUPINATED CURL",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Full Body #2",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "OVERHEAD PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "CHEST-SUPPORTED T-BAR ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CABLE FLYE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CRUNCH",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SKULL CRUSHER",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Full Body #3",
+     "exercises": [
+      {
+       "name": "DUMBBELL WALKING LUNGE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL INCLINE PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "REVERSE-GRIP LAT PULLDOWN",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL LATERAL RAISE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Full Body #1",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "LAT PULLDOWN",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SUPINATED CURL",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Full Body #2",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "OVERHEAD PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "CHEST-SUPPORTED T-BAR ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CABLE FLYE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CRUNCH",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SKULL CRUSHER",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Full Body #3",
+     "exercises": [
+      {
+       "name": "DUMBBELL WALKING LUNGE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL INCLINE PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "REVERSE-GRIP LAT PULLDOWN",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL LATERAL RAISE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Full Body #1",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL SEATED SHOULDER PRESS",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "SINGLE-ARM PULLDOWN",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "PEC DECK",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "REVERSE PEC DECK",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CABLE LATERAL RAISE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Full Body #2",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 3,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "CLOSE-GRIP BENCH PRESS",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL WALKING LUNGE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "BICYCLE CRUNCH",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM CABLE CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Full Body #3",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "NEUTRAL-GRIP PULLDOWN",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM ROPE TRICEP EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Full Body #1",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL SEATED SHOULDER PRESS",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "SINGLE-ARM PULLDOWN",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "PEC DECK",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "REVERSE PEC DECK",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CABLE LATERAL RAISE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Full Body #2",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 3,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "CLOSE-GRIP BENCH PRESS",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL WALKING LUNGE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "BICYCLE CRUNCH",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM CABLE CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Full Body #3",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "NEUTRAL-GRIP PULLDOWN",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM ROPE TRICEP EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Full Body #1",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL SEATED SHOULDER PRESS",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "SINGLE-ARM PULLDOWN",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "PEC DECK",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "REVERSE PEC DECK",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CABLE LATERAL RAISE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Full Body #2",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 3,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "CLOSE-GRIP BENCH PRESS",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL WALKING LUNGE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "BICYCLE CRUNCH",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM CABLE CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Full Body #3",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "NEUTRAL-GRIP PULLDOWN",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM ROPE TRICEP EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Full Body #1",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL SEATED SHOULDER PRESS",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "SINGLE-ARM PULLDOWN",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "PEC DECK",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "REVERSE PEC DECK",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CABLE LATERAL RAISE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Full Body #2",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 3,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "CLOSE-GRIP BENCH PRESS",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL WALKING LUNGE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "BICYCLE CRUNCH",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM CABLE CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Full Body #3",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "NEUTRAL-GRIP PULLDOWN",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM ROPE TRICEP EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ]
+  ]
+ },
+ "upperlower": {
+  "name": "Upper / Lower",
+  "weeks": [
+   [
+    {
+     "title": "Lower Body #1",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CRUNCH",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Upper Body #1",
+     "exercises": [
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "LAT PULLDOWN",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "OVERHEAD PRESS",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "CHEST-SUPPORTED T-BAR ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE FLYE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SUPINATED CURL",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM ROPE TRICEP EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Lower Body #2",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL WALKING LUNGE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SINGLE-LEG LEG EXTENSION",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-LEG LYING LEG CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "PLANK",
+       "sets": 3,
+       "reps": 20,
+       "unit": "sec",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Upper Body #2",
+     "exercises": [
+      {
+       "name": "DUMBBELL INCLINE PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "REVERSE-GRIP LAT PULLDOWN",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL BENT OVER ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL LATERAL RAISE",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "HAMMER CURL",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Lower Body #1",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CRUNCH",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Upper Body #1",
+     "exercises": [
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "LAT PULLDOWN",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "OVERHEAD PRESS",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "CHEST-SUPPORTED T-BAR ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE FLYE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SUPINATED CURL",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM ROPE TRICEP EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Lower Body #2",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL WALKING LUNGE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SINGLE-LEG LEG EXTENSION",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-LEG LYING LEG CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "PLANK",
+       "sets": 3,
+       "reps": 20,
+       "unit": "sec",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Upper Body #2",
+     "exercises": [
+      {
+       "name": "DUMBBELL INCLINE PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "REVERSE-GRIP LAT PULLDOWN",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL BENT OVER ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL LATERAL RAISE",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "HAMMER CURL",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Lower Body #1",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CRUNCH",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Upper Body #1",
+     "exercises": [
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "LAT PULLDOWN",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "OVERHEAD PRESS",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "CHEST-SUPPORTED T-BAR ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE FLYE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SUPINATED CURL",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM ROPE TRICEP EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Lower Body #2",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL WALKING LUNGE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SINGLE-LEG LEG EXTENSION",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-LEG LYING LEG CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "PLANK",
+       "sets": 3,
+       "reps": 20,
+       "unit": "sec",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Upper Body #2",
+     "exercises": [
+      {
+       "name": "DUMBBELL INCLINE PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "REVERSE-GRIP LAT PULLDOWN",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL BENT OVER ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL LATERAL RAISE",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "HAMMER CURL",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Lower Body #1",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CRUNCH",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Upper Body #1",
+     "exercises": [
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "LAT PULLDOWN",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "OVERHEAD PRESS",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "CHEST-SUPPORTED T-BAR ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE FLYE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SUPINATED CURL",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM ROPE TRICEP EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Lower Body #2",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL WALKING LUNGE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SINGLE-LEG LEG EXTENSION",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-LEG LYING LEG CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "PLANK",
+       "sets": 3,
+       "reps": 20,
+       "unit": "sec",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Upper Body #2",
+     "exercises": [
+      {
+       "name": "DUMBBELL INCLINE PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "REVERSE-GRIP LAT PULLDOWN",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL BENT OVER ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL LATERAL RAISE",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "HAMMER CURL",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Lower Body #1",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "GOBLET SQUAT",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL SINGLE-LEG HIP THRUST",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG PRESS",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "BICYCLE CRUNCH",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Upper Body #1",
+     "exercises": [
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "SINGLE-ARM PULLDOWN",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL SEATED SHOULDER PRESS",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "EZ BAR CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Lower Body #2",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED LEG CURL",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "HANGING LEG RAISE",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 20,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Upper Body #2",
+     "exercises": [
+      {
+       "name": "OVERHEAD PRESS",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "NEUTRAL-GRIP PULLDOWN",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL INCLINE PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE SEATED ROW",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE LATERAL RAISE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "REVERSE PEC DECK",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM CABLE CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Lower Body #1",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "GOBLET SQUAT",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL SINGLE-LEG HIP THRUST",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG PRESS",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "BICYCLE CRUNCH",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Upper Body #1",
+     "exercises": [
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "SINGLE-ARM PULLDOWN",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL SEATED SHOULDER PRESS",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "EZ BAR CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Lower Body #2",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED LEG CURL",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "HANGING LEG RAISE",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 20,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Upper Body #2",
+     "exercises": [
+      {
+       "name": "OVERHEAD PRESS",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "NEUTRAL-GRIP PULLDOWN",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL INCLINE PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE SEATED ROW",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE LATERAL RAISE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "REVERSE PEC DECK",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM CABLE CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Lower Body #1",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "GOBLET SQUAT",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL SINGLE-LEG HIP THRUST",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG PRESS",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "BICYCLE CRUNCH",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Upper Body #1",
+     "exercises": [
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "SINGLE-ARM PULLDOWN",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL SEATED SHOULDER PRESS",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "EZ BAR CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Lower Body #2",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED LEG CURL",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "HANGING LEG RAISE",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 20,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Upper Body #2",
+     "exercises": [
+      {
+       "name": "OVERHEAD PRESS",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "NEUTRAL-GRIP PULLDOWN",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL INCLINE PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE SEATED ROW",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE LATERAL RAISE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "REVERSE PEC DECK",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM CABLE CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Lower Body #1",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "GOBLET SQUAT",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL SINGLE-LEG HIP THRUST",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG PRESS",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "BICYCLE CRUNCH",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Upper Body #1",
+     "exercises": [
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "SINGLE-ARM PULLDOWN",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL SEATED SHOULDER PRESS",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "EZ BAR CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Lower Body #2",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED LEG CURL",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "HANGING LEG RAISE",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 20,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Upper Body #2",
+     "exercises": [
+      {
+       "name": "OVERHEAD PRESS",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "NEUTRAL-GRIP PULLDOWN",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL INCLINE PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE SEATED ROW",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE LATERAL RAISE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "REVERSE PEC DECK",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM CABLE CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ]
+  ]
+ },
+ "bodypart": {
+  "name": "Body Part Split",
+  "weeks": [
+   [
+    {
+     "title": "Chest & Triceps",
+     "exercises": [
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL INCLINE PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE FLYE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SKULL CRUSHER",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Legs & Abs #1",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LEG CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 2,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CRUNCH",
+       "sets": 2,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Back & Biceps",
+     "exercises": [
+      {
+       "name": "REVERSE-GRIP LAT PULLDOWN",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE SEATED ROW",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CHEST-SUPPORTED T-BAR ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SUPINATED CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Legs & Abs #2",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL WALKING LUNGE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SINGLE-LEG LEG EXTENSION",
+       "sets": 2,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-LEG LYING LEG CURL",
+       "sets": 2,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 2,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "PLANK",
+       "sets": 3,
+       "reps": 20,
+       "unit": "sec",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Shoulders & Arms",
+     "exercises": [
+      {
+       "name": "OVERHEAD PRESS",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL LATERAL RAISE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CABLE REVERSE FLYE",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM ROPE TRICEP EXTENSION",
+       "sets": 2,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM CABLE CURL",
+       "sets": 2,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Chest & Triceps",
+     "exercises": [
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL INCLINE PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE FLYE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SKULL CRUSHER",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Legs & Abs #1",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LEG CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 2,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CRUNCH",
+       "sets": 2,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Back & Biceps",
+     "exercises": [
+      {
+       "name": "REVERSE-GRIP LAT PULLDOWN",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE SEATED ROW",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CHEST-SUPPORTED T-BAR ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SUPINATED CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Legs & Abs #2",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL WALKING LUNGE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SINGLE-LEG LEG EXTENSION",
+       "sets": 2,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-LEG LYING LEG CURL",
+       "sets": 2,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 2,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "PLANK",
+       "sets": 3,
+       "reps": 20,
+       "unit": "sec",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Shoulders & Arms",
+     "exercises": [
+      {
+       "name": "OVERHEAD PRESS",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL LATERAL RAISE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CABLE REVERSE FLYE",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM ROPE TRICEP EXTENSION",
+       "sets": 2,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM CABLE CURL",
+       "sets": 2,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Chest & Triceps",
+     "exercises": [
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL INCLINE PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE FLYE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SKULL CRUSHER",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Legs & Abs #1",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LEG CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 2,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CRUNCH",
+       "sets": 2,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Back & Biceps",
+     "exercises": [
+      {
+       "name": "REVERSE-GRIP LAT PULLDOWN",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE SEATED ROW",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CHEST-SUPPORTED T-BAR ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SUPINATED CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Legs & Abs #2",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL WALKING LUNGE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SINGLE-LEG LEG EXTENSION",
+       "sets": 2,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-LEG LYING LEG CURL",
+       "sets": 2,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 2,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "PLANK",
+       "sets": 3,
+       "reps": 20,
+       "unit": "sec",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Shoulders & Arms",
+     "exercises": [
+      {
+       "name": "OVERHEAD PRESS",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL LATERAL RAISE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CABLE REVERSE FLYE",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM ROPE TRICEP EXTENSION",
+       "sets": 2,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM CABLE CURL",
+       "sets": 2,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Chest & Triceps",
+     "exercises": [
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL INCLINE PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE FLYE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SKULL CRUSHER",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Legs & Abs #1",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG EXTENSION",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LEG CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 2,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CRUNCH",
+       "sets": 2,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Back & Biceps",
+     "exercises": [
+      {
+       "name": "REVERSE-GRIP LAT PULLDOWN",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CABLE SEATED ROW",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "CHEST-SUPPORTED T-BAR ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED FACE PULL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL SUPINATED CURL",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Legs & Abs #2",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL WALKING LUNGE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SINGLE-LEG LEG EXTENSION",
+       "sets": 2,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-LEG LYING LEG CURL",
+       "sets": 2,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 2,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "PLANK",
+       "sets": 3,
+       "reps": 20,
+       "unit": "sec",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Shoulders & Arms",
+     "exercises": [
+      {
+       "name": "OVERHEAD PRESS",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 7,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "DUMBBELL LATERAL RAISE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CABLE REVERSE FLYE",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM ROPE TRICEP EXTENSION",
+       "sets": 2,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "SINGLE-ARM CABLE CURL",
+       "sets": 2,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Chest & Triceps",
+     "exercises": [
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "MACHINE INCLINE CHEST PRESS",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "PEC DECK",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CABLE TRICEP KICKBACK",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Legs & Abs #1",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "GOBLET SQUAT",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL SINGLE-LEG HIP THRUST",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG PRESS",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "BICYCLE CRUNCH",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Back & Biceps",
+     "exercises": [
+      {
+       "name": "LAT PULLDOWN",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL BENT OVER ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "REVERSE PEC DECK",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "EZ BAR CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Legs & Abs #2",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED LEG CURL",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "HANGING LEG RAISE",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 20,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Shoulders & Arms",
+     "exercises": [
+      {
+       "name": "DUMBBELL SEATED SHOULDER PRESS",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "CABLE LATERAL RAISE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "BENT OVER REVERSE DUMBBELL FLYE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL FLOOR PRESS",
+       "sets": 2,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "HAMMER CURL",
+       "sets": 2,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Chest & Triceps",
+     "exercises": [
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "MACHINE INCLINE CHEST PRESS",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "PEC DECK",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CABLE TRICEP KICKBACK",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Legs & Abs #1",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "GOBLET SQUAT",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL SINGLE-LEG HIP THRUST",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG PRESS",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "BICYCLE CRUNCH",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Back & Biceps",
+     "exercises": [
+      {
+       "name": "LAT PULLDOWN",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL BENT OVER ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "REVERSE PEC DECK",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "EZ BAR CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Legs & Abs #2",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED LEG CURL",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "HANGING LEG RAISE",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 20,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Shoulders & Arms",
+     "exercises": [
+      {
+       "name": "DUMBBELL SEATED SHOULDER PRESS",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "CABLE LATERAL RAISE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "BENT OVER REVERSE DUMBBELL FLYE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL FLOOR PRESS",
+       "sets": 2,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "HAMMER CURL",
+       "sets": 2,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Chest & Triceps",
+     "exercises": [
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "MACHINE INCLINE CHEST PRESS",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "PEC DECK",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CABLE TRICEP KICKBACK",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Legs & Abs #1",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "GOBLET SQUAT",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL SINGLE-LEG HIP THRUST",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG PRESS",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "BICYCLE CRUNCH",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Back & Biceps",
+     "exercises": [
+      {
+       "name": "LAT PULLDOWN",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL BENT OVER ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "REVERSE PEC DECK",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "EZ BAR CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Legs & Abs #2",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED LEG CURL",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "HANGING LEG RAISE",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 20,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Shoulders & Arms",
+     "exercises": [
+      {
+       "name": "DUMBBELL SEATED SHOULDER PRESS",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "CABLE LATERAL RAISE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "BENT OVER REVERSE DUMBBELL FLYE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL FLOOR PRESS",
+       "sets": 2,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "HAMMER CURL",
+       "sets": 2,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ],
+   [
+    {
+     "title": "Chest & Triceps",
+     "exercises": [
+      {
+       "name": "BARBELL BENCH PRESS",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "MACHINE INCLINE CHEST PRESS",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "PEC DECK",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "ASSISTED DIP",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "CABLE TRICEP KICKBACK",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Legs & Abs #1",
+     "exercises": [
+      {
+       "name": "DEADLIFT",
+       "sets": 3,
+       "reps": 5,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "GOBLET SQUAT",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL SINGLE-LEG HIP THRUST",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "LEG PRESS",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "LYING LEG CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "BICYCLE CRUNCH",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Back & Biceps",
+     "exercises": [
+      {
+       "name": "LAT PULLDOWN",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "DUMBBELL ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "BARBELL BENT OVER ROW",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "REVERSE PEC DECK",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "EZ BAR CURL",
+       "sets": 3,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Legs & Abs #2",
+     "exercises": [
+      {
+       "name": "BACK SQUAT",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "BARBELL HIP THRUST",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "ROMANIAN DEADLIFT",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        2,
+        3
+       ]
+      },
+      {
+       "name": "SEATED LEG CURL",
+       "sets": 3,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "STANDING CALF RAISE",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "HANGING LEG RAISE",
+       "sets": 3,
+       "reps": 6,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "MACHINE SEATED HIP ABDUCTION",
+       "sets": 3,
+       "reps": 20,
+       "unit": "reps",
+       "rpe": 9,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Shoulders & Arms",
+     "exercises": [
+      {
+       "name": "DUMBBELL SEATED SHOULDER PRESS",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        3,
+        4
+       ]
+      },
+      {
+       "name": "CABLE LATERAL RAISE",
+       "sets": 3,
+       "reps": 10,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "BENT OVER REVERSE DUMBBELL FLYE",
+       "sets": 3,
+       "reps": 12,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "DUMBBELL FLOOR PRESS",
+       "sets": 2,
+       "reps": 15,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      },
+      {
+       "name": "HAMMER CURL",
+       "sets": 2,
+       "reps": 8,
+       "unit": "reps",
+       "rpe": 8,
+       "rest": [
+        1,
+        2
+       ]
+      }
+     ]
+    }
+   ]
+  ]
+ }
+}
