@@ -156,21 +156,22 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
         transition={hit ? { duration: 0.38, ease: 'easeOut' } : { duration: 0 }}
       >
         <div className="streak-splash-flame">
-          {/* ambient light, far beyond the glow: barely there while unlit, fills the screen once the streak is lit */}
+          {/* ambient light, far beyond the glow: none while the flame is unlit (an unlit flame gives no light),
+            fills the screen once the streak is lit */}
           <motion.div
             className="streak-splash-ambient"
             initial={false}
-            animate={{ opacity: !shown ? 0 : hit ? 1 : lit ? 0.55 : 0.12 }}
+            animate={{ opacity: !shown ? 0 : hit ? 1 : lit ? 0.55 : 0 }}
             transition={!shown ? { duration: 0 } : hit ? { duration: 0.9, ease: easeOut } : { duration: 0.9, ease: easeOut, delay: FIRE_AT }}
           >
             <motion.div className="streak-splash-glow-pulse" animate={ambientPulse} transition={AMBIENT_LAG} />
           </motion.div>
-        {/* glow: faint while unlit, flares out on the hit and stays bigger */}
+        {/* glow: none while unlit, flares out on the hit and stays bigger */}
           <motion.div
             className="streak-splash-glow"
             initial={false}
             animate={{
-              opacity: !shown ? 0 : hit ? 1 : lit ? 0.6 : 0.18,
+              opacity: !shown ? 0 : hit ? 1 : lit ? 0.6 : 0,
               transform: !shown ? tf(0, 0, 0.5) : hit ? [tf(0, 0, 1), tf(0, 0, 2.1), tf(0, 0, 1.45)] : tf(0, 0, 1),
             }}
             transition={!shown ? { duration: 0 } : hit ? { duration: 0.9, ease: easeOut } : { duration: 0.7, ease: easeOut, delay: FIRE_AT }}

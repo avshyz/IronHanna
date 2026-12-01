@@ -12,10 +12,17 @@ const FIRE_AT = 0.25 // the screen has faded; the flame pops in
 const NUMBER_AT = 0.8 // …then the streak it stands for
 const FREEZE_AT = 2.1 // …a breather, then the cold hits
 const SUB_AT = FREEZE_AT + 0.85 // "frozen this week" under it
-const OUT_AT = 4.3 // fade back to the screen underneath
+const OUT_AT = 6.9 // …time to take it in, then fade back to the screen underneath (a tap closes it at once)
 const FADE = 0.35
 
 const ICE = ['#64d2ff', '#ffffff', '#b8ecff', '#8fdcff']
+
+// Once frozen, the cold breathes the way the fire flickered, only slower and calmer: the snowflake swells
+// first, the blue glow answers a moment later and the ambient light a moment after that — the same stagger.
+const CHILL = { duration: 2.2, ease: 'easeInOut', repeat: Infinity } as const
+const CHILL_GLOW = { ...CHILL, delay: 0.14 } as const
+const CHILL_AMBIENT = { ...CHILL, delay: 0.3 } as const
+const flakeBreath = { transform: ['scale(1)', 'scale(1.06)', 'scale(0.985)', 'scale(1.035)', 'scale(1)'] }
 
 /**
  * The beat after a streak freeze is approved: everything fades to black, the flame and the streak appear as
@@ -100,7 +107,7 @@ export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => v
             <motion.div className="streak-splash-glow-pulse" animate={ambientPulse} transition={AMBIENT_LAG} />
           </motion.div>
           <motion.div className="streak-splash-ambient freeze" initial={false} animate={{ opacity: frozen ? 1 : 0 }} transition={frozen ? { duration: 0.9, ease: easeOut, delay: 0.2 } : { duration: 0 }}>
-            <div className="streak-splash-glow-pulse" style={{ transform: 'scale(2.6)' }} />
+            <motion.div className="streak-splash-glow-pulse" animate={ambientPulse} transition={CHILL_AMBIENT} />
           </motion.div>
           {/* the warm glow dies as the cold one flares up in its place */}
           <motion.div
@@ -118,7 +125,7 @@ export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => v
             animate={{ opacity: frozen ? 1 : 0, transform: frozen ? [tf(0, 0, 0.8), tf(0, 0, 1.9), tf(0, 0, 1.35)] : tf(0, 0, 0.8) }}
             transition={frozen ? { duration: 1, ease: easeOut, delay: 0.2 } : { duration: 0 }}
           >
-            <div className="streak-splash-glow-pulse" />
+            <motion.div className="streak-splash-glow-pulse" animate={glowPulse} transition={CHILL_GLOW} />
           </motion.div>
           {/* the flame pops in; when the cold hits it shivers, then shrinks away as it turns */}
           <motion.div
@@ -156,9 +163,11 @@ export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => v
                 : { duration: 0 }
             }
           >
-            {/* …and then turns, very slowly */}
-            <motion.div className="freeze-flake-turn" animate={{ transform: ['rotate(0deg)', 'rotate(360deg)'] }} transition={{ duration: 28, ease: 'linear', repeat: Infinity }}>
-              <IconSnowflake size={124} />
+            {/* …then it breathes (the glow and the ambient light follow it, a beat behind) and turns, very slowly */}
+            <motion.div className="freeze-flake-turn" animate={flakeBreath} transition={CHILL}>
+              <motion.div className="freeze-flake-turn" animate={{ transform: ['rotate(0deg)', 'rotate(360deg)'] }} transition={{ duration: 28, ease: 'linear', repeat: Infinity }}>
+                <IconSnowflake size={124} />
+              </motion.div>
             </motion.div>
           </motion.div>
           {frozen && (
