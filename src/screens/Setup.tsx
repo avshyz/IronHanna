@@ -3,13 +3,21 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { PROGRAM_IDS, PROGRAM_META, PROGRAMS, TOTAL_WEEKS, type ProgramId } from '../data'
 import { IconCheck } from '../components/Icons'
-import { LogoMark } from '../components/Brand'
+import { LogoMark, logoIntro } from '../components/Brand'
 import { Btn, Screen } from '../components/UI'
 import { actions, getState } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
 import { debug } from '../lib/debug'
 import { easeOut, enter, moveUI, riseIn, tf } from '../lib/motion'
+
+/** ms after launch when the brand leaves the middle of the screen: logo + name built, then a short hold */
+const RISE_AT = Math.round((logoIntro.builtAt + 0.28) * 1000)
+const RISE_MS = riseIn.duration * 1000
+/** logo size in the header (px) */
+const LOGO = 34
+/** on-screen moves between two resting places: gentle ease-in-out */
+const easeInOutSoft = [0.45, 0, 0.25, 1] as const
 
 export type SetupMode = 'first' | 'week' | 'path'
 
@@ -25,7 +33,7 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
   const [program, setProgram] = useState<ProgramId | null>(s.program)
   const switching = mode === 'path' && s.program != null
   // very first launch: the logo plays big in the middle, then rises into the header and the week picker fades in
-  const [intro, setIntro] = useState<'logo' | 'rise' | 'done'>(() => (firstRun && s.week == null && step === 'week' ? 'logo' : 'done'))
+  const [intro, setIntro] = useState<'logo' | 'name' | 'rise' | 'done'>(() => (firstRun && s.week == null && step === 'week' ? 'logo' : 'done'))
   const headRef = useRef<HTMLDivElement>(null)
   // the week pill sits in the grid and is moved (transform) onto the selected cell
   const gridRef = useRef<HTMLDivElement>(null)
@@ -42,7 +50,18 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
     ro.observe(grid)
     return () => ro.disconnect()
   }, [week, step])
-  const [lift, setLift] = useState({ x: 0, y: 0 })
+  // where the brand sits while it plays in the middle: `xLogo` centres the logo on its own (while it builds),
+  // `x` centres logo + name together (once the name is there)
+  const [lift, setLift] = useState({ x: 0, xLogo: 0, y: 0 })
+  // the intro is a one-time flourish, never a wait: a tap anywhere jumps straight to the finished screen
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([])
+  const [skipped, setSkipped] = useState(false)
+  const skip = () => {
+    timers.current.forEach(clearTimeout)
+    setSkipped(true)
+    setStarted(true)
+    setIntro('done')
+  }
   useLayoutEffect(() => {
     if (intro !== 'logo' || !headRef.current) return
     // how far the header sits above the middle of the screen — the logo starts there
@@ -50,16 +69,18 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
     const r = el.getBoundingClientRect()
     const parentW = el.parentElement?.clientWidth ?? r.width
     // centre it horizontally at 1.6× (scaling from its left edge) and vertically a bit above the middle
-    setLift({ x: (parentW - el.offsetWidth * 1.6) / 2, y: window.innerHeight / 2 - (r.top + r.height / 2) - 40 })
-    // both phases scheduled once, up front (keying this effect on `intro` cancelled the second timer)
-    // the logo finishes loading its plates at ~0.93s; hold a beat, then rise
-    const t1 = setTimeout(() => setIntro('rise'), 1250 * debug.slow)
-    // the spring has settled by ~0.7s; the rest of the screen comes in after that
-    const t2 = setTimeout(() => setIntro('done'), (1250 + 700) * debug.slow)
-    return () => {
-      clearTimeout(t1)
-      clearTimeout(t2)
-    }
+    setLift({
+      x: (parentW - el.offsetWidth * 1.6) / 2,
+      xLogo: (parentW - LOGO * 1.6) / 2,
+      y: window.innerHeight / 2 - (r.top + r.height / 2) - 40,
+    })
+    // both phases scheduled once, up front (keying this effect on `intro` cancelled the second timer):
+    // the logo + name finish building, a short hold, the brand rises, then the rest of the screen comes in
+    const t0 = setTimeout(() => setIntro('name'), logoIntro.nameAt * 1000 * debug.slow)
+    const t1 = setTimeout(() => setIntro('rise'), RISE_AT * debug.slow)
+    const t2 = setTimeout(() => setIntro('done'), (RISE_AT + RISE_MS) * debug.slow)
+    timers.current = [t0, t1, t2]
+    return () => timers.current.forEach(clearTimeout)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   // the rest of the screen waits until the brand has finished rising into place
@@ -81,7 +102,7 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
     animate: revealed
       ? { opacity: 1, transform: 'translate3d(0, 0px, 0)', transitionEnd: { transform: 'none' } }
       : { opacity: 0, transform: 'translate3d(0, 12px, 0)' },
-    transition: revealed ? { duration: 0.35, ease: easeOut, delay: Math.min(i * 0.04, 0.3) } : { duration: 0 },
+    transition: revealed ? { duration: 0.45, ease: easeOut, delay: i * 0.09 } : { duration: 0 },
   })
 
   const finish = () => {
@@ -120,6 +141,7 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
   return (
     // onboarding carries the brand instead of a nav title; from Settings the bar still says what you're changing
     <Screen title={firstRun ? '' : step === 'week' ? 'Week' : 'Path'} back={back} bottom={bottom}>
+      {intro !== 'done' && <div aria-hidden onPointerDown={skip} style={{ position: 'fixed', inset: 0, zIndex: 50 }} />}
       {/* the brand stays put above every onboarding step, until Home (which carries it in its title) */}
       {firstRun && (
         <div style={{ margin: '2px 0 18px' }}>
@@ -130,20 +152,21 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
           className="brand"
           initial={false}
           // one transform string + a cubic-bezier with overshoot → runs on the compositor on iPhone
-          animate={{ transform: intro === 'logo' ? tf(lift.x, lift.y, 1.6) : tf(0, 0, 1) }}
-          // placed in the middle instantly; only the rise is animated: a clear but single overshoot, then it settles
-          transition={intro === 'logo' ? { duration: 0 } : riseIn}
+          // logo alone in the middle → slides left to make room as the name fades in → rises into the header
+          animate={{ transform: intro === 'logo' ? tf(lift.xLogo, lift.y, 1.6) : intro === 'name' ? tf(lift.x, lift.y, 1.6) : tf(0, 0, 1) }}
+          transition={intro === 'logo' ? { duration: 0 } : intro === 'name' ? { duration: logoIntro.nameFor + 0.1, ease: easeInOutSoft } : riseIn}
           style={{ originX: 0, originY: 0.5 }}
         >
           {/* same size, type and position as Home's title, so the hand-off to Home needs no animation at all */}
-          <motion.span className="title-lockup large-title" style={{ margin: 0 }}>
-            <LogoMark size={34} shown={started} />
+          <motion.span key={skipped ? 'final' : 'intro'} className="title-lockup large-title" style={{ margin: 0 }}>
+            <LogoMark size={LOGO} shown={started} tilted={intro === 'done'} />
             <motion.span
               initial={false}
-              animate={started ? { opacity: 1, transform: tf(0) } : { opacity: 0, transform: tf(-8) }}
-              // the name is the next beat after the last plate (0.36 + 4 × 0.075s): staggered start, and it lands
-              // together with the finished logo (~0.95s) instead of competing with the plates
-              transition={started ? { duration: 0.3, ease: easeOut, delay: 0.66 } : { duration: 0 }}
+              // order: plates load → the logo slides left as the name fades in beside it → the brand rises →
+              // the bar tilts as the page content comes in
+              animate={{ opacity: intro === 'logo' ? 0 : 1 }}
+              // fades in over the second half of the slide — by then the whole word is on screen
+              transition={intro === 'logo' ? { duration: 0 } : { duration: logoIntro.nameFor - 0.1, ease: easeOut, delay: 0.22 }}
             >
               IronHanna
             </motion.span>
@@ -225,9 +248,8 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
                       setProgram(id)
                     }}
                   >
-                    <span className="days-chip" style={sel ? { background: 'var(--accent)', color: 'var(--accent-ink)' } : undefined}>
-                      {PROGRAM_META[id].days} days a week
-                    </span>
+                    {/* selection is a colour change only (background + text), eased in CSS */}
+                    <span className={`days-chip ${sel ? 'selected' : ''}`}>{PROGRAM_META[id].days} days a week</span>
                     <span className="grow cell-title" style={{ fontWeight: 600 }}>
                       {PROGRAMS[id].name}
                     </span>

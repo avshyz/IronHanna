@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion'
-import { easeOut } from '../lib/motion'
+import { easeOut, popIn } from '../lib/motion'
 
-// The home-screen icon's geometry, on its 512 grid.
+// The home-screen icon's geometry, on its 512 grid (before the 45° tilt).
 // Plates in loading order — inner left, inner right, outer left, outer right (left, right, left, right):
 // [x, y, width, height, radius, slide-in offset from beyond the bar's end]
 const PLATES: [number, number, number, number, number, number][] = [
@@ -11,21 +11,39 @@ const PLATES: [number, number, number, number, number, number][] = [
   [372, 176, 44, 160, 14, 68],
 ]
 // the handle runs the full width behind the plates (in the icon only its middle shows)
-const BAR = [96, 242, 320, 28, 10] as const
+const HANDLE = [96, 242, 320, 28, 10] as const
+/** the finished mark is tilted 45° to the left */
+const TILT = -45
 
-const BAR_AT = 0.1 // s — the handle appears first…
-const PLATES_AT = 0.36 // …then the plates go on, one after the other
-const PLATE_GAP = 0.075
+const BAR_AT = 0.12 // s — the handle appears first…
+const BAR = 0.4
+const PLATES_AT = 0.5 // …then the plates go on, one clear beat after the other…
+const PLATE_GAP = 0.13
+const PLATE = 0.4
+const NAME_AT = PLATES_AT + 4 * PLATE_GAP // …and the name comes in as the next beat after the last plate
+const NAME = 0.4
+const HOIST = 0.5 // the tilt, whenever the owner asks for it
 /** a plate slides on fast and stops with a small knock (~3% past, then back) */
 const slideOn = [0.3, 1.3, 0.5, 1] as const
 
+/** When the intro's beats land (seconds from `shown`), for whoever choreographs around the logo. */
+export const logoIntro = {
+  /** the wordmark next to the logo should start here and take `nameFor` */
+  nameAt: NAME_AT,
+  nameFor: NAME,
+  /** handle, plates and name have all landed (the tilt is separate — see `tilted`) */
+  builtAt: Math.max(NAME_AT + NAME, PLATES_AT + 3 * PLATE_GAP + PLATE),
+} as const
+
 /**
- * The app mark (same as the home-screen icon): a dumbbell. Going from hidden to `shown`, the handle appears
- * and the plates are slid onto it — left, right, left, right — like loading a bar.
+ * The app mark (same as the home-screen icon): a dumbbell, tilted 45° left. Going from hidden to `shown`,
+ * the handle appears and the plates are slid onto it — left, right, left, right — like loading a bar.
+ * The tilt is its own move: the bar is hoisted when `tilted` turns true (onboarding does that once the brand
+ * has risen into the header, as the page content comes in).
  * Built from plain boxes, not SVG: Motion can only animate SVG shapes in JS on the main thread, while HTML
  * boxes with transform/opacity + cubic-bezier easing run on the compositor (smooth on iPhone).
  */
-export function LogoMark({ size, shown = true }: { size: number; shown?: boolean }) {
+export function LogoMark({ size, shown = true, tilted = true }: { size: number; shown?: boolean; tilted?: boolean }) {
   const u = size / 512
   const box = (x: number, y: number, w: number, h: number, r: number) =>
     ({ position: 'absolute', left: x * u, top: y * u, width: w * u, height: h * u, borderRadius: r * u, background: '#d4ff3a' }) as const
@@ -38,25 +56,33 @@ export function LogoMark({ size, shown = true }: { size: number; shown?: boolean
         animate={shown ? { opacity: 1, transform: 'scale(1)' } : { opacity: 0, transform: 'scale(0.9)' }}
         transition={shown ? { duration: 0.3, ease: easeOut } : off}
       />
-      {/* the handle: opens out from the middle, under where the plates will sit */}
+      {/* the dumbbell: loaded level; hoisted 45° to the left (a little past, and back) when `tilted` */}
       <motion.span
-        style={box(...BAR)}
+        style={{ position: 'absolute', inset: 0 }}
         initial={false}
-        animate={shown ? { opacity: 1, transform: 'scaleX(1)' } : { opacity: 0, transform: 'scaleX(0.2)' }}
-        transition={shown ? { duration: 0.3, ease: easeOut, delay: BAR_AT } : off}
-      />
-      {PLATES.map(([x, y, w, h, r, from], i) => {
-        const delay = PLATES_AT + i * PLATE_GAP
-        return (
-          <motion.span
-            key={i}
-            style={box(x, y, w, h, r)}
-            initial={false}
-            animate={shown ? { opacity: 1, transform: 'translate3d(0px, 0, 0)' } : { opacity: 0, transform: `translate3d(${from * u}px, 0, 0)` }}
-            transition={shown ? { transform: { duration: 0.34, ease: slideOn, delay }, opacity: { duration: 0.1, ease: easeOut, delay } } : off}
-          />
-        )
-      })}
+        animate={{ transform: shown && tilted ? `rotate(${TILT}deg)` : 'rotate(0deg)' }}
+        transition={shown && tilted ? { ...popIn, duration: HOIST } : off}
+      >
+        {/* the handle: opens out from the middle, under where the plates will sit */}
+        <motion.span
+          style={box(...HANDLE)}
+          initial={false}
+          animate={shown ? { opacity: 1, transform: 'scaleX(1)' } : { opacity: 0, transform: 'scaleX(0.2)' }}
+          transition={shown ? { duration: BAR, ease: easeOut, delay: BAR_AT } : off}
+        />
+        {PLATES.map(([x, y, w, h, r, from], i) => {
+          const delay = PLATES_AT + i * PLATE_GAP
+          return (
+            <motion.span
+              key={i}
+              style={box(x, y, w, h, r)}
+              initial={false}
+              animate={shown ? { opacity: 1, transform: 'translate3d(0px, 0, 0)' } : { opacity: 0, transform: `translate3d(${from * u}px, 0, 0)` }}
+              transition={shown ? { transform: { duration: PLATE, ease: slideOn, delay }, opacity: { duration: 0.12, ease: easeOut, delay } } : off}
+            />
+          )
+        })}
+      </motion.span>
     </span>
   )
 }

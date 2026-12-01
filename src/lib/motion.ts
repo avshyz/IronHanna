@@ -7,7 +7,7 @@ export const easeDrawer = [0.32, 0.72, 0, 1] as const
 // NO SPRINGS on anything the browser can composite. Motion compiles a spring into a `linear(…)` easing,
 // and WebKit (every iPhone browser) refuses to hardware-accelerate `linear()` — the animation then runs on
 // the main thread, where it stutters with every tap. Verified in the iOS simulator with a frozen main
-// thread (public/accel-test.html): cubic-bezier tweens keep moving, springs stop dead. So "springy"
+// thread (dev-tools/accel-test.html): cubic-bezier tweens keep moving, springs stop dead. So "springy"
 // motion here is a cubic-bezier with overshoot (y > 1), which WebKit hands to Core Animation.
 
 /** UI state changes (pills, toggles, chevrons): quick start, soft landing, no overshoot */
@@ -18,7 +18,7 @@ export const springGesture = { type: 'spring', duration: 0.5, bounce: 0.32 } as 
 /** rare celebration moments only: pops past its size by ~7% and settles */
 export const popIn = { duration: 0.5, ease: [0.3, 1.45, 0.5, 1] } as const
 /** the onboarding brand rising into the header: thrown, ~4% overshoot, one settle */
-export const riseIn = { duration: 0.7, ease: [0.25, 1.35, 0.5, 1] } as const
+export const riseIn = { duration: 0.8, ease: [0.25, 1.35, 0.5, 1] } as const
 
 /** press feedback: fast, subtle */
 export const press = { duration: 0.12, ease: easeOut } as const

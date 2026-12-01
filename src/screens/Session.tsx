@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, type Variants } from 'framer-motion'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { formatRest, metaFor, prettyName, PROGRAMS, youtubeUrl, type Exercise } from '../data'
 import { SUBS } from '../data/subs'
@@ -858,6 +858,23 @@ function ExerciseCard({
  * Weight is always stored in your base unit (Settings). `alt` shows/edits it in the other unit
  * for a machine labelled differently — converted on the fly, never saved as a preference.
  */
+type FigKind = 'roll' | 'unit'
+const FIG_REST = 'translate3d(0, 0px, 0) scale(1)'
+const FIG_ABOVE = 'translate3d(0, -40px, 0) scale(1)' // ≈ the stepper roll's travel (1.1em of the 36px digits)
+const FIG_SMALL = 'translate3d(0, 0px, 0) scale(0.94)'
+/** the weight (number + unit) */
+const figureVariants: Variants = {
+  enter: (kind: FigKind) => ({ opacity: 0, transform: kind === 'roll' ? FIG_ABOVE : FIG_SMALL }),
+  center: (kind: FigKind) => ({ opacity: 1, transform: FIG_REST, transition: { duration: kind === 'roll' ? 0.32 : 0.25, ease: easeOut } }),
+  exit: (kind: FigKind) => ({ opacity: 0, transform: kind === 'roll' ? FIG_ABOVE : FIG_SMALL, transition: { duration: kind === 'roll' ? 0.24 : 0.15, ease: easeOut } }),
+}
+/** "Tap to set": never moves, only fades — a beat late when the number is rolling away */
+const placeholderVariants: Variants = {
+  enter: { opacity: 0, transform: FIG_REST },
+  center: (kind: FigKind) => ({ opacity: 1, transform: FIG_REST, transition: { duration: 0.22, ease: easeOut, delay: kind === 'roll' ? 0.08 : 0 } }),
+  exit: { opacity: 0, transform: FIG_REST, transition: { duration: 0.15, ease: easeOut } },
+}
+
 function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
   const weight = useStore((s) => s.weights[name])
   const base = useStore((s) => s.unit)
@@ -869,6 +886,12 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const value = weight ? toShown(weight) : undefined
+  // did this render add/remove the weight (→ roll) or only change how it's shown (→ cross-fade)?
+  const hadValue = useRef(!!value)
+  const figKind: FigKind = hadValue.current !== !!value ? 'roll' : 'unit'
+  useEffect(() => {
+    hadValue.current = !!value
+  })
 
   const bump = (d: number) => {
     haptic('rigid')
@@ -899,16 +922,19 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
           }}
           aria-label={value ? `Weight ${value} ${shown}, tap to type` : 'Tap to type a weight'}
         >
-          {/* empty ⇄ number and kg ⇄ lb both cross-fade in place (no layout shuffling); +/- only rolls the number */}
+          {/* +/- rolls the number. Getting a first weight (or dropping back to none) rolls the whole figure in
+              from / out to the top like one more step of that roll, while the placeholder just fades.
+              Switching kg ⇄ lb cross-fades in place. */}
           <span className="stepper-figure-slot">
-            <AnimatePresence initial={false}>
+            <AnimatePresence initial={false} custom={figKind}>
               <motion.span
                 key={value ? shown : `empty-${shown}`}
                 className="stepper-figure"
-                initial={{ opacity: 0, transform: 'scale(0.94)' }}
-                animate={{ opacity: 1, transform: 'scale(1)' }}
-                exit={{ opacity: 0, transform: 'scale(0.94)', transition: { duration: 0.15, ease: easeOut } }}
-                transition={{ duration: 0.25, ease: easeOut }}
+                custom={figKind}
+                variants={value ? figureVariants : placeholderVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
               >
                 {value ? (
                   // the figure fills the field; this row keeps ≈, number and unit on one baseline

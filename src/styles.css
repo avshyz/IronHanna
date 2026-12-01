@@ -309,8 +309,9 @@ button.cell:active { background: var(--surface-3); transition: none; }
   color: var(--accent);
   font-size: 13px;
   font-weight: 600;
-  transition: background 0.2s cubic-bezier(0.23, 1, 0.32, 1), color 0.2s cubic-bezier(0.23, 1, 0.32, 1);
+  transition: background-color 0.3s cubic-bezier(0.23, 1, 0.32, 1), color 0.3s cubic-bezier(0.23, 1, 0.32, 1);
 }
+.days-chip.selected { background-color: var(--accent); color: var(--accent-ink); }
 
 .nudge {
   display: flex;
@@ -394,8 +395,7 @@ button.cell:active { background: var(--surface-3); transition: none; }
   bottom: 0;
   z-index: 20;
   padding: 10px 16px calc(var(--safe-b) + 10px);
-  background: rgba(0, 0, 0, 0.94); /* solid, no backdrop blur — see .navbar-bg */
-  border-top: 0.5px solid var(--line);
+  background: rgba(0, 0, 0, 0.94); /* solid, no backdrop blur — see .navbar-bg; and no hairline on top */
 }
 .toolbar-float {
   position: absolute;

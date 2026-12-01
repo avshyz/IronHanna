@@ -228,35 +228,6 @@ export function BarChart({
             />
           )
         })}
-      {/* the bars themselves are HTML layered over the SVG so their grow-in is a compositor-only scaleY:
-          each starts empty and shoots up (ease-in-out with a little overshoot), staggered left to right */}
-      {width > 0 &&
-        bars.map((b, i) => {
-          const h = max > 0 ? (b.value / max) * ih : 0
-          if (h <= 0) return null
-          const isHi = i === highlight
-          return (
-            <motion.div
-              key={i}
-              aria-hidden
-              style={{
-                position: 'absolute',
-                left: i * (bw + gap),
-                top: top + ih - h,
-                width: bw,
-                height: h,
-                borderRadius: 4,
-                background: isHi || active === i ? 'var(--accent)' : 'rgba(212,255,58,.55)',
-                transformOrigin: '50% 100%',
-                pointerEvents: 'none',
-              }}
-              // driven by `grown`, not `initial`: the tab switcher's AnimatePresence initial={false} would skip it
-              initial={false}
-              animate={{ transform: grown ? 'scaleY(1)' : 'scaleY(0)' }}
-              transition={grown ? { duration: 0.6, ease: [0.65, 0, 0.35, 1.35], delay: 0.1 + i * 0.06 } : { duration: 0 }}
-            />
-          )
-        })}
       {active != null && width > 0 && (
         <div className="chart-tip" style={{ left: Math.min(Math.max(active * (bw + gap) + bw / 2, 56), width - 56), top: top + ih - (max ? (bars[active].value / max) * ih : 0) }}>
           {bars[active].tip}
