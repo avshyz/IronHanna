@@ -2,12 +2,12 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Fragment, useState } from 'react'
 import type { Nav } from '../App'
 import { estimateMinutes, PROGRAM_IDS, PROGRAM_META, PROGRAMS, TOTAL_WEEKS, type ProgramId } from '../data'
-import { bodyFocusFor, IconBack, IconChevron, IconList } from '../components/Icons'
+import { bodyFocusFor, IconBack, IconChevron, IconList, IconPencil } from '../components/Icons'
 import { SwipeRow } from '../components/SwipeRow'
 import { WeekRow, type WeekRowData } from '../components/WeekRow'
-import { WorkoutPreviewSheet } from '../components/WorkoutPreview'
+import { WorkoutSheet, type WorkoutTarget } from '../components/WorkoutSheet'
 import { Btn, RollingNumber, Screen } from '../components/UI'
-import { actions, getState, lastProgram, useStore } from '../store'
+import { actions, getState, lastProgram, plannedWorkout, routineChanges, useStore } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
 import { useStartWorkout } from '../lib/useStartWorkout'
@@ -19,7 +19,9 @@ export function Picker({ nav }: { nav: Nav }) {
   const session = useStore((s) => s.session)
   const completed = useStore((s) => s.completed)
   const [weekDir, setWeekDir] = useState(1)
-  const [preview, setPreview] = useState<{ program: ProgramId; day: number; again?: boolean } | null>(null)
+  const [preview, setPreview] = useState<WorkoutTarget | null>(null)
+  useStore((s) => s.routines)
+  useStore((s) => s.pins)
   // other routines stay tucked away unless you're mid-workout in one of them
   const [showOthers, setShowOthers] = useState(() => !!session && session.program !== lastProgram(getState()))
 
@@ -132,6 +134,9 @@ export function Picker({ nav }: { nav: Nav }) {
                 <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
                   {days.map((d, i) => {
                     const isDone = done.includes(i)
+                    const planned = plannedWorkout(program, week, i, getState())
+                    const c = routineChanges(program, i)
+                    const edited = c.added + c.swapped > 0 || c.reordered
                     const active = !!session && session.program === program && session.week === week && session.day === i
                     const next = si === 0 && !session && i === days.findIndex((_, j) => !done.includes(j))
                     const row: WeekRowData = {
@@ -140,10 +145,11 @@ export function Picker({ nav }: { nav: Nav }) {
                       day: i,
                       title: d.title,
                       state: isDone ? 'done' : active ? 'active' : next ? 'next' : 'todo',
-                      sub: active ? 'In progress' : `${d.exercises.length} exercises · ~${estimateMinutes(d)} min${isDone ? ' · Done' : ''}`,
+                      sub: active ? 'In progress' : `${planned.exercises.length} exercises · ~${estimateMinutes(planned)} min${isDone ? ' · Done' : edited ? ' · edited' : ''}`,
                       focus: bodyFocusFor(d.title),
                     }
                     const peek = { label: 'Exercises', icon: <IconList size={18} />, tone: 'accent' as const, onPress: () => setPreview({ program, day: i, again: isDone }) }
+                    const edit = { label: 'Edit', icon: <IconPencil size={18} />, tone: 'added' as const, onPress: () => setPreview({ program, day: i, again: isDone, edit: true }) }
                     return (
                       <SwipeRow
                         key={row.key}
@@ -153,7 +159,7 @@ export function Picker({ nav }: { nav: Nav }) {
                           else choose(program, i)
                         }}
                         leading={peek}
-                        trailing={peek}
+                        trailing={active ? peek : [peek, edit]}
                       >
                         <WeekRow row={row} />
                       </SwipeRow>
@@ -169,7 +175,7 @@ export function Picker({ nav }: { nav: Nav }) {
         </motion.div>
       </AnimatePresence>
 
-      <WorkoutPreviewSheet target={preview} week={week} onClose={() => setPreview(null)} onStart={choose} />
+      <WorkoutSheet target={preview} week={week} onClose={() => setPreview(null)} onStart={choose} />
       {confirmSheet}
     </Screen>
   )

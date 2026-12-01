@@ -1,5 +1,5 @@
 import raw from './program.json'
-import { ALT_PARENT, guessEquip } from './subs'
+import { ALT_PARENT, guessEquip, SUBS } from './subs'
 
 export type ProgramId = 'fullbody' | 'upperlower' | 'bodypart'
 
@@ -141,4 +141,67 @@ export function estimateMinutes(w: Workout): number {
     return acc + e.sets * 40 + (e.sets - 1) * rest + 60
   }, 0)
   return Math.round(secs / 60 / 5) * 5
+}
+
+/* ---------------------------------------------------------------- adding exercises to a workout */
+
+/** body parts the exercise picker is sorted by, built on each exercise's muscles (its first, main muscle) */
+export const BODY_PARTS = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core'] as const
+export type BodyPart = (typeof BODY_PARTS)[number] | 'Other'
+
+const PART_OF_MUSCLE: Record<string, BodyPart> = {
+  Chest: 'Chest',
+  'Upper chest': 'Chest',
+  Lats: 'Back',
+  'Upper back': 'Back',
+  'Mid back': 'Back',
+  Back: 'Back',
+  Shoulders: 'Shoulders',
+  'Front delts': 'Shoulders',
+  'Side delts': 'Shoulders',
+  'Rear delts': 'Shoulders',
+  Biceps: 'Arms',
+  Triceps: 'Arms',
+  Forearms: 'Arms',
+  Quads: 'Legs',
+  Hamstrings: 'Legs',
+  Glutes: 'Legs',
+  Calves: 'Legs',
+  Abs: 'Core',
+  Obliques: 'Core',
+  Core: 'Core',
+}
+
+export function bodyPartOf(name: string): BodyPart {
+  return PART_OF_MUSCLE[metaFor(name).muscles[0] ?? ''] ?? 'Other'
+}
+
+/** every exercise the app knows: all three routines' exercises plus the book's substitutes */
+export const ALL_EXERCISES: string[] = (() => {
+  const names = new Set<string>()
+  for (const prog of Object.values(PROGRAMS)) for (const week of prog.weeks) for (const w of week) for (const e of w.exercises) names.add(e.name)
+  for (const alts of Object.values(SUBS)) for (const alt of alts) names.add(alt.name)
+  return [...names].sort((a, b) => prettyName(a).localeCompare(prettyName(b)))
+})()
+
+const DEFAULT_PRESCRIPTION: Omit<Exercise, 'name'> = { sets: 3, reps: 12, unit: 'reps', rpe: 8, rest: [1, 2] }
+
+/**
+ * Sets, reps and rest for an exercise added to a workout. If the program prescribes it anywhere, use that
+ * (this week's prescription first, so it progresses with the weeks); a substitute borrows the exercise it
+ * stands in for; anything else gets 3 × 12 with 1–2 min rest.
+ */
+export function prescriptionFor(name: string, program: ProgramId, week: number): Exercise {
+  const find = (n: string): Exercise | undefined => {
+    const order = [program, ...PROGRAM_IDS.filter((p) => p !== program)]
+    for (const p of order) {
+      const weeks = PROGRAMS[p].weeks
+      // this week first, then the nearest weeks
+      const byDistance = weeks.map((_, i) => i).sort((a, b) => Math.abs(a - (week - 1)) - Math.abs(b - (week - 1)))
+      for (const i of byDistance) for (const w of weeks[i]) for (const e of w.exercises) if (e.name === n) return e
+    }
+    return undefined
+  }
+  const hit = find(name) ?? (ALT_PARENT[name] ? find(ALT_PARENT[name]) : undefined)
+  return { ...(hit ?? DEFAULT_PRESCRIPTION), name }
 }

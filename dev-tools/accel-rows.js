@@ -85,6 +85,16 @@ export const rows = [
         waapi(),
       ),
   },
+  {
+    id: 'css-width',
+    label: 'CSS transition on width (the chip pill’s resize — layout, so main thread)',
+    expect: 'main',
+    run: (box) => {
+      box.style.transition = `width ${D}ms ${cubic}`
+      box.getBoundingClientRect()
+      box.style.width = `${DIST}px`
+    },
+  },
   { id: 'waapi-blur-same', label: 'WAAPI transform + filter blur in one animation', expect: 'gpu', run: (box) => box.animate({ transform: [from, to], filter: ['blur(0px)', 'blur(3px)'] }, waapi()) },
   {
     id: 'waapi-blur-separate',

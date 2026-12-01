@@ -10,7 +10,7 @@ import {
   type HTMLMotionProps,
   type Variants,
 } from 'framer-motion'
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
@@ -585,6 +585,31 @@ export function Collapse({ children, gap = 0, className, style }: { children: Re
       exit={{ height: 0, opacity: 0, marginTop: -gap, transition: { duration: 0.26, ease: easeOut } }}
     >
       {children}
+    </motion.div>
+  )
+}
+
+/** Animates its height to fit whatever it holds. */
+export function MorphHeight({ children, className, style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
+  const inner = useRef<HTMLDivElement>(null)
+  const [h, setH] = useState<number | 'auto'>('auto')
+  useLayoutEffect(() => {
+    const el = inner.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setH(el.offsetHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  // also measure right after every render, so a content swap starts the morph on the same frame
+  useLayoutEffect(() => {
+    const el = inner.current
+    if (el && el.offsetHeight !== h) setH(el.offsetHeight)
+  })
+  return (
+    <motion.div className={className} style={{ ...style, overflow: 'hidden' }} initial={false} animate={{ height: h }} transition={{ duration: 0.32, ease: easeOut }}>
+      <div ref={inner} style={{ position: 'relative' }}>
+        {children}
+      </div>
     </motion.div>
   )
 }

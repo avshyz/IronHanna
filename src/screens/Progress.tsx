@@ -1,13 +1,14 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { Nav } from '../App'
 import { metaFor, prettyName, PROGRAM_IDS, PROGRAMS, TOTAL_WEEKS, type ProgramId } from '../data'
 import { BarChart, Sparkline } from '../components/Charts'
 import { EquipIcon, IconChevron } from '../components/Icons'
 import { Btn, Screen, Sheet } from '../components/UI'
+import { ChipTabs } from '../components/ChipTabs'
 import { SwipeRow } from '../components/SwipeRow'
 import { Segmented } from './Home'
-import { actions, lastProgram, pinKey, useStore, type SessionLog } from '../store'
+import { actions, getState, lastProgram, pinKey, plannedWorkout, useStore, type SessionLog } from '../store'
 import { easeOut, moveUI, tf } from '../lib/motion'
 import { fmtDate, fmtDuration, fmtWeight } from '../lib/format'
 import { haptic } from '../lib/haptics'
@@ -50,6 +51,7 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
 
   // exercises grouped by this week's workouts on your path (pinned swaps shown as what you actually do);
   // anything logged that isn't in one of them lands in Misc
+  const routines = useStore((st) => st.routines)
   const groups = useMemo(() => {
     const row = (name: string) => {
       const entries = history.filter((h) => h.ex === name)
@@ -59,7 +61,8 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
     const days = PROGRAMS[path].weeks[(currentWeek ?? 1) - 1]
     const inWorkouts = new Set<string>()
     const list = days.map((d, day) => {
-      const names = d.exercises.map((e) => pins[pinKey(path, day, e.name)] ?? e.name)
+      // as you do it: your additions and order, then pinned swaps
+      const names = plannedWorkout(path, currentWeek ?? 1, day, getState()).exercises.map((e) => pins[pinKey(path, day, e.name)] ?? e.name)
       names.forEach((n) => inWorkouts.add(n))
       return { id: d.title, rows: names.map(row) }
     })
@@ -67,7 +70,7 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
     history.forEach((h) => !inWorkouts.has(h.ex) && !misc.includes(h.ex) && misc.push(h.ex))
     if (misc.length) list.push({ id: 'Misc', rows: misc.map(row) })
     return list
-  }, [history, path, currentWeek, pins])
+  }, [history, path, currentWeek, pins, routines])
   const active = groups.find((g) => g.id === group) ?? groups[0]
   const logged = active ? active.rows.filter((r) => r.entries.length) : []
   const unlogged = active ? active.rows.filter((r) => !r.entries.length) : []
@@ -358,37 +361,3 @@ function ExerciseCell({
  * labels) and slides to the chosen chip: transform for the move (compositor) + a native CSS width
  * transition — no per-frame JS, unlike a layoutId animation.
  */
-function ChipTabs({ ids, active, onPick }: { ids: string[]; active?: string; onPick: (id: string) => void }) {
-  const row = useRef<HTMLDivElement>(null)
-  const [pill, setPill] = useState<{ x: number; w: number } | null>(null)
-  const [ready, setReady] = useState(false)
-  useLayoutEffect(() => {
-    const el = row.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(active ?? '')}"]`)
-    if (!el) return setPill(null)
-    setPill({ x: el.offsetLeft, w: el.offsetWidth })
-    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
-    // first placement is instant; only later changes slide
-    const t = setTimeout(() => setReady(true), 50)
-    return () => clearTimeout(t)
-  }, [active, ids.join('|')])
-  return (
-    <div className="chip-tabs" role="tablist" ref={row}>
-      {pill && (
-        <span
-          className="chip-tab-pill"
-          aria-hidden
-          style={{
-            width: pill.w,
-            transform: `translate3d(${pill.x}px, 0, 0)`,
-            transition: ready ? 'transform 0.35s cubic-bezier(0.23, 1, 0.32, 1), width 0.35s cubic-bezier(0.23, 1, 0.32, 1)' : 'none',
-          }}
-        />
-      )}
-      {ids.map((id) => (
-        <button key={id} data-id={id} role="tab" aria-selected={id === active} className="chip-tab" onClick={() => onPick(id)}>
-          <span className="chip-tab-label">{id}</span>
-        </button>
-      ))}
-    </div>
-  )
-}

@@ -1,5 +1,5 @@
 import { useRef, useSyncExternalStore } from 'react'
-import { PROGRAMS, TOTAL_WEEKS, metaFor, type ProgramId } from './data'
+import { PROGRAMS, TOTAL_WEEKS, metaFor, prescriptionFor, type Exercise, type ProgramId, type Workout } from './data'
 
 export type ExStatus = 'pending' | 'done' | 'skipped'
 export type Unit = 'kg' | 'lb'
@@ -14,6 +14,15 @@ export interface Session {
   setsDone: number[]
   /** per exercise: the substitute actually being done (book's alternatives), or null */
   swaps?: (string | null)[]
+  /** this session's own list of planned exercises (the workout with your routine edits, plus anything added
+   *  or reordered during the session). Missing on sessions started before it existed: the program's list. */
+  exercises?: Exercise[]
+  /** per exercise: added on top of the program (in the routine, or during this session) */
+  added?: boolean[]
+  /** warming up before the first exercise: epoch ms when the warm-up ends (null/missing = no warm-up) */
+  warmupEndsAt?: number | null
+  /** length of the warm-up in seconds, including any added minutes */
+  warmupTotal?: number
   /** epoch ms when the running rest timer ends */
   restEndsAt: number | null
   restTotal: number
@@ -73,6 +82,16 @@ export interface State {
   sessions: SessionLog[]
   /** calendar weeks (Monday 00:00 timestamps) covered by an approved streak freeze */
   freezes: number[]
+  /** your edits to each workout (routineKey(program, day)), applied to every week of it */
+  routines: Record<string, RoutineEdit>
+}
+
+/** How you've changed one workout of a routine. Swaps are kept separately, in `pins`. */
+export interface RoutineEdit {
+  /** exercises added on top of the program's, in the order they were added */
+  added?: string[]
+  /** your order, by planned exercise name. Exercises it doesn't mention keep their place. */
+  order?: string[]
 }
 
 const KEY = 'ironhanna:v1'
@@ -90,6 +109,7 @@ const initial: State = {
   history: [],
   sessions: [],
   freezes: [],
+  routines: {},
 }
 
 function load(): State {
@@ -155,6 +175,47 @@ export const pinKey = (program: ProgramId, day: number, planned: string) => `${p
 /** the exercise name actually performed at index i of the current session (after swaps) */
 export const doneAs = (ses: Session, original: string, i: number) => ses.swaps?.[i] ?? original
 
+/** every workout starts with a warm-up of this many seconds (skip it, or add a minute) */
+export const WARMUP_SEC = 5 * 60
+
+/** routine edits are per workout (routine + day), like pins, and apply to every week */
+export const routineKey = (program: ProgramId, day: number) => `${program}|${day}`
+
+/** put the exercises `order` names into that order, in the slots they occupy; the rest keep their place */
+function applyOrder<T extends { name: string }>(list: T[], order?: string[]): T[] {
+  if (!order?.length) return list
+  const rank = new Map(order.map((n, i) => [n, i]))
+  const known = list.filter((e) => rank.has(e.name)).sort((a, b) => rank.get(a.name)! - rank.get(b.name)!)
+  let k = 0
+  return list.map((e) => (rank.has(e.name) ? known[k++] : e))
+}
+
+/**
+ * A workout as you'll do it: the program's exercises for that week plus your additions, in your order.
+ * `added` marks the exercises that aren't the program's. (Swaps are applied on top, when the workout starts.)
+ */
+export function plannedWorkout(program: ProgramId, week: number, day: number, s: State = state): Workout & { added: boolean[] } {
+  const base = PROGRAMS[program].weeks[week - 1][day]
+  const edit = s.routines?.[routineKey(program, day)]
+  const names = new Set(base.exercises.map((e) => e.name))
+  const extra = (edit?.added ?? []).filter((n) => !names.has(n)).map((n) => ({ ...prescriptionFor(n, program, week), _added: true }))
+  const list = applyOrder<Exercise & { _added?: boolean }>([...base.exercises, ...extra], edit?.order)
+  return { title: base.title, exercises: list.map(({ _added, ...e }) => e), added: list.map((e) => !!e._added) }
+}
+
+/** the planned exercises of a running session (its own list, or the program's for older sessions) */
+export function sessionExercises(ses: Session): Exercise[] {
+  return ses.exercises ?? PROGRAMS[ses.program].weeks[ses.week - 1][ses.day].exercises
+}
+
+/** has this workout been changed from the program (added, reordered or swapped)? */
+export function routineChanges(program: ProgramId, day: number, s: State = state) {
+  const edit = s.routines?.[routineKey(program, day)]
+  const prefix = `${program}|${day}|`
+  const swapped = Object.keys(s.pins ?? {}).filter((k) => k.startsWith(prefix)).length
+  return { added: edit?.added?.length ?? 0, reordered: !!edit?.order?.length, swapped }
+}
+
 /* ---------------------------------------------------------------- actions */
 
 export const actions = {
@@ -187,7 +248,8 @@ export const actions = {
   startSession(program: ProgramId, day: number) {
     const s = getState()
     if (!s.week) return
-    const w = PROGRAMS[program].weeks[s.week - 1][day]
+    // the workout with your edits (additions, order); pinned swaps kick in automatically
+    const w = plannedWorkout(program, s.week, day, s)
     setState({
       session: {
         program,
@@ -195,8 +257,11 @@ export const actions = {
         day,
         startedAt: Date.now(),
         current: 0,
+        exercises: w.exercises,
+        added: w.added,
         status: w.exercises.map(() => 'pending'),
-        // pinned swaps kick in automatically
+        warmupEndsAt: Date.now() + WARMUP_SEC * 1000,
+        warmupTotal: WARMUP_SEC,
         swaps: w.exercises.map((e) => s.pins?.[pinKey(program, day, e.name)] ?? null),
         setsDone: w.exercises.map(() => 0),
         restEndsAt: null,
@@ -216,7 +281,7 @@ export const actions = {
     setState((s) => {
       const ses = s.session
       if (!ses) return {}
-      const planned = PROGRAMS[ses.program].weeks[ses.week - 1][ses.day].exercises[idx]
+      const planned = sessionExercises(ses)[idx]
       // log under the exercise actually performed (a swap keeps sets/reps/rest)
       const ex = { ...planned, name: doneAs(ses, planned.name, idx) }
       const status = ses.status.slice()
@@ -308,6 +373,99 @@ export const actions = {
       completed: { ...s.completed, [program]: { ...(s.completed[program] ?? {}), [TOTAL_WEEKS]: [] } },
       cycleStart: { ...s.cycleStart, [program]: Date.now() },
     }))
+  },
+
+  /** add an exercise to the end of the running workout (this session only — see setRoutineAdded) */
+  addToSession(name: string) {
+    setState((s) => {
+      const ses = s.session
+      if (!ses) return {}
+      const list = sessionExercises(ses)
+      if (list.some((e) => e.name === name)) return {}
+      const n = list.length
+      return {
+        session: {
+          ...ses,
+          exercises: [...list, prescriptionFor(name, ses.program, ses.week)],
+          added: [...(ses.added ?? list.map(() => false)), true],
+          status: [...ses.status, 'pending'],
+          setsDone: [...ses.setsDone, 0],
+          swaps: [...(ses.swaps ?? Array(n).fill(null)), null],
+        },
+      }
+    })
+  },
+
+  /** move the running workout's exercise at `from` to `to`; everything about it (status, sets, swap) moves too */
+  reorderSession(from: number, to: number) {
+    setState((s) => {
+      const ses = s.session
+      if (!ses || from === to) return {}
+      const list = sessionExercises(ses)
+      const move = <T,>(a: T[]) => {
+        const out = a.slice()
+        const [x] = out.splice(from, 1)
+        out.splice(to, 0, x)
+        return out
+      }
+      const order = move(list.map((_, i) => i))
+      return {
+        session: {
+          ...ses,
+          exercises: move(list),
+          added: move(ses.added ?? list.map(() => false)),
+          status: move(ses.status),
+          setsDone: move(ses.setsDone),
+          swaps: move(ses.swaps ?? list.map(() => null)),
+          // the exercise you're on stays the one you're on
+          current: order.indexOf(ses.current),
+        },
+      }
+    })
+  },
+
+  /** always add `name` to this workout (on) — or stop adding it (off) */
+  setRoutineAdded(program: ProgramId, day: number, name: string, on: boolean) {
+    setState((s) => {
+      const k = routineKey(program, day)
+      const edit = s.routines?.[k] ?? {}
+      const added = (edit.added ?? []).filter((n) => n !== name)
+      if (on) added.push(name)
+      const order = on ? edit.order : edit.order?.filter((n) => n !== name)
+      return { routines: { ...(s.routines ?? {}), [k]: { ...edit, added, order } } }
+    })
+  },
+
+  /** this workout's order from now on, by planned exercise name (null = the program's order) */
+  setRoutineOrder(program: ProgramId, day: number, order: string[] | null) {
+    setState((s) => {
+      const k = routineKey(program, day)
+      const edit = s.routines?.[k] ?? {}
+      return { routines: { ...(s.routines ?? {}), [k]: { ...edit, order: order ?? undefined } } }
+    })
+  },
+
+  /** put this workout's edits and pinned swaps back to an earlier snapshot */
+  restoreRoutine(program: ProgramId, day: number, routine: RoutineEdit | undefined, pins: Record<string, string>) {
+    setState((s) => {
+      const routines = { ...(s.routines ?? {}) }
+      if (routine) routines[routineKey(program, day)] = routine
+      else delete routines[routineKey(program, day)]
+      const prefix = `${program}|${day}|`
+      const others = Object.fromEntries(Object.entries(s.pins ?? {}).filter(([k]) => !k.startsWith(prefix)))
+      return { routines, pins: { ...others, ...pins } }
+    })
+  },
+
+  /** back to the program: no additions, the book's order, no pinned swaps in this workout */
+  resetRoutine(program: ProgramId, day: number) {
+    setState((s) => {
+      const routines = { ...(s.routines ?? {}) }
+      delete routines[routineKey(program, day)]
+      const prefix = `${program}|${day}|`
+      const pins = Object.fromEntries(Object.entries(s.pins ?? {}).filter(([k]) => !k.startsWith(prefix)))
+      return { routines, pins }
+    })
   },
 
   /** swap exercise idx for a substitute (null = back to the planned exercise) */

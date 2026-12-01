@@ -5,12 +5,12 @@ import { easeOut, rowFling, rowSettle } from '../lib/motion'
 import { IconTrash } from './Icons'
 
 const W = 84
-const TONE_BG = { danger: 'var(--danger)', accent: 'var(--accent)', neutral: 'var(--surface-3)' } as const
+const TONE_BG = { danger: 'var(--danger)', accent: 'var(--accent)', neutral: 'var(--surface-3)', added: 'var(--added)' } as const
 
 export interface SwipeAction {
   label: string
   icon?: ReactNode
-  tone: 'danger' | 'accent' | 'neutral'
+  tone: 'danger' | 'accent' | 'neutral' | 'added'
   onPress: () => void
 }
 

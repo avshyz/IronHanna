@@ -2,6 +2,10 @@ import { motion } from 'framer-motion'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import {
   ArrowDataTransferHorizontalIcon,
+  DragDropVerticalIcon,
+  MinusSignCircleIcon,
+  Search01Icon,
+  Undo02Icon,
   BackMuscleBodyIcon,
   BicepsFlexedIcon,
   BodyPartLegIcon,
@@ -90,6 +94,22 @@ export const IconSkip = ({ size }: IP) => (
 export const IconSwap = ({ size }: IP) => (
   <svg {...s(size)}><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" /></svg>
 )
+/** search field */
+export function IconSearch({ size = 16 }: IP) {
+  return <HugeiconsIcon icon={Search01Icon} size={size} strokeWidth={2} color="currentColor" />
+}
+/** drag handle on a row you can reorder */
+export function IconGrip({ size = 20 }: IP) {
+  return <HugeiconsIcon icon={DragDropVerticalIcon} size={size} strokeWidth={2} color="currentColor" />
+}
+/** remove something you added */
+export function IconRemove({ size = 20 }: IP) {
+  return <HugeiconsIcon icon={MinusSignCircleIcon} size={size} strokeWidth={1.8} color="currentColor" />
+}
+/** undo a change (put the planned exercise back) */
+export function IconUndo({ size = 18 }: IP) {
+  return <HugeiconsIcon icon={Undo02Icon} size={size} strokeWidth={2} color="currentColor" />
+}
 /** convert between two units (kg ⇄ lb) */
 export function IconConvert({ size = 14 }: IP) {
   return <HugeiconsIcon icon={ArrowDataTransferHorizontalIcon} size={size} strokeWidth={2} color="currentColor" />

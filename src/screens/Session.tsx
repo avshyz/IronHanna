@@ -3,18 +3,20 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { formatRest, metaFor, prettyName, PROGRAMS, youtubeUrl, type Exercise } from '../data'
 import { SUBS } from '../data/subs'
-import { EquipIcon, IconCheck, IconClose, IconConvert, IconInfo, IconList, IconPencil, IconNext, IconRewind, IconSkip, IconSwap, IconYouTube } from '../components/Icons'
+import { EquipIcon, IconCheck, IconClose, IconConvert, IconFire, IconInfo, IconList, IconPencil, IconNext, IconPlus, IconRewind, IconSkip, IconSwap, IconYouTube } from '../components/Icons'
+import { ExercisePicker } from '../components/ExercisePicker'
+import { Grip, ReorderList, type GripProps } from '../components/Reorder'
 import { RestButton, RestTrack, useRestClock } from '../components/RestTimer'
 import { Btn, Collapse, RollingNumber, Screen, Sheet } from '../components/UI'
-import { actions, doneAs, getState, pinKey, useStore, type ExStatus, type Session } from '../store'
-import { fmtWeight, openExternal } from '../lib/format'
+import { actions, doneAs, getState, pinKey, routineKey, sessionExercises, useStore, type ExStatus, type Session } from '../store'
+import { fmtWeight, mmss, openExternal } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { sfx, unlockAudio } from '../lib/sound'
 import { useWakeLock } from '../lib/wakeLock'
 import { easeOut, press, moveUI, tf } from '../lib/motion'
 
 /** what's coming after the current exercise */
-type NextUp = { ex: Exercise; i: number; skipped: boolean; swapped: boolean }
+type NextUp = { ex: Exercise; i: number; skipped: boolean; swapped: boolean; added: boolean }
 
 /** how the card changes: move (forward/back by position), skip (forward, old card drops), swap (replaced in place) */
 type Dir = { kind: 'move' | 'skip' | 'swap'; back: boolean }
@@ -38,11 +40,14 @@ export function SessionScreen({
   nav,
   initialSheet = null,
   initialFreshSwaps,
+  initialFreshAdds,
 }: {
   nav: Nav
   initialSheet?: 'swap' | 'overview' | null
   /** swaps to treat as just made, as `${index}:${NAME}` — so Storybook can show the "Exercise swapped" prompt */
   initialFreshSwaps?: string[]
+  /** exercises to treat as just added (by name) — so Storybook can show the "Exercise added" prompt */
+  initialFreshAdds?: string[]
 }) {
   const live = useStore((s) => s.session)
   // keep rendering the last session while this screen animates out after finishing
@@ -54,17 +59,27 @@ export function SessionScreen({
   // "Swapped from …" shows only right after you swap by hand — not for pinned swaps applied at start
   const [freshSwaps, setFreshSwaps] = useState<Set<string>>(() => new Set(initialFreshSwaps))
   const pins = useStore((s) => s.pins ?? {})
+  // adding exercises: the picker, and the "add it every time?" / "keep this order?" questions that follow
+  const [picker, setPicker] = useState(false)
+  const [freshAdds, setFreshAdds] = useState<Set<string>>(() => new Set(initialFreshAdds))
+  const [banner, setBanner] = useState<null | { kind: 'added'; name: string } | { kind: 'order'; saved?: boolean }>(null)
+  const routineAdded = useStore((s) => (ses ? s.routines?.[routineKey(ses.program, ses.day)]?.added : undefined) ?? [])
   useWakeLock(!!live)
   // rest keeps running across exercises; it clears itself a moment after hitting zero
   const clock = useRestClock(ses?.restEndsAt ?? null, ses?.restTotal ?? 0, () => actions.patchSession({ restEndsAt: null }))
+  // the warm-up before the first exercise counts down the same way (ticks, a chime at zero, then "Go!")
+  const warm = useRestClock(ses?.warmupEndsAt ?? null, ses?.warmupTotal ?? 0, () => actions.patchSession({ warmupEndsAt: null }))
 
   if (!ses) return null
   const workout = PROGRAMS[ses.program].weeks[ses.week - 1][ses.day]
-  const n = workout.exercises.length
+  // the session's own list: the workout with your edits, plus whatever was added or reordered today
+  const list = sessionExercises(ses)
+  const n = list.length
   const idx = ses.current
   // the exercise as actually performed (a swap keeps sets, reps and rest)
-  const exAt = (i: number): Exercise => ({ ...workout.exercises[i], name: doneAs(ses, workout.exercises[i].name, i) })
-  const planned = workout.exercises[idx]
+  const exAt = (i: number): Exercise => ({ ...list[i], name: doneAs(ses, list[i].name, i) })
+  const addedAt = (i: number) => !!ses.added?.[i]
+  const planned = list[idx]
   const ex = exAt(idx)
   const skippedIdx = ses.status.map((s, i) => (s === 'skipped' ? i : -1)).filter((i) => i >= 0)
   const othersPending = ses.status.some((s, i) => s !== 'done' && i !== idx)
@@ -156,14 +171,34 @@ export function SessionScreen({
     const i = nx >= 0 ? nx : sk
     if (i == null) return null
     const e = exAt(i)
-    const plannedName = workout.exercises[i].name
+    const plannedName = list[i].name
     return {
       ex: e,
       i,
       skipped: nx < 0,
       swapped: e.name !== plannedName,
+      added: addedAt(i),
     }
   })()
+
+  // added during this session → a picked exercise goes to the end; you can drag it into place
+  const addExercise = (name: string) => {
+    haptic('success')
+    sfx.select()
+    setPicker(false)
+    actions.addToSession(name)
+    setFreshAdds((prev) => new Set(prev).add(name))
+    setBanner({ kind: 'added', name })
+  }
+  const reorder = (from: number, to: number) => {
+    actions.reorderSession(from, to)
+    setBanner({ kind: 'order' })
+  }
+  const toggleAlwaysAdd = (name: string, on: boolean) => {
+    haptic(on ? 'success' : 'select')
+    sfx.select()
+    actions.setRoutineAdded(ses.program, ses.day, name, on)
+  }
 
   const swapTo = (name: string | null) => {
     haptic('select')
@@ -204,6 +239,34 @@ export function SessionScreen({
         </button>
       }
       bottom={
+        warm.visible ? (
+        <>
+        <RestTrack clock={warm} />
+        <div className="toolbar-inner warmup">
+          <Btn
+            className="btn btn-secondary"
+            onClick={() => {
+              sfx.next()
+              warm.stop()
+            }}
+            aria-label="Skip the warm-up"
+          >
+            Skip
+          </Btn>
+          <Btn
+            className="btn btn-tinted"
+            disabled={warm.finished}
+            onClick={() => {
+              sfx.select()
+              actions.patchSession({ warmupEndsAt: (ses.warmupEndsAt ?? Date.now()) + 60_000, warmupTotal: (ses.warmupTotal ?? 0) + 60 })
+            }}
+            aria-label="Add a minute to the warm-up"
+          >
+            +1 min
+          </Btn>
+        </div>
+        </>
+        ) : (
         <>
         <RestTrack clock={clock} />
         <div className="toolbar-inner">
@@ -231,11 +294,25 @@ export function SessionScreen({
           </Btn>
         </div>
         </>
+        )
       }
     >
       <Segments status={ses.status} current={idx} onJump={jumpTo} />
       <div style={{ position: 'relative', flex: 1, display: 'flex', flexDirection: 'column' }}>
         <AnimatePresence mode="popLayout" initial={false} custom={dir}>
+          {warm.visible ? (
+          <motion.div
+            key="warmup"
+            custom={dir}
+            variants={cardVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
+          >
+            <WarmUp sec={warm.sec} finished={warm.finished} first={exAt(0)} firstAdded={addedAt(0)} firstSwapped={exAt(0).name !== list[0].name} />
+          </motion.div>
+          ) : (
           <motion.div
             key={`${idx}-${ex.name}`}
             custom={dir}
@@ -264,6 +341,22 @@ export function SessionScreen({
               }
               onJump={jumpTo}
               swappedFrom={ex.name !== planned.name ? planned.name : undefined}
+              added={addedAt(idx)}
+              addNote={
+                freshAdds.has(planned.name)
+                  ? {
+                      saved: routineAdded.includes(planned.name),
+                      workout: workout.title,
+                      onToggle: () => toggleAlwaysAdd(planned.name, !routineAdded.includes(planned.name)),
+                      onClose: () =>
+                        setFreshAdds((prev) => {
+                          const next = new Set(prev)
+                          next.delete(planned.name)
+                          return next
+                        }),
+                    }
+                  : undefined
+              }
               pinned={pins[pinKey(ses.program, ses.day, planned.name)] === ex.name}
               pinnedAlt={ex.name === planned.name ? pins[pinKey(ses.program, ses.day, planned.name)] : undefined}
               onPin={(on) => {
@@ -281,6 +374,7 @@ export function SessionScreen({
               }
             />
           </motion.div>
+          )}
         </AnimatePresence>
       </div>
 
@@ -292,24 +386,90 @@ export function SessionScreen({
           {ses.status.filter((s) => s === 'done').length} of {n} done · Week {ses.week}
         </div>
 
-        {/* one list — skipped rows already stand out in orange */}
-        <div className="list" style={{ ['--sep-inset' as string]: '58px', marginTop: 16 }}>
-          {workout.exercises.map((_, i) => (
+        {/* just added something, or changed the order: keep it for next time? */}
+        <AnimatePresence initial={false}>
+          {banner && (
+            <Collapse key={banner.kind === 'added' ? `added-${banner.name}` : 'order'}>
+              {banner.kind === 'added' ? (
+                <div className="edit-banner">
+                  <span className="ex-badge added" style={{ position: 'static', width: 22, height: 22, boxShadow: 'none', flex: 'none' }}>
+                    <IconPlus size={12} />
+                  </span>
+                  <div className="edit-banner-text">
+                    <strong>{prettyName(banner.name)}</strong> added.{' '}
+                    {routineAdded.includes(banner.name) ? `It’s in every ${workout.title} now.` : `Add it to every ${workout.title}?`}
+                  </div>
+                  <Btn
+                    className={`btn ${routineAdded.includes(banner.name) ? 'btn-secondary' : 'btn-added'}`}
+                    hapticKind={null}
+                    onClick={() => toggleAlwaysAdd(banner.name, !routineAdded.includes(banner.name))}
+                  >
+                    {routineAdded.includes(banner.name) ? 'Undo' : 'Always'}
+                  </Btn>
+                  <button className="icon-btn" style={{ width: 28, height: 28, flex: 'none' }} aria-label="Dismiss" onClick={() => setBanner(null)}>
+                    <IconClose size={12} />
+                  </button>
+                </div>
+              ) : (
+                <div className="edit-banner order">
+                  <div className="edit-banner-text">{banner.saved ? `Saved: ${workout.title} starts in this order from now on.` : 'Order changed. Keep it for next time?'}</div>
+                  {!banner.saved && (
+                    <Btn
+                      className="btn btn-primary"
+                      hapticKind="success"
+                      onClick={() => {
+                        sfx.select()
+                        actions.setRoutineOrder(ses.program, ses.day, list.map((e) => e.name))
+                        setBanner({ kind: 'order', saved: true })
+                      }}
+                    >
+                      Keep
+                    </Btn>
+                  )}
+                  <button className="icon-btn" style={{ width: 28, height: 28, flex: 'none' }} aria-label="Dismiss" onClick={() => setBanner(null)}>
+                    <IconClose size={12} />
+                  </button>
+                </div>
+              )}
+            </Collapse>
+          )}
+        </AnimatePresence>
+
+        {/* one list — skipped rows stand out in orange, swaps in blue, additions in violet. Drag by the grip. */}
+        <ReorderList
+          items={list.map((e, i) => ({ e, i }))}
+          keyOf={(r) => r.e.name}
+          labelOf={(r) => prettyName(exAt(r.i).name)}
+          style={{ ['--sep-inset' as string]: '58px', marginTop: 16 }}
+          onReorder={reorder}
+          renderRow={(_, i, grip) => (
             <ExerciseRow
-              key={i}
               ex={exAt(i)}
               status={ses.status[i]}
               current={i === idx}
-              swappedFrom={exAt(i).name !== workout.exercises[i].name ? workout.exercises[i].name : undefined}
+              swappedFrom={exAt(i).name !== list[i].name ? list[i].name : undefined}
+              added={addedAt(i)}
+              grip={grip}
               onClick={() => jumpTo(i)}
             />
-          ))}
-        </div>
+          )}
+        />
 
-        <Btn className="btn btn-tinted btn-block" style={{ marginTop: 20 }} onClick={requestFinish}>
+        <Btn className="btn btn-secondary btn-block" style={{ marginTop: 12 }} onClick={() => setPicker(true)}>
+          <IconPlus size={18} /> Add Exercise
+        </Btn>
+        <Btn className="btn btn-tinted btn-block" style={{ marginTop: 8 }} onClick={requestFinish}>
           Finish Workout Now
         </Btn>
       </Sheet>
+
+      <ExercisePicker
+        open={picker}
+        onClose={() => setPicker(false)}
+        taken={new Set(list.flatMap((e, i) => [e.name, exAt(i).name]))}
+        subtitle={`Goes to the end of today’s ${workout.title}. Drag it into place after.`}
+        onPick={addExercise}
+      />
 
       {/* everything done or skipped */}
       <Sheet open={sheet === 'end'} onClose={() => setSheet(null)}>
@@ -489,12 +649,14 @@ function NextUpCard({
   ex,
   skipped,
   swapped,
+  added = false,
   compact = false,
   onDoNow,
 }: {
   ex: Exercise
   skipped: boolean
   swapped: boolean
+  added?: boolean
   compact?: boolean
   onDoNow?: () => void
 }) {
@@ -543,16 +705,20 @@ function NextUpCard({
       </div>
       {compact && video}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div className={`ex-icon ${swapped ? 'is-swapped' : ''}`} style={{ width: 44, height: 44, borderRadius: 13 }}>
+        <div className={`ex-icon ${swapped ? 'is-swapped' : added ? 'is-added' : ''}`} style={{ width: 44, height: 44, borderRadius: 13 }}>
           <EquipIcon type={meta.equip} size={26} />
-          {swapped && (
+          {swapped ? (
             <span className="ex-badge" style={{ width: 18, height: 18 }}>
               <IconSwap size={10} />
             </span>
-          )}
+          ) : added ? (
+            <span className="ex-badge added" style={{ width: 18, height: 18 }}>
+              <IconPlus size={10} />
+            </span>
+          ) : null}
         </div>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div className={`next-up-name ${compact ? 'two-lines' : ''} ${swapped ? 'swap-name' : ''}`}>{prettyName(ex.name)}</div>
+          <div className={`next-up-name ${compact ? 'two-lines' : ''} ${swapped ? 'swap-name' : added ? 'added-name' : ''}`}>{prettyName(ex.name)}</div>
           <div className="footnote rounded" style={{ marginTop: 2 }}>
             {ex.sets} × {amount}
           </div>
@@ -560,6 +726,55 @@ function NextUpCard({
         {!compact && video}
       </div>
     </motion.div>
+  )
+}
+
+/**
+ * Before the first exercise: a warm-up countdown (5 min by default; the bar along the bottom drains with it),
+ * what to do, and what's first. At zero it says "Go!" and the first exercise comes in.
+ */
+function WarmUp({ sec, finished, first, firstAdded, firstSwapped }: { sec: number; finished: boolean; first: Exercise; firstAdded: boolean; firstSwapped: boolean }) {
+  return (
+    <div className="stack gap-12" style={{ flex: 1 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div className="ex-icon" style={{ color: 'var(--skip)' }}>
+          <IconFire size={30} />
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <h1 className="display" style={{ fontSize: 24, lineHeight: 1.15 }}>
+            Warm up
+          </h1>
+          <div className="footnote" style={{ marginTop: 3 }}>
+            Before the first exercise
+          </div>
+        </div>
+      </div>
+
+      <div className="warmup-clock" role="timer" aria-live="off" aria-label={finished ? 'Warm-up done' : `${mmss(sec)} of warm-up left`}>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.span
+            key={finished ? 'go' : 'time'}
+            initial={{ opacity: 0, transform: 'translate3d(0px, 10px, 0) scale(0.96)' }}
+            animate={{ opacity: 1, transform: 'translate3d(0px, 0px, 0) scale(1)' }}
+            exit={{ opacity: 0, transform: 'translate3d(0px, -10px, 0) scale(0.96)', transition: { duration: 0.15, ease: easeOut } }}
+            transition={{ duration: 0.3, ease: easeOut }}
+            style={{ display: 'block', color: finished ? 'var(--accent)' : undefined }}
+          >
+            {finished ? 'Go!' : mmss(sec)}
+          </motion.span>
+        </AnimatePresence>
+      </div>
+
+      <div className="cue">
+        <span style={{ flex: 'none', color: 'var(--muted)', display: 'grid' }}>
+          <IconInfo size={18} />
+        </span>
+        <span>A few minutes of easy cardio to get warm, then a couple of light sets of {prettyName(first.name)}.</span>
+      </div>
+
+      <div style={{ flex: 1, minHeight: 4 }} />
+      <NextUpCard ex={first} skipped={false} swapped={firstSwapped} added={firstAdded} />
+    </div>
   )
 }
 
@@ -597,6 +812,8 @@ function ExerciseRow({
   status,
   current,
   swappedFrom,
+  added = false,
+  grip,
   onClick,
 }: {
   ex: Exercise
@@ -604,29 +821,39 @@ function ExerciseRow({
   current: boolean
   /** planned exercise when this slot is swapped */
   swappedFrom?: string
+  /** added on top of the program */
+  added?: boolean
+  /** drag handle, when the row sits in a reorderable list */
+  grip?: GripProps
   onClick: () => void
 }) {
+  const tint = swappedFrom ? 'var(--swap)' : added ? 'var(--added)' : undefined
   return (
-    <button className="cell" onClick={onClick}>
+    <>
+    <button className="cell" onClick={onClick} style={grip ? { flex: 1, minWidth: 0, background: 'transparent', paddingRight: 4 } : undefined}>
       {/* equipment icon; state shows as tint + corner badge (done ✓ / skipped), swaps turn the icon cyan */}
       <span
         className="cell-icon"
         style={{
           position: 'relative',
           background: status === 'done' ? 'var(--accent-soft)' : status === 'skipped' ? 'var(--skip-soft)' : 'var(--surface-3)',
-          color: swappedFrom ? 'var(--swap)' : status === 'done' ? 'var(--accent)' : status === 'skipped' ? 'var(--skip)' : 'var(--muted)',
+          color: tint ?? (status === 'done' ? 'var(--accent)' : status === 'skipped' ? 'var(--skip)' : 'var(--muted)'),
           boxShadow: current ? 'inset 0 0 0 1.5px var(--text)' : undefined,
         }}
       >
         <EquipIcon type={metaFor(ex.name).equip} size={20} />
-        {status !== 'pending' && (
+        {status !== 'pending' ? (
           <span className="ex-badge" style={{ width: 16, height: 16, right: -5, bottom: -5, background: status === 'done' ? 'var(--accent)' : 'var(--skip)', color: '#000' }}>
             {status === 'done' ? <IconCheck size={10} /> : <IconSkip size={8} />}
           </span>
-        )}
+        ) : added && !swappedFrom ? (
+          <span className="ex-badge added" style={{ width: 16, height: 16, right: -5, bottom: -5 }}>
+            <IconPlus size={10} />
+          </span>
+        ) : null}
       </span>
       <div className="grow" style={{ minWidth: 0 }}>
-        <div className="cell-title" style={{ fontSize: 16, fontWeight: current ? 600 : 400, color: swappedFrom ? 'var(--swap)' : status === 'skipped' ? 'var(--skip)' : undefined }}>
+        <div className="cell-title" style={{ fontSize: 16, fontWeight: current ? 600 : 400, color: tint ?? (status === 'skipped' ? 'var(--skip)' : undefined) }}>
           {prettyName(ex.name)}
         </div>
         <div className="cell-sub">
@@ -640,6 +867,8 @@ function ExerciseRow({
         </span>
       )}
     </button>
+    {grip && <Grip {...grip} />}
+    </>
   )
 }
 
@@ -656,8 +885,14 @@ function ExerciseCard({
   showNote,
   onCloseNote,
   pinnedAlt,
+  added = false,
+  addNote,
 }: {
   skippedOthers?: { names: string[]; onPress: () => void }
+  /** added on top of the program (violet) */
+  added?: boolean
+  /** just added during this session: offer to add it to the workout for good */
+  addNote?: { saved: boolean; workout: string; onToggle: () => void; onClose: () => void }
 
   ex: Exercise
   wasSkipped: boolean
@@ -688,13 +923,17 @@ function ExerciseCard({
     // read-once info at the top, the things you touch every set at the bottom (thumb zone)
     <div className="stack gap-12" style={{ flex: 1 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div className={`ex-icon ${swappedFrom ? 'is-swapped' : ''}`}>
+        <div className={`ex-icon ${swappedFrom ? 'is-swapped' : added ? 'is-added' : ''}`}>
           <EquipIcon type={meta.equip} size={34} draw />
-          {swappedFrom && <span className="ex-badge"><IconSwap size={11} /></span>}
+          {swappedFrom ? (
+            <span className="ex-badge"><IconSwap size={11} /></span>
+          ) : added ? (
+            <span className="ex-badge added"><IconPlus size={12} /></span>
+          ) : null}
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           {/* a swapped exercise reads green; the "Swapped from…" card says what it replaced */}
-          <h1 className="display" style={{ fontSize: 24, lineHeight: 1.15, color: swappedFrom ? 'var(--swap)' : undefined }}>
+          <h1 className="display" style={{ fontSize: 24, lineHeight: 1.15, color: swappedFrom ? 'var(--swap)' : added ? 'var(--added)' : undefined }}>
             {prettyName(ex.name)}
           </h1>
           <div className="footnote" style={{ marginTop: 3 }}>
@@ -737,6 +976,40 @@ function ExerciseCard({
           <div className="stat-label">Rest</div>
         </div>
       </div>
+
+      {/* added during this workout: in every one from now on? (same card as a swap, in violet) */}
+      <AnimatePresence initial={false}>
+        {addNote && !swappedFrom && (
+          <Collapse key="add-note" gap={12}>
+            <motion.div
+              className="swap-note add-note"
+              initial={{ opacity: 0, transform: 'translate3d(0, -6px, 0)' }}
+              animate={{ opacity: 1, transform: 'translate3d(0, 0px, 0)', transition: { duration: 0.25, ease: easeOut } }}
+            >
+              <span className="swap-note-icon">
+                <IconPlus size={16} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: 15 }}>Exercise added</div>
+                <div className="footnote" style={{ marginTop: 2 }}>
+                  {addNote.saved ? `In every ${addNote.workout} now` : 'Add it every time?'}
+                </div>
+              </div>
+              <Btn
+                className={`btn ${addNote.saved ? 'btn-secondary' : 'btn-added'}`}
+                style={{ minHeight: 34, width: 88, padding: 0, fontSize: 14, borderRadius: 10, flex: 'none' }}
+                hapticKind={null}
+                onClick={addNote.onToggle}
+              >
+                {addNote.saved ? 'Undo' : 'Always'}
+              </Btn>
+              <button className="icon-btn" style={{ width: 28, height: 28 }} aria-label="Close" onClick={addNote.onClose}>
+                <IconClose size={13} />
+              </button>
+            </motion.div>
+          </Collapse>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence initial={false}>
         {showNote && (swappedFrom || pinnedAlt) && (
@@ -827,6 +1100,7 @@ function ExerciseCard({
               ex={nextUp.ex}
               skipped={nextUp.skipped}
               swapped={nextUp.swapped}
+              added={nextUp.added}
               compact={!!skippedOthers}
               onDoNow={nextUp.skipped ? () => onJump(nextUp.i) : undefined}
             />

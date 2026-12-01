@@ -1,10 +1,10 @@
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { estimateMinutes, PROGRAMS, prettyName, TOTAL_WEEKS, type ProgramId, type Workout } from '../data'
-import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay } from '../components/Icons'
-import { Btn, Confetti, NavCtx, Screen, Sheet, SwipeDismiss, Switch } from '../components/UI'
-import { actions, lastProgram, useStore, type Session, type SessionLog } from '../store'
+import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPencil, IconPlay } from '../components/Icons'
+import { Btn, Confetti, MorphHeight, NavCtx, Screen, Sheet, SwipeDismiss, Switch } from '../components/UI'
+import { actions, getState, lastProgram, plannedWorkout, routineChanges, sessionExercises, useStore, type Session, type SessionLog } from '../store'
 import { fmtDay, fmtDuration } from '../lib/format'
 
 /** minutes since the running workout started */
@@ -14,7 +14,7 @@ import { haptic } from '../lib/haptics'
 import { easeInOut, easeOut, moveUI, stagger, tf } from '../lib/motion'
 import { useStartWorkout } from '../lib/useStartWorkout'
 import { SwipeRow } from '../components/SwipeRow'
-import { WorkoutPreviewSheet } from '../components/WorkoutPreview'
+import { WorkoutSheet, type WorkoutTarget } from '../components/WorkoutSheet'
 import { FreezeSplash } from '../components/FreezeSplash'
 import { WeekRow, type WeekRowData } from '../components/WeekRow'
 import { LogoMark } from '../components/Brand'
@@ -75,30 +75,6 @@ function Countdown({ until }: { until: number }) {
   )
 }
 
-/** Animates its height to fit whatever it holds. */
-function MorphHeight({ children, className, style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
-  const inner = useRef<HTMLDivElement>(null)
-  const [h, setH] = useState<number | 'auto'>('auto')
-  useLayoutEffect(() => {
-    const el = inner.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setH(el.offsetHeight))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  // also measure right after every render, so a content swap starts the morph on the same frame
-  useLayoutEffect(() => {
-    const el = inner.current
-    if (el && el.offsetHeight !== h) setH(el.offsetHeight)
-  })
-  return (
-    <motion.div className={className} style={{ ...style, overflow: 'hidden' }} initial={false} animate={{ height: h }} transition={{ duration: 0.32, ease: easeOut }}>
-      <div ref={inner} style={{ position: 'relative' }}>
-        {children}
-      </div>
-    </motion.div>
-  )
-}
 
 // Home is seen every app open: one quick, staggered fade-up, nothing that loops
 // Home is remounted every time you navigate back to it; its entrance only plays the first time per launch
@@ -139,7 +115,9 @@ export function Home({ nav }: { nav: Nav }) {
   }, [])
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<SessionLog | null>(null)
-  const [preview, setPreview] = useState<{ program: ProgramId; day: number; again?: boolean } | null>(null)
+  // a workout's drawer: its exercises and Start — or, from the Edit swipe, straight into editing them
+  const [preview, setPreview] = useState<WorkoutTarget | null>(null)
+  useStore((s) => s.routines)
   const { choose, confirmSheet } = useStartWorkout(() => nav.go({ name: 'session' }))
 
   const days = program ? PROGRAMS[program].weeks[week - 1] : []
@@ -157,7 +135,7 @@ export function Home({ nav }: { nav: Nav }) {
   const sw = session ? PROGRAMS[session.program].weeks[session.week - 1][session.day] : null
   const sDone = session ? session.status.filter((x) => x === 'done').length : 0
   const mins = session ? Math.round((Date.now() - session.startedAt) / 60000) : 0
-  const current = session && sw ? sw.exercises[session.current] : null
+  const current = session ? sessionExercises(session)[session.current] : null
   const freezes = useStore((s) => s.freezes ?? [])
   const streak = program ? weeklyStreak(sessions, program, freezes) : null
   const [freezeAsk, setFreezeAsk] = useState(false)
@@ -231,7 +209,7 @@ export function Home({ nav }: { nav: Nav }) {
                       {sw.title}
                     </div>
                     <div style={{ fontSize: 14, fontWeight: 500, marginTop: 4, opacity: 0.75, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {sDone}/{sw.exercises.length} done{current ? ` · ${prettyName(current.name)}` : ''}
+                      {sDone}/{session.status.length} done{current ? ` · ${prettyName(current.name)}` : ''}
                     </div>
                   </div>
                   <span style={{ width: 50, height: 50, borderRadius: 99, background: 'var(--accent-ink)', color: 'var(--accent)', display: 'grid', placeItems: 'center', flex: 'none' }}>
@@ -339,14 +317,15 @@ export function Home({ nav }: { nav: Nav }) {
                 }
                 // done workouts: swipe left to delete a faulty log
                 const peek = { label: 'Exercises', icon: <IconList size={18} />, tone: 'accent' as const, onPress: () => setPreview({ program: r.program, day: r.day, again: !!r.log }) }
-                // done: swipe left for Exercises + Delete, right for Exercises
+                const edit = { label: 'Edit', icon: <IconPencil size={18} />, tone: 'added' as const, onPress: () => setPreview({ program: r.program, day: r.day, again: !!r.log, edit: true }) }
+                // done: swipe left for Exercises + Edit + Delete, right for Exercises
                 if (r.log)
                   return (
                     <SwipeRow
                       key={r.key}
                       onTap={open}
                       leading={peek}
-                      trailing={peek}
+                      trailing={[peek, edit]}
                       onDelete={() => setPendingDelete(r.log!)}
                     >
                       <WeekRow row={r} />
@@ -355,7 +334,7 @@ export function Home({ nav }: { nav: Nav }) {
                 // not done yet: swipe either way to look at its exercises before starting
                 if (r.state === 'todo' || r.state === 'next') {
                   return (
-                    <SwipeRow key={r.key} onTap={open} leading={peek} trailing={peek}>
+                    <SwipeRow key={r.key} onTap={open} leading={peek} trailing={[peek, edit]}>
                       <WeekRow row={r} />
                     </SwipeRow>
                   )
@@ -546,7 +525,7 @@ export function Home({ nav }: { nav: Nav }) {
           </Btn>
         </div>
       </Sheet>
-      <WorkoutPreviewSheet target={preview} week={week} onClose={() => setPreview(null)} onStart={choose} />
+      <WorkoutSheet target={preview} week={week} onClose={() => setPreview(null)} onStart={choose} />
 
       {/* delete a logged workout — always confirm */}
       <Sheet open={pendingDelete != null} onClose={() => setPendingDelete(null)}>
@@ -645,7 +624,7 @@ function buildWeekRows(
       day: i,
       title: d.title,
       state: done ? 'done' : active ? 'active' : i === nextDay ? 'next' : 'todo',
-      sub: done ? (first ? `${fmtDay(first.t)} · ${fmtDuration(first.durationSec)}` : 'Done') : active ? `In progress · ${elapsed(session)}` : `${d.exercises.length} exercises · ~${estimateMinutes(d)} min`,
+      sub: done ? (first ? `${fmtDay(first.t)} · ${fmtDuration(first.durationSec)}` : 'Done') : active ? `In progress · ${elapsed(session)}` : plannedSub(program, week, i),
       skipped: done ? first?.skipped : undefined,
       log: done ? first : undefined,
       focus: bodyFocusFor(d.title),
@@ -683,6 +662,14 @@ function buildWeekRows(
   return rows
 }
 
+
+/** "8 exercises · ~55 min", with "· edited" when you've changed this workout */
+function plannedSub(program: ProgramId, week: number, day: number) {
+  const w = plannedWorkout(program, week, day, getState())
+  const c = routineChanges(program, day)
+  const edited = c.added + c.swapped > 0 || c.reordered
+  return `${w.exercises.length} exercises · ~${estimateMinutes(w)} min${edited ? ' · edited' : ''}`
+}
 
 function ActionTile({ icon, title, sub, primary, onClick }: { icon: React.ReactNode; title: string; sub: string; primary?: boolean; onClick: () => void }) {
   return (
