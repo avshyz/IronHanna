@@ -774,24 +774,29 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .nudge.danger .nudge-title { color: var(--danger); }
 .nudge.danger .nudge-go { background: var(--swap); color: #001a26; }
 .nudge-icon { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: rgba(100, 210, 255, 0.16); color: var(--swap); }
-/* skipped exercises: an orange-tinted card above Next Up, tap to go back to them */
-.skipped-card {
-  width: 100%;
+/* what's coming: Next up, and — once something was skipped — a compact orange "do now" tile beside it */
+.queue-row { display: flex; align-items: stretch; gap: 10px; }
+.queue-row > .next-up { flex: 2 1 0; min-width: 0; }
+.next-up-name { font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.next-up-name.two-lines { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.2; }
+.skipped-tile {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 14px 12px;
   border-radius: var(--r-lg);
   background: rgba(255, 159, 10, 0.1);
   box-shadow: inset 0 0 0 1px rgba(255, 159, 10, 0.22);
-  color: var(--text);
+  color: var(--skip);
+  text-align: left;
 }
-.skipped-card-icon { width: 36px; height: 36px; border-radius: 10px; flex: none; display: grid; place-items: center; background: rgba(255, 159, 10, 0.18); color: var(--skip); }
-.skipped-card-label { display: flex; gap: 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--skip); }
-.skipped-card-names { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; font-size: 15px; font-weight: 500; min-width: 0; }
-.skipped-card-names-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.skipped-card-more { flex: none; font-size: 13px; font-weight: 600; color: var(--muted); }
-.skipped-card-cta { flex: none; display: flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 600; color: var(--skip); }
+/* same line as the "Next up" label beside it */
+.skipped-tile-label { display: flex; gap: 4px; margin-bottom: 10px; font-size: 13px; line-height: 1.38; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
+/* same row as the next exercise's icon */
+.skipped-tile-action { flex: 1; display: flex; align-items: center; gap: 7px; min-height: 44px; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.skipped-tile-icon { width: 30px; height: 30px; border-radius: 10px; flex: none; display: grid; place-items: center; background: rgba(255, 159, 10, 0.18); }
 .btn-love { background: #ff6fae; color: #2a0014; }
 .btn-love:active { background: #ff5a9f; }
 .freeze-steps { list-style: none; margin: 14px 0 0; padding: 4px 14px; border-radius: var(--r-lg); background: var(--surface-2); }

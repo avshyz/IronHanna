@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { formatRest, metaFor, prettyName, PROGRAMS, youtubeUrl, type Exercise } from '../data'
 import { SUBS } from '../data/subs'
-import { EquipIcon, IconCheck, IconChevron, IconClose, IconInfo, IconList, IconPencil, IconNext, IconRewind, IconSkip, IconSwap, IconYouTube } from '../components/Icons'
+import { EquipIcon, IconCheck, IconClose, IconInfo, IconList, IconPencil, IconNext, IconRewind, IconSkip, IconSwap, IconYouTube } from '../components/Icons'
 import { RestButton, RestTrack, useRestClock } from '../components/RestTimer'
 import { Btn, Collapse, RollingNumber, Screen, Sheet } from '../components/UI'
 import { actions, doneAs, getState, pinKey, useStore, type ExStatus, type Session } from '../store'
@@ -34,7 +34,16 @@ const cardVariants: Variants = {
         : { opacity: 0, transform: at(back ? D : -D), transition: { duration: 0.22, ease: easeOut } },
 }
 
-export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialSheet?: 'swap' | 'overview' | null }) {
+export function SessionScreen({
+  nav,
+  initialSheet = null,
+  initialFreshSwaps,
+}: {
+  nav: Nav
+  initialSheet?: 'swap' | 'overview' | null
+  /** swaps to treat as just made, as `${index}:${NAME}` — so Storybook can show the "Exercise swapped" prompt */
+  initialFreshSwaps?: string[]
+}) {
   const live = useStore((s) => s.session)
   // keep rendering the last session while this screen animates out after finishing
   const last = useRef<Session | null>(live)
@@ -43,7 +52,7 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
   const [dir, setDir] = useState<Dir>({ kind: 'move', back: false })
   const [sheet, setSheet] = useState<null | 'overview' | 'end' | 'confirm' | 'swap' | 'finish'>(initialSheet)
   // "Swapped from …" shows only right after you swap by hand — not for pinned swaps applied at start
-  const [freshSwaps, setFreshSwaps] = useState<Set<string>>(() => new Set())
+  const [freshSwaps, setFreshSwaps] = useState<Set<string>>(() => new Set(initialFreshSwaps))
   const pins = useStore((s) => s.pins ?? {})
   useWakeLock(!!live)
   // rest keeps running across exercises; it clears itself a moment after hitting zero
@@ -471,19 +480,22 @@ function Segments({ status, current, onJump }: { status: ExStatus[]; current: nu
   )
 }
 
-/** A quieter preview of what's coming, so you can set up the next station while resting. */
-/** A quieter preview of what's coming. When it points at a skipped exercise it becomes the "do it now" action. */
-/** A quieter preview of what's coming. When it points at a skipped exercise it becomes the "do it now" action. */
-/** A quieter preview of what's coming. When it points at a skipped exercise the whole card is the "do it now" action. */
+/**
+ * A quieter preview of what's coming, so you can set up the next station while resting. When it points at a
+ * skipped exercise the whole card is the "do it now" action. `compact`: it shares its row with the skipped
+ * tile (2/3 of the width), so the video button goes and a long name may take two lines instead of being cut.
+ */
 function NextUpCard({
   ex,
   skipped,
   swapped,
+  compact = false,
   onDoNow,
 }: {
   ex: Exercise
   skipped: boolean
   swapped: boolean
+  compact?: boolean
   onDoNow?: () => void
 }) {
   const meta = metaFor(ex.name)
@@ -520,13 +532,12 @@ function NextUpCard({
           )}
         </div>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div className={swapped ? 'swap-name' : undefined} style={{ fontSize: 17, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {prettyName(ex.name)}
-          </div>
+          <div className={`next-up-name ${compact ? 'two-lines' : ''} ${swapped ? 'swap-name' : ''}`}>{prettyName(ex.name)}</div>
           <div className="footnote rounded" style={{ marginTop: 2 }}>
             {ex.sets} × {amount}
           </div>
         </div>
+        {!compact && (
         <a
           className="yt-btn"
           style={{ width: 40, height: 40 }}
@@ -542,6 +553,7 @@ function NextUpCard({
         >
           <IconYouTube size={20} />
         </a>
+        )}
       </div>
     </motion.div>
   )
@@ -777,48 +789,45 @@ function ExerciseCard({
 
       <div style={{ flex: 1, minHeight: 4 }} />
 
-      {/* exercises you skipped earlier: their own card, right above what's next */}
-      <AnimatePresence initial={false}>
-        {skippedOthers && (
-          // collapses open/closed so Next Up and the weight card slide instead of jumping
-          <Collapse key="skipped" gap={12}>
-          <motion.button
-            className="skipped-card"
-            initial={false}
-            animate={{ transform: tf(0, 0) }}
-            transition={press}
-            whileTap={{ transform: tf(0, 0, 0.98) }}
-            onClick={skippedOthers.onPress}
-          >
-            <span className="skipped-card-icon">
-              <IconRewind size={18} />
-            </span>
-            <span className="grow" style={{ minWidth: 0, textAlign: 'left' }}>
-              <span className="skipped-card-label">
-                <RollingNumber value={skippedOthers.names.length} /> skipped
-              </span>
-              {/* the first by name, the rest as a count that never gets cut off */}
-              <span className="skipped-card-names">
-                <span className="skipped-card-names-text">{skippedOthers.names[0]}</span>
-                {skippedOthers.names.length > 1 && <span className="skipped-card-more">+{skippedOthers.names.length - 1} more</span>}
-              </span>
-            </span>
-            <span className="skipped-card-cta">
-              Do {skippedOthers.names.length === 1 ? 'it' : 'them'} now
-              <IconChevron size={13} />
-            </span>
-          </motion.button>
-          </Collapse>
-        )}
-      </AnimatePresence>
-
-      {nextUp && (
-        <NextUpCard
-          ex={nextUp.ex}
-          skipped={nextUp.skipped}
-          swapped={nextUp.swapped}
-          onDoNow={nextUp.skipped ? () => onJump(nextUp.i) : undefined}
-        />
+      {/* what's coming: Next up — and, once you've skipped something, a compact "do now" tile to its left
+          (a third of the row) instead of a card of its own */}
+      {(nextUp || skippedOthers) && (
+        <div className="queue-row">
+          <AnimatePresence initial={false}>
+            {skippedOthers && (
+              <motion.button
+                key="skipped"
+                className="skipped-tile"
+                initial={{ opacity: 0, transform: tf(0, 0, 0.92) }}
+                animate={{ opacity: 1, transform: tf(0, 0) }}
+                exit={{ opacity: 0, transform: tf(0, 0, 0.92), transition: { duration: 0.15, ease: easeOut } }}
+                transition={{ duration: 0.25, ease: easeOut }}
+                whileTap={{ transform: tf(0, 0, 0.97) }}
+                onClick={skippedOthers.onPress}
+                aria-label={`${skippedOthers.names.length} skipped: ${skippedOthers.names.join(', ')}. Do ${skippedOthers.names.length === 1 ? 'it' : 'them'} now`}
+              >
+                <span className="skipped-tile-label">
+                  <RollingNumber value={skippedOthers.names.length} /> skipped
+                </span>
+                <span className="skipped-tile-action">
+                  <span className="skipped-tile-icon">
+                    <IconRewind size={17} />
+                  </span>
+                  Do now
+                </span>
+              </motion.button>
+            )}
+          </AnimatePresence>
+          {nextUp && (
+            <NextUpCard
+              ex={nextUp.ex}
+              skipped={nextUp.skipped}
+              swapped={nextUp.swapped}
+              compact={!!skippedOthers}
+              onDoNow={nextUp.skipped ? () => onJump(nextUp.i) : undefined}
+            />
+          )}
+        </div>
       )}
 
       {meta.weightLabel !== null && (
