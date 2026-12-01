@@ -5,7 +5,7 @@ import { haptic } from '../lib/haptics'
 import { easeOut, tf } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { IconFire, IconSnowflake } from './Icons'
-import { ambientPulse, FLICKER, flameFlicker, glowPulse } from './StreakSplash'
+import { AMBIENT_LAG, ambientPulse, FLICKER, flameFlicker, GLOW_LAG, glowPulse } from './StreakSplash'
 
 // The beats, in seconds.
 const FIRE_AT = 0.25 // the screen has faded; the flame pops in
@@ -97,7 +97,7 @@ export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => v
             animate={{ opacity: !shown ? 0 : frozen ? 0 : 0.55 }}
             transition={!shown ? { duration: 0 } : frozen ? { duration: 0.5, ease: easeOut } : { duration: 0.9, ease: easeOut, delay: FIRE_AT }}
           >
-            <motion.div className="streak-splash-glow-pulse" animate={ambientPulse} transition={FLICKER} />
+            <motion.div className="streak-splash-glow-pulse" animate={ambientPulse} transition={AMBIENT_LAG} />
           </motion.div>
           <motion.div className="streak-splash-ambient freeze" initial={false} animate={{ opacity: frozen ? 1 : 0 }} transition={frozen ? { duration: 0.9, ease: easeOut, delay: 0.2 } : { duration: 0 }}>
             <div className="streak-splash-glow-pulse" style={{ transform: 'scale(2.6)' }} />
@@ -110,7 +110,7 @@ export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => v
             transition={!shown ? { duration: 0 } : frozen ? { duration: 0.45, ease: easeOut } : { duration: 0.7, ease: easeOut, delay: FIRE_AT }}
           >
             {/* pulses in step with the flame's flicker, like on the streak splash */}
-            <motion.div className="streak-splash-glow-pulse" animate={glowPulse} transition={FLICKER} />
+            <motion.div className="streak-splash-glow-pulse" animate={glowPulse} transition={GLOW_LAG} />
           </motion.div>
           <motion.div
             className="streak-splash-glow freeze"

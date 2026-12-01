@@ -112,9 +112,9 @@ export const rows = [
   {
     id: 'motion-repeat-pulse',
     motion: true,
-    label: 'Motion repeat: Infinity, transform + opacity keyframes (the glow’s pulse)',
+    label: 'Motion repeat: Infinity + start delay, transform + opacity keyframes (the glow’s pulse)',
     expect: 'gpu',
     run: (box, fm) =>
-      fm.animate(box, { transform: [at(0, ' scale(1)'), at(DIST * 0.5, ' scale(1.2)'), at(DIST, ' scale(1)')], opacity: [0.8, 1, 0.6] }, { duration: 9, ease: 'easeInOut', repeat: Infinity }),
+      fm.animate(box, { transform: [at(0, ' scale(1)'), at(DIST * 0.5, ' scale(1.2)'), at(DIST, ' scale(1)')], opacity: [0.8, 1, 0.6] }, { duration: 9, ease: 'easeInOut', repeat: Infinity, delay: 0.12 }),
   },
 ]

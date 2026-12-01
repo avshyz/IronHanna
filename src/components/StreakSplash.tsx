@@ -33,8 +33,12 @@ const HOT = ['#ff9f0a', '#ffd60a', '#ff6b00', '#fff3c4']
 /** the deeper orange a running streak's number dips to on the hit */
 const DEEP = '#d9480f'
 // The flame never quite holds still, and its glow breathes with it: the same loop length, easing and beats,
-// started together, so the glow swells and brightens exactly as the flame swells and dims as it shrinks.
+// so the glow swells and brightens as the flame swells and dims as it shrinks…
 export const FLICKER = { duration: 1.7, ease: 'easeInOut', repeat: Infinity } as const
+// …but not all at once: the light spreads outward. The flame moves first, the glow answers a moment later and
+// the ambient light a moment after that. (A start delay on an endless loop is a constant lag.)
+export const GLOW_LAG = { ...FLICKER, delay: 0.12 } as const
+export const AMBIENT_LAG = { ...FLICKER, delay: 0.26 } as const
 export const flameFlicker = { transform: ['scale(1) rotate(0deg)', 'scale(1.05) rotate(-2.5deg)', 'scale(0.98) rotate(2deg)', 'scale(1.04) rotate(-1.5deg)', 'scale(1) rotate(0deg)'] }
 // (its smallest is still a little bigger than the resting glow, so it never looks like it is closing in)
 /** the ambient light breathes on the same beats, big enough to reach every edge of the screen, more gently */
@@ -159,7 +163,7 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
             animate={{ opacity: !shown ? 0 : hit ? 1 : lit ? 0.55 : 0.12 }}
             transition={!shown ? { duration: 0 } : hit ? { duration: 0.9, ease: easeOut } : { duration: 0.9, ease: easeOut, delay: FIRE_AT }}
           >
-            <motion.div className="streak-splash-glow-pulse" animate={ambientPulse} transition={FLICKER} />
+            <motion.div className="streak-splash-glow-pulse" animate={ambientPulse} transition={AMBIENT_LAG} />
           </motion.div>
         {/* glow: faint while unlit, flares out on the hit and stays bigger */}
           <motion.div
@@ -172,7 +176,7 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
             transition={!shown ? { duration: 0 } : hit ? { duration: 0.9, ease: easeOut } : { duration: 0.7, ease: easeOut, delay: FIRE_AT }}
           >
             {/* …and pulses in step with the flame's flicker */}
-            <motion.div className="streak-splash-glow-pulse" animate={glowPulse} transition={FLICKER} />
+            <motion.div className="streak-splash-glow-pulse" animate={glowPulse} transition={GLOW_LAG} />
           </motion.div>
           {/* pops in; the hit knocks it up hard and it staggers back into place, bigger than before */}
           <motion.div
