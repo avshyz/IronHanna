@@ -103,14 +103,17 @@ Proven with the freeze test on iOS 27 WebKit:
 | `transform` / `opacity` with a `cubic-bezier()` easing | any `linear(…)` easing with points — this is what Motion compiles a **spring** into |
 | CSS transitions, explicit keyframes | `steps()` easings |
 | transforms in px, % or em | |
+| `filter: blur()` with a `cubic-bezier()` easing, alone or with `transform` | |
 
 Rules this repo follows as a result (tokens and reasons in `src/lib/motion.ts`):
 
 - No springs on element transforms or opacity. "Springy" is a cubic-bezier with overshoot (a y above 1), e.g.
   `popIn`, `riseIn`, `rowFling`. Springs are only for JS-driven motion values.
 - Animate a full `transform` string (the `tf()` helper) plus `opacity`. Nothing else.
-- No animated `filter: blur()`, no `backdrop-filter` on bars, no `layout` / `layoutId` for pills: use one
-  measured element moved by `transform`, or a plain CSS colour transition.
+- No `backdrop-filter` on bars, no `layout` / `layoutId` for pills: use one measured element moved by
+  `transform`, or a plain CSS colour transition.
+- An animated `filter: blur()` is composited, so it is fine on small elements (the kg ⇄ lb label). Keep it
+  off large or many elements at once: that cost is GPU fill, which the freeze test does not measure.
 - Animated shapes are HTML boxes, not SVG. Motion animates SVG shapes in JS on the main thread.
 - Long continuous animations (rest bar, swipe settle) are a single native `element.animate()` call.
 

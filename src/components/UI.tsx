@@ -353,12 +353,39 @@ const rollVariants = {
 }
 type Roll = { dir: number; travel: number; dur: number }
 
+/** One number of a roll. With `centerExit` a leaving number takes no room and stays centred where it was. */
+function RollItem({ centerExit, children, ...rest }: Omit<HTMLMotionProps<'span'>, 'children' | 'style'> & { centerExit: boolean; children: ReactNode }) {
+  const present = useIsPresent()
+  const leaving = centerExit && !present
+  return (
+    <motion.span {...rest} style={{ gridArea: '1/1', ...(leaving ? { width: 0, justifySelf: 'center', display: 'flex', justifyContent: 'center', whiteSpace: 'nowrap' } : null) }}>
+      {children}
+    </motion.span>
+  )
+}
+
 /**
  * Number that rolls to its new value: down when it grows, up when it shrinks.
  * `clip={false}` lets the digits roll out to whatever clips the parent (e.g. the weight field's rounded
  * edge) instead of vanishing at the number's own line box; `travel` is how far they roll (% of their height).
+ * `centerExit`: the box is the new number's width from the first frame, instead of the wider of the two until
+ * the old one is gone — so a change in digit count doesn't snap whatever sits next to it at the end of the roll.
  */
-export function RollingNumber({ value, className = '', clip = true, travel = 55, duration = 0.2 }: { value: string | number; className?: string; clip?: boolean; travel?: number; duration?: number }) {
+export function RollingNumber({
+  value,
+  className = '',
+  clip = true,
+  travel = 55,
+  duration = 0.2,
+  centerExit = false,
+}: {
+  value: string | number
+  className?: string
+  clip?: boolean
+  travel?: number
+  duration?: number
+  centerExit?: boolean
+}) {
   // direction is decided when the value changes and kept until the next change
   const [state, setState] = useState({ value, dir: 1 })
   if (state.value !== value) {
@@ -374,7 +401,7 @@ export function RollingNumber({ value, className = '', clip = true, travel = 55,
       {/* both numbers share one grid cell, so they overlap without popLayout (whose per-roll measuring
           mis-positions the outgoing number in iOS Safari) */}
       <AnimatePresence initial={false} custom={{ dir, travel, dur: duration }}>
-        <motion.span
+        <RollItem
           key={String(value)}
           custom={{ dir, travel, dur: duration }}
           variants={rollVariants}
@@ -382,10 +409,10 @@ export function RollingNumber({ value, className = '', clip = true, travel = 55,
           animate="center"
           exit="exit"
           transition={{ duration, ease: easeOut }}
-          style={{ gridArea: '1/1' }}
+          centerExit={centerExit}
         >
           {value}
-        </motion.span>
+        </RollItem>
       </AnimatePresence>
     </span>
   )

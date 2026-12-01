@@ -758,8 +758,11 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .stepper-figure-slot { display: grid; align-self: stretch; height: 100%; justify-items: center; }
 .stepper-figure { grid-area: 1 / 1; align-self: stretch; height: 100%; display: flex; align-items: center; justify-content: center; line-height: 1; white-space: nowrap; }
 .stepper-row { display: flex; align-items: baseline; gap: 4px; }
-/* ≈ sits on the math axis, well below the digits' middle — lift it to line up with them */
-.stepper-approx { font-size: 24px; font-weight: 600; color: var(--muted); margin-right: 2px; position: relative; top: -6px; line-height: 0; }
+/* ≈ sits on the math axis, well below the digits' middle — lift it to line up with them.
+   It takes no room in the row (zero width, and the negative margin cancels the row gap) and hangs to the left
+   of the number, so the number doesn't shift when it comes or goes. */
+.stepper-approx { width: 0; margin-right: -4px; display: inline-flex; justify-content: flex-end; font-size: 24px; font-weight: 600; color: var(--muted); position: relative; top: -6px; line-height: 0; }
+.stepper-approx > span { display: inline-block; padding-right: 6px; }
 /* line-height 0: ≈ must not make the row taller, or the number and unit drop when switching to the other unit */
 .stepper-unit { font-size: 17px; font-weight: 600; }
 /* streak in danger: hot (red) fading into ice (cyan) — the freeze is the way out */

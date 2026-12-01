@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, type Variants } from 'framer-motion'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { formatRest, metaFor, prettyName, PROGRAMS, youtubeUrl, type Exercise } from '../data'
 import { SUBS } from '../data/subs'
@@ -875,6 +875,92 @@ const placeholderVariants: Variants = {
   exit: { opacity: 0, transform: FIG_REST, transition: { duration: 0.15, ease: easeOut } },
 }
 
+/** kg ⇄ lb letters: each old letter shrinks, blurs and fades while the new one grows in over it, one after the other */
+const unitLetter: Variants = {
+  from: { opacity: 0, transform: 'scale(0.5)', filter: 'blur(3px)' },
+  to: (i: number) => ({ opacity: 1, transform: 'scale(1)', filter: 'blur(0px)', transition: { duration: 0.3, ease: easeOut, delay: 0.05 + i * 0.04 } }),
+  gone: (i: number) => ({ opacity: 0, transform: 'scale(0.5)', filter: 'blur(3px)', transition: { duration: 0.2, ease: easeOut, delay: i * 0.04 } }),
+}
+
+/**
+ * The unit label. Switching units morphs it in place, letter by letter. (Blur is fine here: WebKit runs a
+ * cubic-bezier `filter` animation on the compositor — dev-tools/accel-test.html rows 15–16 — and these are two
+ * small letters.) Both units share one grid cell with a hidden "kg" sizer, so the label's width never changes
+ * and the number next to it never shifts.
+ */
+function UnitMorph({ unit, color }: { unit: string; color: string }) {
+  return (
+    <span className="stepper-unit" style={{ display: 'inline-grid' }}>
+      <span aria-hidden style={{ gridArea: '1 / 1', visibility: 'hidden' }}>
+        kg
+      </span>
+      <AnimatePresence initial={false}>
+        <motion.span key={unit} initial="from" animate="to" exit="gone" style={{ gridArea: '1 / 1', display: 'flex', color }}>
+          {[...unit].map((ch, i) => (
+            <motion.span key={i} custom={i} variants={unitLetter} style={{ display: 'inline-block' }}>
+              {ch}
+            </motion.span>
+          ))}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  )
+}
+
+/** how the unit and the ≈ follow the number's edges when it gets wider or narrower — in step with its roll */
+const FOLLOW = { duration: 320, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' } as const
+/** start `el` `from` px away from where layout just put it (plus wherever it was mid-glide) and let it settle */
+function glide(el: HTMLElement | null | undefined, from: number) {
+  if (!el) return
+  const at = new DOMMatrixReadOnly(getComputedStyle(el).transform).m41
+  el.getAnimations().forEach((a) => a.cancel())
+  el.animate([{ transform: `translate3d(${at + from}px, 0, 0)` }, { transform: 'translate3d(0px, 0, 0)' }], FOLLOW)
+}
+
+/**
+ * ≈ number unit, on one baseline, centred in the field.
+ * Nothing jumps sideways when the number changes width (97.5 → 100, or 47.5 kg → 104.5 lb): the leaving number
+ * takes no room and stays centred, so the row is the new width at once and the number's centre never moves;
+ * the unit and the ≈, which that width change just displaced by half the difference, glide there instead.
+ */
+function WeightFigure({ text, unit, alt }: { text: string; unit: string; alt: boolean }) {
+  const row = useRef<HTMLSpanElement>(null)
+  const lastWidth = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const el = row.current
+    const num = el?.querySelector<HTMLElement>('.stepper-number')
+    if (!el || !num) return
+    const w = num.offsetWidth
+    const dw = lastWidth.current == null ? 0 : w - lastWidth.current
+    lastWidth.current = w
+    if (!dw) return
+    glide(el.querySelector<HTMLElement>('.stepper-unit'), -dw / 2)
+    glide(el.querySelector<HTMLElement>('.stepper-approx'), dw / 2)
+  }, [text])
+  return (
+    <span ref={row} className="stepper-row">
+      {/* ≈ hangs to the left of the number (zero width in the row): it arrives a beat after the number starts
+          rolling (it qualifies it) and leaves first */}
+      <AnimatePresence initial={false}>
+        {alt && (
+          <span key="approx" className="stepper-approx">
+            <motion.span
+              initial={{ opacity: 0, transform: 'translate3d(6px, 0, 0) scale(0.7)' }}
+              animate={{ opacity: 1, transform: 'translate3d(0px, 0, 0) scale(1)' }}
+              exit={{ opacity: 0, transform: 'translate3d(6px, 0, 0) scale(0.7)', transition: { duration: 0.12, ease: easeOut } }}
+              transition={{ duration: 0.25, ease: easeOut, delay: 0.12 }}
+            >
+              ≈
+            </motion.span>
+          </span>
+        )}
+      </AnimatePresence>
+      <RollingNumber value={text} className="stepper-number" clip={false} travel={110} duration={0.32} centerExit />
+      <UnitMorph unit={unit} color={alt ? 'var(--swap)' : 'var(--muted)'} />
+    </span>
+  )
+}
+
 function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
   const weight = useStore((s) => s.weights[name])
   const base = useStore((s) => s.unit)
@@ -886,6 +972,10 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const value = weight ? toShown(weight) : undefined
+  // Always one decimal ("10.0", "12.5") wherever halves occur — kg, and the estimate in the other unit — so
+  // stepping by 2.5 keeps the same number of digits and the unit next to it stays put (it only moves when the
+  // number crosses 10 or 100). Whole pounds stay whole.
+  const figureText = value == null ? '' : shown === 'lb' && !alt && Number.isInteger(value) ? String(value) : value.toFixed(1)
   // did this render add/remove the weight (→ roll) or only change how it's shown (→ cross-fade)?
   const hadValue = useRef(!!value)
   const figKind: FigKind = hadValue.current !== !!value ? 'roll' : 'unit'
@@ -924,11 +1014,12 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
         >
           {/* +/- rolls the number. Getting a first weight (or dropping back to none) rolls the whole figure in
               from / out to the top like one more step of that roll, while the placeholder just fades.
-              Switching kg ⇄ lb cross-fades in place. */}
+              Switching kg ⇄ lb is the same roll for the number, the unit morphs, and the ≈ comes or goes —
+              the figure itself stays mounted and nothing shifts sideways. */}
           <span className="stepper-figure-slot">
             <AnimatePresence initial={false} custom={figKind}>
               <motion.span
-                key={value ? shown : `empty-${shown}`}
+                key={value ? 'figure' : `empty-${shown}`}
                 className="stepper-figure"
                 custom={figKind}
                 variants={value ? figureVariants : placeholderVariants}
@@ -937,25 +1028,7 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
                 exit="exit"
               >
                 {value ? (
-                  // the figure fills the field; this row keeps ≈, number and unit on one baseline
-                  <span className="stepper-row">
-                    {alt && (
-                      // ≈ arrives a beat after the number (it qualifies it) and leaves first
-                      <motion.span
-                        className="stepper-approx"
-                        initial={{ opacity: 0, transform: 'translate3d(6px, 0, 0) scale(0.7)' }}
-                        animate={{ opacity: 1, transform: 'translate3d(0px, 0, 0) scale(1)' }}
-                        exit={{ opacity: 0, transform: 'translate3d(6px, 0, 0) scale(0.7)', transition: { duration: 0.12, ease: easeOut } }}
-                        transition={{ duration: 0.25, ease: easeOut, delay: 0.12 }}
-                      >
-                        ≈
-                      </motion.span>
-                    )}
-                    <RollingNumber value={fmtWeight(value)} clip={false} travel={110} duration={0.32} />
-                    <span className="stepper-unit" style={{ color: alt ? 'var(--swap)' : 'var(--muted)' }}>
-                      {shown}
-                    </span>
-                  </span>
+                  <WeightFigure text={figureText} unit={shown} alt={alt} />
                 ) : (
                   <span style={{ fontFamily: 'var(--font)', fontSize: 16, fontWeight: 500, color: 'var(--muted)' }}>Tap to set ({shown})</span>
                 )}

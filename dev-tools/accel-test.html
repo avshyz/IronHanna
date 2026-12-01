@@ -45,6 +45,10 @@
   add('9 WAAPI cubic with overshoot (y>1)').box.animate({ transform: ['translate3d(0,0,0)', to] }, { duration: D, easing: 'cubic-bezier(0.34, 1.3, 0.64, 1)', fill: 'both' })
   add('10 WAAPI steps(40)').box.animate({ transform: ['translate3d(0,0,0)', to] }, { duration: D, easing: 'steps(40)', fill: 'both' })
 
+  add('15 WAAPI cubic, transform + filter blur in one animation').box.animate({ transform: ['translate3d(0,0,0)', to], filter: ['blur(0px)', 'blur(3px)'] }, { duration: D, easing: cubic, fill: 'both' })
+  const fb = add('16 WAAPI cubic transform + separate filter blur anim')
+  fb.box.animate({ transform: ['translate3d(0,0,0)', to] }, { duration: D, easing: cubic, fill: 'both' }); fb.box.animate({ filter: ['blur(0px)', 'blur(3px)'] }, { duration: D, easing: cubic, fill: 'both' })
+
   // Motion itself (only on the dev server, where the dep bundle is reachable)
   try {
     const fm = await import('/node_modules/.vite/deps/framer-motion.js')
