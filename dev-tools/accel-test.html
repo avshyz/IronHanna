@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Acceleration test</title>
+<style>
+  body { margin: 0; padding: 50px 12px 12px; background: #000; color: #fff; font: 11px/1.2 -apple-system, system-ui, sans-serif; }
+  .row { margin: 0 0 5px; }
+  .track { position: relative; height: 16px; width: 280px; background: #1c1c1e; border-radius: 4px; }
+  .box { position: absolute; left: 0; top: 0; width: 16px; height: 16px; border-radius: 4px; background: #d4ff3a; }
+  #status { position: fixed; top: 8px; left: 12px; right: 12px; font-weight: 600; font-size: 12px; }
+  small { color: #8e8e93; }
+</style>
+</head>
+<body>
+<div id="status">starting…</div>
+<div id="rows"></div>
+<script type="module">
+  const D = 16000, DIST = 264
+  const rows = document.getElementById('rows'), status = document.getElementById('status')
+  const add = (label) => {
+    const r = document.createElement('div'); r.className = 'row'
+    r.innerHTML = `<div>${label} <small></small></div><div class="track"><div class="box"></div></div>`
+    rows.appendChild(r); return { box: r.querySelector('.box'), note: r.querySelector('small') }
+  }
+  const cubic = 'cubic-bezier(0.4, 0, 0.6, 1)'
+  const to = `translate3d(${DIST}px, 0, 0)`
+
+  // 0 control: JS per frame — must freeze
+  const js = add('0 JS requestAnimationFrame (control: must freeze)')
+  const t0 = performance.now()
+  const tick = (t) => { js.box.style.transform = `translate3d(${Math.min(1, (t - t0) / D) * DIST}px,0,0)`; status.textContent = `t=${((t - t0) / 1000).toFixed(1)}s (JS clock — frozen while blocked)`; requestAnimationFrame(tick) }
+  requestAnimationFrame(tick)
+
+  add('1 WAAPI cubic-bezier, px').box.animate({ transform: ['translate3d(0,0,0)', to] }, { duration: D, easing: cubic, fill: 'both' })
+  add('2 WAAPI linear(…) easing [what springs become]').box.animate({ transform: ['translate3d(0,0,0)', to] }, { duration: D, easing: 'linear(0, 0.3 30%, 0.7 70%, 1)', fill: 'both' })
+  add('3 WAAPI 20 explicit keyframes').box.animate({ transform: Array.from({ length: 21 }, (_, i) => `translate3d(${(i / 20) * DIST}px,0,0)`) }, { duration: D, easing: 'linear', fill: 'both' })
+  add('4 WAAPI cubic, translate %').box.animate({ transform: ['translate3d(0%,0,0)', `translate3d(${(DIST / 16) * 100}%,0,0)`] }, { duration: D, easing: cubic, fill: 'both' })
+  const css = add('5 CSS transition cubic'); css.box.style.transition = `transform ${D}ms ${cubic}`; css.box.getBoundingClientRect(); css.box.style.transform = to
+  const both = add('6 WAAPI cubic transform + separate opacity anim')
+  both.box.animate({ transform: ['translate3d(0,0,0)', to] }, { duration: D, easing: cubic, fill: 'both' }); both.box.animate({ opacity: [0.4, 1] }, { duration: D, easing: cubic, fill: 'both' })
+  add('7 WAAPI cubic translate3d+scale+rotate').box.animate({ transform: ['translate3d(0px, 0px, 0) scale(1) rotate(0deg)', `translate3d(${DIST}px, 0px, 0) scale(1) rotate(0deg)`] }, { duration: D, easing: cubic, fill: 'both' })
+  add('8 WAAPI cubic, translate em').box.animate({ transform: ['translate3d(0em,0,0)', `translate3d(${DIST / 11}em,0,0)`] }, { duration: D, easing: cubic, fill: 'both' })
+  add('9 WAAPI cubic with overshoot (y>1)').box.animate({ transform: ['translate3d(0,0,0)', to] }, { duration: D, easing: 'cubic-bezier(0.34, 1.3, 0.64, 1)', fill: 'both' })
+  add('10 WAAPI steps(40)').box.animate({ transform: ['translate3d(0,0,0)', to] }, { duration: D, easing: 'steps(40)', fill: 'both' })
+
+  // Motion itself (only on the dev server, where the dep bundle is reachable)
+  try {
+    const fm = await import('/node_modules/.vite/deps/framer-motion.js')
+    const describe = (row) => setTimeout(() => { const a = row.box.getAnimations()[0]; row.note.textContent = a ? `→ ${a.effect.getTiming().easing.slice(0, 26)} · ${a.effect.getKeyframes().length} kf` : '→ no WAAPI (JS)' }, 300)
+    const s = add('11 Motion spring, transform string'); fm.animate(s.box, { transform: ['translate3d(0px,0px,0)', to] }, { type: 'spring', duration: D / 1000, bounce: 0 }); describe(s)
+    const c = add('12 Motion tween cubic, transform string'); fm.animate(c.box, { transform: ['translate3d(0px,0px,0)', to] }, { duration: D / 1000, ease: [0.4, 0, 0.6, 1] }); describe(c)
+    const x = add('13 Motion independent x, tween'); fm.animate(x.box, { x: DIST }, { duration: D / 1000, ease: [0.4, 0, 0.6, 1] }); describe(x)
+    const xs = add('14 Motion independent x, spring'); fm.animate(xs.box, { x: DIST }, { type: 'spring', duration: D / 1000, bounce: 0 }); describe(xs)
+  } catch (e) { add('Motion rows skipped (not on dev server)') }
+
+  // freeze the main thread: anything still moving after this is running on the compositor / GPU
+  setTimeout(() => { status.textContent += ' — BLOCKED'; const end = performance.now() + 12000; while (performance.now() < end) {} }, 1300)
+</script>
+</body>
+</html>

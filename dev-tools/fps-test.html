@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>FPS control</title>
+<style>
+  body { margin: 0; padding: 60px 20px; background: #000; color: #fff; font: 17px -apple-system, system-ui, sans-serif; }
+  #m { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); font: 600 12px ui-monospace, monospace; padding: 4px 8px; border-radius: 8px; color: #000; background: #30d158; }
+  .box { margin-top: 24px; padding: 20px; border-radius: 16px; background: #1c1c1e; }
+  button { font: inherit; padding: 12px 18px; border-radius: 12px; border: 0; background: #d4ff3a; }
+</style>
+</head>
+<body>
+  <div id="m">…</div>
+  <p>Control page: no React, no Motion, no app code. Tap the text, the box, the button — and watch the meter.</p>
+  <div class="box">Plain, non-interactive box. Tap me.</div>
+  <p><button>A plain button</button></p>
+  <p><label><input type="checkbox" id="t"> also add a touchstart listener (like the app does)</label></p>
+<script>
+  const m = document.getElementById('m'); let f = [], last = performance.now()
+  const tick = (t) => { f.push(t - last); last = t; requestAnimationFrame(tick) }; requestAnimationFrame(tick)
+  setInterval(() => {
+    let s = 0, i = f.length; while (i > 0 && s < 2000) s += f[--i]; f = f.slice(i)
+    let s1 = 0, n1 = 0; for (let j = f.length - 1; j >= 0 && s1 < 1000; j--) { s1 += f[j]; n1++ }
+    const med = [...f].sort((a, b) => a - b)[Math.floor(f.length / 2)] || 16.7
+    const long = f.filter((d) => d > med * 1.5).length
+    m.textContent = `${Math.round(n1 * 1000 / s1)} fps · ${Math.round(1000 / med)}Hz · worst ${Math.round(Math.max(0, ...f))}ms · long ${long}`
+    m.style.background = long ? '#ff375f' : '#30d158'
+  }, 250)
+  document.getElementById('t').addEventListener('change', (e) => { if (e.target.checked) document.addEventListener('touchstart', () => {}, { passive: true }) })
+</script>
+</body>
+</html>

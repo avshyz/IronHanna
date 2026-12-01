@@ -1,16 +1,24 @@
 // Motion tokens (after Emil Kowalski's standards + Apple's fluid-interface defaults).
 // Enter/exit: strong ease-out. On-screen movement: ease-in-out. Sheets/pushes: iOS drawer curve.
-// Springs are critically damped (bounce 0) unless a drag/fling or a celebration preceded them.
 export const easeOut = [0.23, 1, 0.32, 1] as const
 export const easeInOut = [0.77, 0, 0.175, 1] as const
 export const easeDrawer = [0.32, 0.72, 0, 1] as const
 
-/** UI state changes (pills, numbers, toggles): no overshoot */
-export const springUI = { type: 'spring', duration: 0.35, bounce: 0 } as const
-/** release after a drag / fling: a little life, because force was applied */
+// NO SPRINGS on anything the browser can composite. Motion compiles a spring into a `linear(…)` easing,
+// and WebKit (every iPhone browser) refuses to hardware-accelerate `linear()` — the animation then runs on
+// the main thread, where it stutters with every tap. Verified in the iOS simulator with a frozen main
+// thread (public/accel-test.html): cubic-bezier tweens keep moving, springs stop dead. So "springy"
+// motion here is a cubic-bezier with overshoot (y > 1), which WebKit hands to Core Animation.
+
+/** UI state changes (pills, toggles, chevrons): quick start, soft landing, no overshoot */
+export const moveUI = { duration: 0.35, ease: easeDrawer } as const
+/** release after a drag / fling — only for JS-driven motion values (e.g. the sheet's scrim), never for
+ *  element transforms */
 export const springGesture = { type: 'spring', duration: 0.5, bounce: 0.32 } as const
-/** rare celebration moments only */
-export const springCelebrate = { type: 'spring', duration: 0.6, bounce: 0.35 } as const
+/** rare celebration moments only: pops past its size by ~7% and settles */
+export const popIn = { duration: 0.5, ease: [0.3, 1.45, 0.5, 1] } as const
+/** the onboarding brand rising into the header: thrown, ~4% overshoot, one settle */
+export const riseIn = { duration: 0.7, ease: [0.25, 1.35, 0.5, 1] } as const
 
 /** press feedback: fast, subtle */
 export const press = { duration: 0.12, ease: easeOut } as const
@@ -24,13 +32,13 @@ export const exit = { duration: 0.18, ease: easeOut } as const
 export const stagger = (i: number, step = 0.04, max = 0.24) => Math.min(i * step, max)
 /** snap-back after letting go of a drag that didn't commit (sheet, swipe-back): springy, like iOS */
 export const dragSnap = { bounceStiffness: 420, bounceDamping: 22 } as const
-/** swipe-row settle: the bounciest gesture spring — a row is light and flicked often */
-export const springRow = { type: 'spring', duration: 0.55, bounce: 0.45 } as const
+/** swipe-row settle (native Web Animations, see SwipeRow): flung rows overshoot ~11%, tapped ones don't */
+export const rowFling = { duration: 480, easing: 'cubic-bezier(0.3, 1.6, 0.5, 1)' } as const
+export const rowSettle = { duration: 320, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' } as const
 
 /**
- * Full transform string for Motion. Animating `transform` (instead of x / y / scale / rotate) lets Motion
- * hand the animation — springs included, via a linear() easing — to the browser's compositor, so it runs
- * at the display's refresh rate on iPhone instead of ~60fps on the JS main thread.
+ * Full transform string for Motion. With a cubic-bezier (tween) transition the browser runs it on the
+ * compositor, off the main thread — as long as the easing isn't a spring (see the note at the top).
  */
 const unit = (v: number | string) => (typeof v === 'number' ? `${v}px` : v)
 export const tf = (x: number | string = 0, y: number | string = 0, scale = 1, rotate = 0) =>

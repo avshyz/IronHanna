@@ -11,7 +11,7 @@ import { actions, getState, lastProgram, useStore } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
 import { useStartWorkout } from '../lib/useStartWorkout'
-import { easeOut, enter, springUI, tf } from '../lib/motion'
+import { easeOut, enter, moveUI, tf } from '../lib/motion'
 
 export function Picker({ nav }: { nav: Nav }) {
   const recent = useStore(lastProgram)
@@ -104,7 +104,7 @@ export function Picker({ nav }: { nav: Nav }) {
                   }}
                 >
                   <span>Other routines</span>
-                  <motion.span animate={{ transform: tf(0, 0, 1, showOthers ? 90 : 0) }} transition={springUI} style={{ display: 'grid' }}>
+                  <motion.span animate={{ transform: tf(0, 0, 1, showOthers ? 90 : 0) }} transition={moveUI} style={{ display: 'grid' }}>
                     <IconChevron size={16} />
                   </motion.span>
                 </button>

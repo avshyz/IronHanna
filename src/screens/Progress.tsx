@@ -8,7 +8,7 @@ import { Btn, Screen, Sheet } from '../components/UI'
 import { SwipeRow } from '../components/SwipeRow'
 import { Segmented } from './Home'
 import { actions, lastProgram, pinKey, useStore, type SessionLog } from '../store'
-import { easeOut, springUI, tf } from '../lib/motion'
+import { easeOut, moveUI, tf } from '../lib/motion'
 import { fmtDate, fmtDuration, fmtWeight } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
@@ -195,7 +195,7 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
                         }}
                       >
                         <span>Not logged yet · {unlogged.length}</span>
-                        <motion.span animate={{ transform: tf(0, 0, 1, showUnlogged ? 90 : 0) }} transition={springUI} style={{ display: 'grid' }}>
+                        <motion.span animate={{ transform: tf(0, 0, 1, showUnlogged ? 90 : 0) }} transition={moveUI} style={{ display: 'grid' }}>
                           <IconChevron size={16} />
                         </motion.span>
                       </button>

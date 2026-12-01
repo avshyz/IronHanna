@@ -14,11 +14,9 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { createPortal } from 'react-dom'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
-import { easeDrawer, easeOut, tf, press as pressT, push as iosPush, dragSnap, springGesture, springUI } from '../lib/motion'
+import { easeDrawer, easeOut, tf, press as pressT, push as iosPush, dragSnap, springGesture, moveUI } from '../lib/motion'
 import { IconBack } from './Icons'
 
-/** default UI spring — critically damped, no overshoot on button-driven changes */
-export const spring = springUI
 
 /** How the current navigation is animating: direction and whether a modal is involved. */
 export interface NavTransition {
@@ -66,24 +64,28 @@ export function Btn({
 // opacity — never the whole page's opacity, which would make Safari re-render every blurred bar each frame.
 // Full transform strings (not x/y/scale) — Motion runs these on the compositor (WAAPI) instead of the JS frame loop.
 const T = (x: string, y: string, scale = 1) => `translate3d(${x}, ${y}, 0) scale(${scale})`
-const AT_REST = T('0%', '0%')
+const AT_REST = T('0px', '0px')
+// px, not %: percentage transforms aren't reliably hardware-accelerated (Motion perf guide). Screens are
+// as wide as the app column (≤ 520px).
+const appW = () => (typeof window === 'undefined' ? 390 : Math.min(window.innerWidth, 520))
+const px = (frac: number) => `${Math.round(appW() * frac)}px`
 
 function screenVariants(isModal: boolean): Variants {
   return {
     initial: ({ dir, modal, fade }: NavTransition) => {
       if (fade) return { transform: AT_REST }
-      if (modal && dir > 0 && isModal) return { transform: T('0%', '100%') }
-      if (modal && dir < 0) return { transform: T('0%', '0%', 0.94) }
-      if (dir > 0) return { transform: T('100%', '0%') }
-      return { transform: T('-30%', '0%') }
+      if (modal && dir > 0 && isModal) return { transform: T('0px', '100vh') }
+      if (modal && dir < 0) return { transform: T('0px', '0px', 0.94) }
+      if (dir > 0) return { transform: T(px(1), '0px') }
+      return { transform: T(px(-0.3), '0px') }
     },
     animate: { transform: AT_REST, transition: iosPush },
     exit: ({ dir, modal, fade }: NavTransition) => {
       if (fade) return { opacity: 0, transition: { duration: 0.25, ease: easeOut } }
-      if (modal && dir > 0) return { transform: T('0%', '0%', 0.94), transition: iosPush }
-      if (modal && dir < 0 && isModal) return { transform: T('0%', '100%'), transition: iosPush }
-      if (dir > 0) return { transform: T('-30%', '0%'), transition: iosPush }
-      return { transform: T('100%', '0%'), transition: iosPush }
+      if (modal && dir > 0) return { transform: T('0px', '0px', 0.94), transition: iosPush }
+      if (modal && dir < 0 && isModal) return { transform: T('0px', '100vh'), transition: iosPush }
+      if (dir > 0) return { transform: T(px(-0.3), '0px'), transition: iosPush }
+      return { transform: T(px(1), '0px'), transition: iosPush }
     },
   }
 }
@@ -276,9 +278,9 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
           <motion.div
             key="sheet"
             className="sheet-wrap"
-            initial={{ transform: 'translate3d(0, 100%, 0)' }}
-            animate={{ transform: 'translate3d(0, 0%, 0)', transition: { duration: 0.5, ease: easeDrawer } }}
-            exit={{ transform: 'translate3d(0, 100%, 0)', pointerEvents: 'none', transition: { duration: 0.3, ease: easeDrawer } }}
+            initial={{ transform: 'translate3d(0, 100vh, 0)' }}
+            animate={{ transform: 'translate3d(0, 0vh, 0)', transition: { duration: 0.5, ease: easeDrawer } }}
+            exit={{ transform: 'translate3d(0, 100vh, 0)', pointerEvents: 'none', transition: { duration: 0.3, ease: easeDrawer } }}
           >
             {/* the visible sheet is the part you drag, so background and content move together */}
             <motion.div
@@ -335,7 +337,7 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
         onChange(!checked)
       }}
     >
-      <motion.span className="switch-knob" initial={false} animate={{ transform: tf(checked ? 20 : 0) }} transition={spring} />
+      <motion.span className="switch-knob" initial={false} animate={{ transform: tf(checked ? 20 : 0) }} transition={moveUI} />
     </button>
   )
 }
@@ -344,9 +346,10 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
 const rollVariants = {
   // like an odometer: a bigger number drops in from above, a smaller one floats up from below.
   // transform strings so it runs on the compositor; fast, since +/- gets tapped several times in a row
-  enter: ({ dir, travel }: Roll) => ({ transform: `translate3d(0, ${-travel * dir}%, 0)`, opacity: 0 }),
-  center: { transform: 'translate3d(0, 0%, 0)', opacity: 1 },
-  exit: ({ dir, travel, dur }: Roll) => ({ transform: `translate3d(0, ${travel * dir}%, 0)`, opacity: 0, transition: { duration: dur * 0.75, ease: easeOut } }),
+  // travel in em (≈ % of the digit height, but a resolved length → reliably accelerated, unlike %)
+  enter: ({ dir, travel }: Roll) => ({ transform: `translate3d(0, ${(-travel * dir) / 100}em, 0)`, opacity: 0 }),
+  center: { transform: 'translate3d(0, 0em, 0)', opacity: 1 },
+  exit: ({ dir, travel, dur }: Roll) => ({ transform: `translate3d(0, ${(travel * dir) / 100}em, 0)`, opacity: 0, transition: { duration: dur * 0.75, ease: easeOut } }),
 }
 type Roll = { dir: number; travel: number; dur: number }
 
@@ -440,5 +443,24 @@ export function Confetti({ count = 90, originY = 0.3 }: { count?: number; origin
         />
       ))}
     </div>
+  )
+}
+
+/**
+ * Wrap anything that appears/disappears inside <AnimatePresence initial={false}> so the content around it
+ * slides into place instead of jumping: height (and the parent's flex `gap`, via a negative margin) eases
+ * open and closed while the content fades. Give it a `key`.
+ */
+export function Collapse({ children, gap = 0, className, style }: { children: ReactNode; gap?: number; className?: string; style?: React.CSSProperties }) {
+  return (
+    <motion.div
+      className={className}
+      style={{ overflow: 'hidden', ...style }}
+      initial={{ height: 0, opacity: 0, marginTop: -gap }}
+      animate={{ height: 'auto', opacity: 1, marginTop: 0, transition: { duration: 0.3, ease: easeOut } }}
+      exit={{ height: 0, opacity: 0, marginTop: -gap, transition: { duration: 0.26, ease: easeOut } }}
+    >
+      {children}
+    </motion.div>
   )
 }

@@ -5,13 +5,13 @@ import { formatRest, metaFor, prettyName, PROGRAMS, youtubeUrl, type Exercise } 
 import { SUBS } from '../data/subs'
 import { EquipIcon, IconCheck, IconChevron, IconClose, IconInfo, IconList, IconPencil, IconNext, IconRewind, IconSkip, IconSwap, IconYouTube } from '../components/Icons'
 import { RestButton, RestTrack, useRestClock } from '../components/RestTimer'
-import { Btn, RollingNumber, Screen, Sheet } from '../components/UI'
+import { Btn, Collapse, RollingNumber, Screen, Sheet } from '../components/UI'
 import { actions, doneAs, getState, pinKey, useStore, type ExStatus, type Session } from '../store'
 import { fmtWeight, openExternal } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { sfx, unlockAudio } from '../lib/sound'
 import { useWakeLock } from '../lib/wakeLock'
-import { easeOut, enter, press, springUI, tf } from '../lib/motion'
+import { easeOut, press, moveUI, tf } from '../lib/motion'
 
 /** what's coming after the current exercise */
 type NextUp = { ex: Exercise; i: number; skipped: boolean; swapped: boolean }
@@ -131,7 +131,7 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
 
   const onRest = () => {
     unlockAudio()
-    haptic('heavy')
+    haptic('medium')
     sfx.set()
     const setsDone = ses.setsDone.slice()
     if (setsDone[idx] < ex.sets) setsDone[idx] += 1
@@ -308,7 +308,7 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
           <motion.div
             initial={{ transform: 'scale(0.9)', opacity: 0 }}
             animate={{ transform: 'scale(1)', opacity: 1 }}
-            transition={{ ...springUI, delay: 0.15 }}
+            transition={{ ...moveUI, delay: 0.15 }}
             style={{ width: 64, height: 64, borderRadius: 99, background: 'var(--skip-soft)', color: 'var(--skip)', display: 'grid', placeItems: 'center' }}
           >
             <IconRewind size={30} />
@@ -724,15 +724,14 @@ function ExerciseCard({
 
       <AnimatePresence initial={false}>
         {showNote && (swappedFrom || pinnedAlt) && (
+          <Collapse key="swap-note" gap={12}>
           <motion.div
-            key="swap-note"
             className="swap-note"
             // text wraps instead of truncating; height changes (pin/unpin) animate
             layout
             transition={{ layout: { duration: 0.25, ease: easeOut } }}
             initial={{ opacity: 0, transform: 'translate3d(0, -6px, 0)' }}
             animate={{ opacity: 1, transform: 'translate3d(0, 0px, 0)', transition: { duration: 0.25, ease: easeOut } }}
-            exit={{ opacity: 0, transition: { duration: 0.15, ease: easeOut } }}
           >
             {/* one wording for every case: the question is always about the exercise on screen */}
             <span className="swap-note-icon">
@@ -757,6 +756,7 @@ function ExerciseCard({
               <IconClose size={13} />
             </button>
           </motion.div>
+          </Collapse>
         )}
       </AnimatePresence>
 
@@ -780,13 +780,13 @@ function ExerciseCard({
       {/* exercises you skipped earlier: their own card, right above what's next */}
       <AnimatePresence initial={false}>
         {skippedOthers && (
+          // collapses open/closed so Next Up and the weight card slide instead of jumping
+          <Collapse key="skipped" gap={12}>
           <motion.button
-            key="skipped"
             className="skipped-card"
-            initial={{ opacity: 0, transform: tf(0, 8), filter: 'blur(4px)' }}
-            animate={{ opacity: 1, transform: tf(0, 0), filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
-            exit={{ opacity: 0, transform: tf(0, 6), filter: 'blur(4px)', transition: { duration: 0.15, ease: easeOut } }}
-            transition={enter}
+            initial={false}
+            animate={{ transform: tf(0, 0) }}
+            transition={press}
             whileTap={{ transform: tf(0, 0, 0.98) }}
             onClick={skippedOthers.onPress}
           >
@@ -808,6 +808,7 @@ function ExerciseCard({
               <IconChevron size={13} />
             </span>
           </motion.button>
+          </Collapse>
         )}
       </AnimatePresence>
 
@@ -870,7 +871,7 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
   const value = weight ? toShown(weight) : undefined
 
   const bump = (d: number) => {
-    haptic('tap')
+    haptic('rigid')
     sfx.tap()
     actions.setWeight(name, Math.max(0, (weight ?? 0) + d))
   }
@@ -904,9 +905,9 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
               <motion.span
                 key={value ? shown : `empty-${shown}`}
                 className="stepper-figure"
-                initial={{ opacity: 0, transform: 'scale(0.94)', filter: 'blur(4px)' }}
-                animate={{ opacity: 1, transform: 'scale(1)', filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
-                exit={{ opacity: 0, transform: 'scale(0.94)', filter: 'blur(4px)', transition: { duration: 0.15, ease: easeOut } }}
+                initial={{ opacity: 0, transform: 'scale(0.94)' }}
+                animate={{ opacity: 1, transform: 'scale(1)' }}
+                exit={{ opacity: 0, transform: 'scale(0.94)', transition: { duration: 0.15, ease: easeOut } }}
                 transition={{ duration: 0.25, ease: easeOut }}
               >
                 {value ? (
@@ -916,9 +917,9 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
                       // ≈ arrives a beat after the number (it qualifies it) and leaves first
                       <motion.span
                         className="stepper-approx"
-                        initial={{ opacity: 0, transform: 'translate3d(6px, 0, 0) scale(0.7)', filter: 'blur(3px)' }}
-                        animate={{ opacity: 1, transform: 'translate3d(0px, 0, 0) scale(1)', filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
-                        exit={{ opacity: 0, transform: 'translate3d(6px, 0, 0) scale(0.7)', filter: 'blur(3px)', transition: { duration: 0.12, ease: easeOut } }}
+                        initial={{ opacity: 0, transform: 'translate3d(6px, 0, 0) scale(0.7)' }}
+                        animate={{ opacity: 1, transform: 'translate3d(0px, 0, 0) scale(1)' }}
+                        exit={{ opacity: 0, transform: 'translate3d(6px, 0, 0) scale(0.7)', transition: { duration: 0.12, ease: easeOut } }}
                         transition={{ duration: 0.25, ease: easeOut, delay: 0.12 }}
                       >
                         ≈
@@ -939,10 +940,17 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
             <IconPencil size={14} />
           </span>
         </button>
+        <AnimatePresence>
         {editing && (
-          <input
+          // the typing field fades in over the number instead of popping
+          <motion.input
+            key="weight-input"
             className="stepper-input"
             style={{ position: 'absolute', inset: 0 }}
+            initial={{ opacity: 0, transform: 'scale(0.98)' }}
+            animate={{ opacity: 1, transform: 'scale(1)' }}
+            exit={{ opacity: 0, transform: 'scale(0.98)', transition: { duration: 0.12, ease: easeOut } }}
+            transition={{ duration: 0.18, ease: easeOut }}
             autoFocus
             inputMode="decimal"
             enterKeyHint="done"
@@ -954,6 +962,7 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
             aria-label={`Weight in ${shown}`}
           />
         )}
+        </AnimatePresence>
       </div>
       <motion.button className="stepper-btn plus" initial={false} animate={{ transform: 'scale(1)' }} whileTap={{ transform: 'scale(0.95)' }} transition={press} onClick={() => bump(step)} aria-label={`Increase by ${step}`}>
         <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">

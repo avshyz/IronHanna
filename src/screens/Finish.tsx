@@ -7,7 +7,7 @@ import { actions, useStore, type SessionLog } from '../store'
 import { fmtWeight } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
-import { easeInOut, easeOut, springCelebrate, tf } from '../lib/motion'
+import { easeInOut, easeOut, popIn, tf } from '../lib/motion'
 
 function Trophy({ size = 26 }: { size?: number }) {
   return (
@@ -69,7 +69,7 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
         <motion.div
           initial={{ opacity: 0, transform: tf(0, 0, 0.85, 0) }}
           animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }}
-          transition={{ ...springCelebrate, delay: 0.1 }}
+          transition={{ ...popIn, delay: 0.1 }}
           style={{ width: 112, height: 112, borderRadius: 99, background: 'var(--accent)', display: 'grid', placeItems: 'center', boxShadow: '0 0 80px rgba(212,255,58,.35)' }}
         >
           <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
@@ -92,7 +92,7 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
         <motion.div
           initial={{ opacity: 0, transform: tf(0, 16, 0.96, 0) }}
           animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }}
-          transition={{ ...springCelebrate, delay: 1.2 }}
+          transition={{ ...popIn, delay: 1.2 }}
           className="card"
           style={{ marginTop: 24, background: 'linear-gradient(135deg, rgba(255,214,10,.2), rgba(255,159,10,.12))', boxShadow: 'inset 0 0 0 1px rgba(255,214,10,.35)' }}
         >
@@ -180,7 +180,7 @@ function WeekBadge({ week, last }: { week: number; last: boolean }) {
       style={{ position: 'relative', width: size, height: size, display: 'grid', placeItems: 'center' }}
       initial={{ opacity: 0, transform: tf(0, 0, 0.9, 0) }}
       animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }}
-      transition={{ ...springCelebrate, delay: 0.05 }}
+      transition={{ ...popIn, delay: 0.05 }}
     >
       {/* glow that blooms once the ring is full */}
       <motion.div
@@ -207,9 +207,9 @@ function WeekBadge({ week, last }: { week: number; last: boolean }) {
       </svg>
       <motion.div
         style={{ position: 'relative', textAlign: 'center', lineHeight: 1 }}
-        initial={{ opacity: 0, filter: 'blur(6px)', transform: tf(0, 0, 0.8, 0) }}
-        animate={{ transform: tf(0, 0, 1, 0), opacity: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
-        transition={{ ...springCelebrate, delay: fillEnd + 0.05 }}
+        initial={{ opacity: 0, transform: tf(0, 0, 0.8, 0) }}
+        animate={{ transform: tf(0, 0, 1, 0), opacity: 1 }}
+        transition={{ ...popIn, delay: fillEnd + 0.05 }}
       >
         {last ? (
           <span style={{ color: '#ffd60a' }}>

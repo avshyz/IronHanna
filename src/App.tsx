@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ProgramId } from './data'
 import { setMuted } from './lib/sound'
 import { debug } from './lib/debug'
+import { FpsMeter } from './components/FpsMeter'
 import { useStore, type SessionLog } from './store'
 import { NavCtx, type NavTransition } from './components/UI'
 import { Setup, type SetupMode } from './screens/Setup'
@@ -88,7 +89,8 @@ export default function App() {
     <MotionConfig reducedMotion={debug.noMotion ? 'always' : 'user'}>
       <NavCtx.Provider value={trans}>
         <div className="app">
-          {debug.any && <div className="debug-badge">debug: {debug.list.join(', ')}</div>}
+          {debug.any && !debug.fps && <div className="debug-badge">debug: {debug.list.join(', ')}</div>}
+          {debug.fps && <FpsMeter />}
           <AnimatePresence initial={false} custom={trans}>
             {route.name === 'setup' && <Setup key={`setup-${route.mode}`} nav={nav} mode={route.mode} />}
             {route.name === 'home' && <Home key="home" nav={nav} />}

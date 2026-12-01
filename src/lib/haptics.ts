@@ -1,30 +1,44 @@
+import { WebHaptics } from 'web-haptics'
 import { debug } from './debug'
-// Android/Chrome: Vibration API. iOS Safari (18+): toggling a hidden <input switch>
-// produces a native haptic tick when triggered from a user gesture.
-type Kind = 'tap' | 'select' | 'success' | 'warning' | 'heavy'
 
-const patterns: Record<Kind, number | number[]> = {
-  tap: 8,
-  select: 14,
-  heavy: 28,
-  warning: [20, 60, 20],
-  success: [12, 50, 12, 50, 40],
+/**
+ * App haptics, powered by web-haptics (https://haptics.lochie.me): Vibration API on Android, and on iOS
+ * Safari a hidden native switch toggled on a timed pattern — so presets like success / warning come through
+ * as distinct pulses instead of a single tick.
+ */
+type Kind = 'tap' | 'select' | 'success' | 'warning' | 'error' | 'heavy' | 'medium' | 'rigid' | 'soft' | 'nudge'
+
+// our vocabulary → web-haptics presets
+const PRESET: Record<Kind, string> = {
+  tap: 'light',
+  select: 'selection',
+  success: 'success',
+  warning: 'warning',
+  error: 'error',
+  heavy: 'heavy',
+  medium: 'medium',
+  rigid: 'rigid',
+  soft: 'soft',
+  nudge: 'nudge',
 }
 
-let iosLabel: HTMLLabelElement | null = null
-function iosTick() {
-  if (!iosLabel) {
-    iosLabel = document.createElement('label')
-    iosLabel.ariaHidden = 'true'
-    iosLabel.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;opacity:0'
-    const input = document.createElement('input')
-    input.type = 'checkbox'
-    input.setAttribute('switch', '')
-    input.tabIndex = -1
-    iosLabel.appendChild(input)
-    document.body.appendChild(iosLabel)
+let engine: WebHaptics | null = null
+
+// iOS fires the haptic from a click on a hidden native switch. A switch inserted and clicked in the same
+// instant can be ignored, so create the engine (and its switch) up front and let it mount before any tap.
+if (typeof window !== 'undefined' && !debug.noHaptic) {
+  try {
+    engine = new WebHaptics()
+    // build the switch on the first touch-down, so it's already in the page when that tap's click fires
+    // (ensureDOM is the library's internal, idempotent setup)
+    const warm = () => {
+      ;(engine as unknown as { ensureDOM?: () => void })?.ensureDOM?.()
+      window.removeEventListener('pointerdown', warm, true)
+    }
+    window.addEventListener('pointerdown', warm, true)
+  } catch {
+    engine = null
   }
-  iosLabel.click()
 }
 
 export function haptic(kind: Kind = 'tap') {
@@ -33,12 +47,8 @@ export function haptic(kind: Kind = 'tap') {
     // browsers reject haptics before the first real tap; skip quietly instead of logging errors
     const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation
     if (ua && !ua.hasBeenActive) return
-    if ('vibrate' in navigator && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(patterns[kind])
-      return
-    }
-    iosTick()
-    if (kind === 'success' || kind === 'warning') setTimeout(iosTick, 90)
+    engine ??= new WebHaptics()
+    void engine.trigger(PRESET[kind])
   } catch {
     /* no haptics available */
   }

@@ -1,7 +1,7 @@
-import { animate, motion, useMotionValue, useTransform } from 'framer-motion'
+import { motion, useMotionValue, useTransform } from 'framer-motion'
 import { useRef, type ReactNode } from 'react'
 import { haptic } from '../lib/haptics'
-import { easeOut, springRow, springUI } from '../lib/motion'
+import { easeOut, rowFling, rowSettle } from '../lib/motion'
 import { IconTrash } from './Icons'
 
 const W = 84
@@ -15,6 +15,12 @@ export interface SwipeAction {
 }
 
 type Side = 'leading' | 'trailing' | null
+/** how visible an action strip is when the row has opened `gap` px toward it (0 → hidden, `full` → solid) */
+const stripOpacity = (gap: number, full: number) => {
+  if (gap <= 0 || full <= 0) return 0
+  if (gap < 24) return (gap / 24) * 0.5
+  return gap >= full ? 1 : 0.5 + ((gap - 24) / Math.max(1, full - 24)) * 0.5
+}
 const asList = (a?: SwipeAction | SwipeAction[]) => (a ? (Array.isArray(a) ? a : [a]) : [])
 
 /**
@@ -45,19 +51,51 @@ export function SwipeRow({
   const open = useRef<Side>(null)
   // on touch, lifting the finger after a swipe also fires a tap — which would close the row we just opened
   const dragged = useRef(false)
-  const trailOpacity = useTransform(x, [-Math.max(trailW, 1), -24, 0], [1, 0.5, 0])
-  const leadOpacity = useTransform(x, [0, 24, Math.max(leadW, 1)], [0, 0.5, 1])
+  const trailOpacity = useTransform(x, (v) => stripOpacity(-v, trailW))
+  const leadOpacity = useTransform(x, (v) => stripOpacity(v, leadW))
   // The action strip spans the whole row and simply sits underneath it: the row sliding (a transform)
   // is what reveals it, and the strip only fades (opacity) — both compositor-only, so nothing repaints
   // or re-lays-out per frame of a drag. (clip-path looked right but Safari repaints it every frame.)
   // At rest the strip is fully transparent, so no sliver of colour shows at the list's rounded corners.
 
+  // Settling runs as native Web Animations with cubic-bezier easing, so iOS hands it to the compositor.
+  // (A Motion spring on `x` runs in JS on the main thread — and letting go of the row is exactly when
+  // Safari's main thread hitches, so the settle stuttered.) The motion value jumps to the target and the
+  // native animation covers the distance on top of it.
+  const content = useRef<HTMLDivElement>(null)
+  const strips = useRef<{ leading: HTMLDivElement | null; trailing: HTMLDivElement | null }>({ leading: null, trailing: null })
+  const running = useRef<Animation[]>([])
+  const stop = () => {
+    running.current.forEach((a) => a.cancel())
+    running.current = []
+  }
+  /** grabbing the row mid-settle: pick it up from where it visibly is */
+  const interrupt = () => {
+    const el = content.current
+    if (!el || !running.current.length) return
+    const at = new DOMMatrixReadOnly(getComputedStyle(el).transform).m41
+    stop()
+    x.set(at)
+  }
   // bounce only when a finger threw it (drag/fling); taps settle without overshoot
   const settle = (side: Side, velocity?: number) => {
     if (side !== open.current && side) haptic('select')
     open.current = side
     const to = side === 'trailing' ? -trailW : side === 'leading' ? leadW : 0
-    animate(x, to, velocity === undefined ? springUI : { ...springRow, velocity })
+    const el = content.current
+    const from = el && running.current.length ? new DOMMatrixReadOnly(getComputedStyle(el).transform).m41 : x.get()
+    stop()
+    x.set(to)
+    if (!el || Math.abs(from - to) < 0.5 || typeof el.animate !== 'function') return
+    const opts = velocity === undefined ? rowSettle : rowFling
+    const anims = [el.animate([{ transform: `translate3d(${from}px, 0, 0)` }, { transform: `translate3d(${to}px, 0, 0)` }], opts)]
+    const { leading: l, trailing: t } = strips.current
+    if (t) anims.push(t.animate([{ opacity: stripOpacity(-from, trailW) }, { opacity: stripOpacity(-to, trailW) }], opts))
+    if (l) anims.push(l.animate([{ opacity: stripOpacity(from, leadW) }, { opacity: stripOpacity(to, leadW) }], opts))
+    running.current = anims
+    anims[0].onfinish = () => {
+      if (running.current === anims) running.current = []
+    }
   }
 
   const pick = (offset: number, velocity: number): Side => {
@@ -71,6 +109,9 @@ export function SwipeRow({
 
   const group = (actions: SwipeAction[], side: 'leading' | 'trailing') => (
     <motion.div
+      ref={(el) => {
+        strips.current[side] = el
+      }}
       className={`swipe-actions ${side}`}
       style={{
         opacity: side === 'trailing' ? trailOpacity : leadOpacity,
@@ -102,13 +143,17 @@ export function SwipeRow({
       {lead.length > 0 && group(lead, 'leading')}
       {trail.length > 0 && group(trail, 'trailing')}
       <motion.div
+        ref={content}
         className="swipe-content"
         style={{ x }}
         drag="x"
         dragConstraints={{ left: -trailW, right: leadW }}
         dragElastic={{ left: trail.length ? 0.35 : 0.05, right: lead.length ? 0.35 : 0.05 }}
         dragMomentum={false}
-        onPointerDown={() => (dragged.current = false)}
+        onPointerDown={() => {
+          dragged.current = false
+          interrupt()
+        }}
         onDragStart={() => (dragged.current = true)}
         onDragEnd={(_, info) => settle(pick(x.get(), info.velocity.x), info.velocity.x)}
         onTap={() => {

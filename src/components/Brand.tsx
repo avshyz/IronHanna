@@ -1,30 +1,49 @@
 import { motion } from 'framer-motion'
-import { easeOut, springCelebrate } from '../lib/motion'
+import { easeOut, popIn } from '../lib/motion'
 
-/** The app mark (same as the home-screen icon): a dumbbell. Going from hidden to `shown`, the plates slide in
- *  from the sides and the bar snaps between them. */
+// the home-screen icon's geometry, on its 512 grid: [x, y, width, height, radius, slide-in offset]
+const PLATES: [number, number, number, number, number, number, number][] = [
+  [96, 176, 44, 160, 14, -60, 0.15],
+  [146, 208, 34, 96, 12, -40, 0.22],
+  [372, 176, 44, 160, 14, 60, 0.15],
+  [332, 208, 34, 96, 12, 40, 0.22],
+]
+
+/**
+ * The app mark (same as the home-screen icon): a dumbbell. Going from hidden to `shown`, the plates slide in
+ * from the sides and the bar opens between them.
+ * Built from plain boxes, not SVG: Motion can only animate SVG shapes in JS on the main thread, while HTML
+ * boxes with transform/opacity + cubic-bezier easing run on the compositor (smooth on iPhone).
+ */
 export function LogoMark({ size, shown = true }: { size: number; shown?: boolean }) {
-  const t = (delay: number) => (shown ? { ...springCelebrate, delay } : { duration: 0 })
-  const slide = (x: number) => (shown ? { opacity: 1, x: 0 } : { opacity: 0, x })
+  const u = size / 512
+  const t = (delay: number) => (shown ? { ...popIn, delay } : { duration: 0 })
+  const box = (x: number, y: number, w: number, h: number, r: number) =>
+    ({ position: 'absolute', left: x * u, top: y * u, width: w * u, height: h * u, borderRadius: r * u, background: '#d4ff3a' }) as const
   return (
-    <svg width={size} height={size} viewBox="0 0 512 512" aria-hidden style={{ flex: 'none', overflow: 'visible' }}>
-      <motion.rect width="512" height="512" rx="112" fill="#1c1c1e" initial={false} animate={shown ? { scale: 1, opacity: 1 } : { scale: 0.9, opacity: 0 }} transition={t(0)} style={{ originX: 0.5, originY: 0.5 }} />
-      <g fill="#d4ff3a">
-        <motion.rect x="96" y="176" width="44" height="160" rx="14" initial={false} animate={slide(-60)} transition={t(0.15)} />
-        <motion.rect x="146" y="208" width="34" height="96" rx="12" initial={false} animate={slide(-40)} transition={t(0.22)} />
-        <motion.rect x="372" y="176" width="44" height="160" rx="14" initial={false} animate={slide(60)} transition={t(0.15)} />
-        <motion.rect x="332" y="208" width="34" height="96" rx="12" initial={false} animate={slide(40)} transition={t(0.22)} />
-        {/* the bar opens out from the middle by growing its own x/width (a reveal, not a scale from 0 —
-            and SVG attributes animate reliably in Safari, unlike clip-path on SVG shapes) */}
-        <motion.rect
-          y="242"
-          height="28"
-          rx="10"
+    <span aria-hidden style={{ position: 'relative', display: 'block', width: size, height: size, flex: 'none' }}>
+      <motion.span
+        style={{ position: 'absolute', inset: 0, borderRadius: 112 * u, background: '#1c1c1e' }}
+        initial={false}
+        animate={shown ? { opacity: 1, transform: 'scale(1)' } : { opacity: 0, transform: 'scale(0.9)' }}
+        transition={t(0)}
+      />
+      {PLATES.map(([x, y, w, h, r, from, delay], i) => (
+        <motion.span
+          key={i}
+          style={box(x, y, w, h, r)}
           initial={false}
-          animate={shown ? { attrX: 180, width: 152 } : { attrX: 246, width: 20 }}
-          transition={shown ? { duration: 0.35, ease: easeOut, delay: 0.32 } : { duration: 0 }}
+          animate={shown ? { opacity: 1, transform: 'translate3d(0px, 0, 0)' } : { opacity: 0, transform: `translate3d(${from * u}px, 0, 0)` }}
+          transition={t(delay)}
         />
-      </g>
-    </svg>
+      ))}
+      {/* the bar opens out from the middle */}
+      <motion.span
+        style={box(180, 242, 152, 28, 10)}
+        initial={false}
+        animate={{ transform: shown ? 'scaleX(1)' : 'scaleX(0.13)', opacity: shown ? 1 : 0 }}
+        transition={shown ? { duration: 0.35, ease: easeOut, delay: 0.32 } : { duration: 0 }}
+      />
+    </span>
   )
 }

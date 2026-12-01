@@ -3,7 +3,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSPrope
 import type { Nav } from '../App'
 import { estimateMinutes, PROGRAMS, prettyName, TOTAL_WEEKS, type ProgramId, type Workout } from '../data'
 import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay } from '../components/Icons'
-import { Btn, NavCtx, Screen, Sheet, spring, Switch } from '../components/UI'
+import { Btn, NavCtx, Screen, Sheet, Switch } from '../components/UI'
 import { actions, lastProgram, useStore, type Session, type SessionLog } from '../store'
 import { fmtDay, fmtDuration } from '../lib/format'
 
@@ -11,7 +11,7 @@ import { fmtDay, fmtDuration } from '../lib/format'
 const elapsed = (s: Session | null) => (s ? `${Math.max(0, Math.round((Date.now() - s.startedAt) / 60000))} min` : '')
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
-import { easeInOut, easeOut, springUI, stagger, tf } from '../lib/motion'
+import { easeInOut, easeOut, moveUI, stagger, tf } from '../lib/motion'
 import { useStartWorkout } from '../lib/useStartWorkout'
 import { SwipeRow } from '../components/SwipeRow'
 import { WorkoutPreviewSheet } from '../components/WorkoutPreview'
@@ -21,16 +21,16 @@ import { weeklyStreak, weekStart } from '../lib/streak'
 
 // content cross-fades while the container's height morphs between the two sizes (one motion, not two)
 const resetSwap = {
-  initial: { opacity: 0, filter: 'blur(4px)' },
-  animate: { opacity: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' }, transition: { duration: 0.25, ease: easeOut, delay: 0.05 } },
-  exit: { opacity: 0, filter: 'blur(4px)', transition: { duration: 0.15, ease: easeOut } },
+  initial: { opacity: 0 },
+  animate: { opacity: 1, transition: { duration: 0.25, ease: easeOut, delay: 0.05 } },
+  exit: { opacity: 0, transition: { duration: 0.15, ease: easeOut } },
 }
 
 // the top slot's two cards (running workout ⇄ week/streak) cross-fade in place
 const slotSwap = {
-  initial: { opacity: 0, transform: 'scale(0.97)', filter: 'blur(6px)' },
-  animate: { opacity: 1, transform: 'scale(1)', filter: 'blur(0px)', transitionEnd: { filter: 'none' }, transition: { duration: 0.32, ease: easeOut } },
-  exit: { opacity: 0, transform: 'scale(0.97)', filter: 'blur(6px)', transition: { duration: 0.2, ease: easeOut } },
+  initial: { opacity: 0, transform: 'scale(0.97)' },
+  animate: { opacity: 1, transform: 'scale(1)', transition: { duration: 0.32, ease: easeOut } },
+  exit: { opacity: 0, transform: 'scale(0.97)', transition: { duration: 0.2, ease: easeOut } },
 }
 
 function StreakLine({ streak }: { streak: ReturnType<typeof weeklyStreak> | null }) {
@@ -150,7 +150,7 @@ export function Home({ nav }: { nav: Nav }) {
         // (driven by `mounted`, not `initial`: the app's AnimatePresence initial={false} skips initials on launch)
         <motion.button
           initial={false}
-          animate={mounted ? { opacity: 1, scale: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' } } : { opacity: 0, scale: 0.9, filter: 'blur(4px)' }}
+          animate={mounted ? { opacity: 1, transform: 'scale(1)' } : { opacity: 0, transform: 'scale(0.9)' }}
           transition={mounted ? { duration: 0.3, ease: easeOut, delay: 0.25 } : { duration: 0 }}
           className="icon-btn"
           aria-label="Settings"
@@ -371,7 +371,7 @@ export function Home({ nav }: { nav: Nav }) {
             </div>
             <Btn
               className="nudge-go"
-              hapticKind="warning"
+              hapticKind="nudge"
               onClick={() => {
                 setFreezeSteps([])
                 setFreezeAsk(true)
@@ -469,10 +469,10 @@ export function Home({ nav }: { nav: Nav }) {
                     <AnimatePresence initial={false} mode="popLayout">
                       <motion.span
                         key={done ? 'check' : 'num'}
-                        initial={{ opacity: 0, transform: 'scale(0.5)', filter: 'blur(3px)' }}
-                        animate={{ opacity: 1, transform: 'scale(1)', filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
-                        exit={{ opacity: 0, transform: 'scale(0.5)', filter: 'blur(3px)', transition: { duration: 0.12 } }}
-                        transition={springUI}
+                        initial={{ opacity: 0, transform: 'scale(0.5)' }}
+                        animate={{ opacity: 1, transform: 'scale(1)' }}
+                        exit={{ opacity: 0, transform: 'scale(0.5)', transition: { duration: 0.12 } }}
+                        transition={moveUI}
                         style={{ display: 'grid' }}
                       >
                         {done ? <IconCheck size={14} /> : i + 1}
@@ -824,7 +824,7 @@ export function Segmented({ options, value, onChange }: { id: string; options: [
         style={{ width: `calc((100% - 4px) / ${options.length})` }}
         initial={false}
         animate={{ transform: `translate3d(${i * 100}%, 0, 0)` }}
-        transition={spring}
+        transition={moveUI}
       />
       {options.map(([v, label]) => (
         <button

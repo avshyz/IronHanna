@@ -1,32 +1,49 @@
 import { debug } from './debug'
 // WebAudio synth — no audio files needed.
-// iOS Safari only lets audio start from a gesture that *completes* (touchend / click / pointerup — not
-// touchstart or pointerdown), and can suspend/interrupt the context again after the app is backgrounded.
-// So we (re)unlock on every completed gesture while the context isn't running.
+// iOS Safari only lets audio start from a gesture that *completes* (touchend / click), and can suspend the
+// context again (backgrounding, silent mode, another app taking audio). We unlock on gestures — but
+// cheaply: ctx.resume() activates the audio session synchronously on iOS, which costs a long frame, so it
+// must NOT run on every tap. Once running, an unlock is a no-op; while the system keeps it suspended we
+// retry at most every few seconds.
 // Note: like all web audio on iPhone, sounds are muted while the phone is in silent mode.
 let ctx: AudioContext | null = null
 let muted = false
+let resuming = false
+let lastAttempt = -Infinity
+let primed = false
 
 export function setMuted(m: boolean) {
   muted = m
 }
 
 export function unlockAudio() {
-  if (debug.noSound) return
+  if (debug.noSound || muted) return
   try {
     if (!ctx) {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
       ctx = new AC()
     }
-    if (ctx.state === 'running') return
-    void ctx.resume()
-    // a silent blip inside the gesture is what actually unlocks iOS
-    const o = ctx.createOscillator()
-    const g = ctx.createGain()
-    g.gain.value = 0
-    o.connect(g).connect(ctx.destination)
-    o.start()
-    o.stop(ctx.currentTime + 0.01)
+    if (ctx.state === 'running' || resuming) return
+    const now = performance.now()
+    if (now - lastAttempt < 3000) return
+    lastAttempt = now
+    resuming = true
+    void ctx
+      .resume()
+      .catch(() => {})
+      .finally(() => {
+        resuming = false
+      })
+    // a silent blip inside the first gesture is what actually unlocks iOS — once is enough
+    if (!primed) {
+      primed = true
+      const o = ctx.createOscillator()
+      const g = ctx.createGain()
+      g.gain.value = 0
+      o.connect(g).connect(ctx.destination)
+      o.start()
+      o.stop(ctx.currentTime + 0.01)
+    }
   } catch {
     /* audio unavailable */
   }
@@ -40,14 +57,15 @@ if (typeof window !== 'undefined') {
   } catch {
     /* not supported */
   }
-  for (const ev of ['touchend', 'click', 'pointerup', 'keydown']) window.addEventListener(ev, unlockAudio, { passive: true, capture: true })
+  // touchend for iOS, click for everything else (a tap fires both; the guards above make the 2nd free)
+  for (const ev of ['touchend', 'click']) window.addEventListener(ev, unlockAudio, { passive: true, capture: true })
 }
 
 type Wave = OscillatorType
 
 function tone(freq: number, start: number, dur: number, vol = 0.3, type: Wave = 'square', slideTo?: number) {
   if (!ctx || muted || debug.noSound) return
-  if (ctx.state !== 'running') void ctx.resume()
+  if (ctx.state !== 'running') unlockAudio() // throttled — never a resume() per tap
   const o = ctx.createOscillator()
   const g = ctx.createGain()
   o.type = type

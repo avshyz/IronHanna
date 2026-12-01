@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
 import { mmss } from '../lib/format'
 import { haptic } from '../lib/haptics'
-import { easeOut, springUI, tf } from '../lib/motion'
+import { easeOut, moveUI, tf } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { Btn } from './UI'
 import { IconTimer } from './Icons'
@@ -56,7 +56,7 @@ export function useRestClock(endsAt: number | null, total: number, onExpire: () 
     if (sec !== lastSec.current) {
       if (lastSec.current != null && sec > 0 && sec <= 3) {
         sfx.tick()
-        haptic('tap')
+        haptic('rigid')
       }
       lastSec.current = sec
     }
@@ -193,10 +193,10 @@ export function RestButton({
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.span
           key={state}
-          initial={{ opacity: 0, filter: 'blur(2px)', transform: tf(0, 10, 1, 0) }}
-          animate={{ opacity: 1, transform: tf(0, 0, 1, 0), filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
-          exit={{ opacity: 0, transform: tf(0, -10, 1, 0), filter: 'blur(2px)', transition: { duration: 0.14, ease: easeOut } }}
-          transition={state === 'done' ? springUI : { duration: 0.22, ease: easeOut }}
+          initial={{ opacity: 0, transform: tf(0, 10, 1, 0) }}
+          animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }}
+          exit={{ opacity: 0, transform: tf(0, -10, 1, 0), transition: { duration: 0.14, ease: easeOut } }}
+          transition={state === 'done' ? moveUI : { duration: 0.22, ease: easeOut }}
           style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
         >
           {state === 'idle' &&

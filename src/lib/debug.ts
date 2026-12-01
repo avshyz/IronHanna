@@ -1,4 +1,4 @@
-// Field-debug switches for hunting jank on a real phone, e.g. ?debug=nohaptic,nosound,nomotion
+// Field-debug switches for hunting jank on a real phone, e.g. ?debug=fps or ?debug=nohaptic,nosound,nomotion
 // Only read from the address — never remembered — so a normal visit is always the real app.
 const read = () => {
   try {
@@ -14,6 +14,39 @@ export const debug = {
   noHaptic: flags.has('nohaptic'),
   noSound: flags.has('nosound'),
   noMotion: flags.has('nomotion'),
+  fps: flags.has('fps'),
+  noTouch: flags.has('notouch'),
+  freeze: flags.has('freeze'),
   any: flags.size > 0,
   list: [...flags],
+}
+
+// ?debug=freeze — blocks the main thread for 3s shortly after every click. Whatever keeps moving during
+// the freeze is running on the compositor; whatever stops is main-thread. (How the spring problem was found.)
+// A marker shows the state, so a screenshot proves whether the thread was blocked when it was taken.
+if (debug.freeze && typeof window !== 'undefined') {
+  const mark = document.createElement('div')
+  mark.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top,0px) + 2px);z-index:99999;font:600 10px/1 ui-monospace,monospace;padding:3px 6px;border-radius:6px;background:#30d158;color:#000;pointer-events:none'
+  mark.textContent = 'idle'
+  addEventListener('DOMContentLoaded', () => document.body.appendChild(mark))
+  if (document.body) document.body.appendChild(mark)
+  let n = 0
+  window.addEventListener(
+    'click',
+    (e) => {
+      if (!e.isTrusted) return // ignore synthetic clicks (the haptics switch)
+      const id = ++n
+      mark.textContent = `FREEZING #${id}`
+      mark.style.background = '#ff375f'
+      setTimeout(() => {
+        const end = performance.now() + 3000
+        while (performance.now() < end) {
+          /* busy */
+        }
+        mark.textContent = `thawed #${id}`
+        mark.style.background = '#30d158'
+      }, 120)
+    },
+    true,
+  )
 }

@@ -4,11 +4,11 @@ import type { Nav } from '../App'
 import { PROGRAM_IDS, PROGRAM_META, PROGRAMS, TOTAL_WEEKS, type ProgramId } from '../data'
 import { IconCheck } from '../components/Icons'
 import { LogoMark } from '../components/Brand'
-import { Btn, Screen, spring } from '../components/UI'
+import { Btn, Screen } from '../components/UI'
 import { actions, getState } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
-import { easeOut, enter, tf } from '../lib/motion'
+import { easeOut, enter, moveUI, riseIn, tf } from '../lib/motion'
 
 export type SetupMode = 'first' | 'week' | 'path'
 
@@ -93,7 +93,7 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
 
   const back =
     step === 'path' && firstRun && s.week == null
-      ? { label: 'Week', onClick: () => setStep('week') }
+      ? { label: 'Back', onClick: () => setStep('week') }
       : !firstRun
         ? { label: 'Cancel', onClick: nav.back }
         : undefined
@@ -116,7 +116,8 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
     )
 
   return (
-    <Screen title={intro !== 'done' ? '' : step === 'week' ? 'Week' : 'Path'} back={back} bottom={bottom}>
+    // onboarding carries the brand instead of a nav title; from Settings the bar still says what you're changing
+    <Screen title={firstRun ? '' : step === 'week' ? 'Week' : 'Path'} back={back} bottom={bottom}>
       {/* the brand stays put above every onboarding step, until Home (which carries it in its title) */}
       {firstRun && (
         <div style={{ margin: '2px 0 18px' }}>
@@ -126,10 +127,10 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
           ref={headRef}
           className="brand"
           initial={false}
-          // one transform string → the spring runs on the compositor (smooth on iPhone, no JS per frame)
+          // one transform string + a cubic-bezier with overshoot → runs on the compositor on iPhone
           animate={{ transform: intro === 'logo' ? tf(lift.x, lift.y, 1.6) : tf(0, 0, 1) }}
           // placed in the middle instantly; only the rise is animated: a clear but single overshoot, then it settles
-          transition={intro === 'logo' ? { duration: 0 } : { type: 'spring', stiffness: 190, damping: 19, mass: 1 }}
+          transition={intro === 'logo' ? { duration: 0 } : riseIn}
           style={{ originX: 0, originY: 0.5 }}
         >
           {/* same size, type and position as Home's title, so the hand-off to Home needs no animation at all */}
@@ -137,7 +138,7 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
             <LogoMark size={34} shown={started} />
             <motion.span
               initial={false}
-              animate={started ? { opacity: 1, transform: tf(0), filter: 'blur(0px)', transitionEnd: { filter: 'none' } } : { opacity: 0, transform: tf(-8), filter: 'blur(6px)' }}
+              animate={started ? { opacity: 1, transform: tf(0) } : { opacity: 0, transform: tf(-8) }}
               transition={started ? { duration: 0.4, ease: easeOut, delay: 0.45 } : { duration: 0 }}
             >
               IronHanna
@@ -164,7 +165,7 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
                   style={{ width: pill.w, height: pill.h }}
                   initial={false}
                   animate={{ transform: tf(pill.x, pill.y) }}
-                  transition={spring}
+                  transition={moveUI}
                 />
               )}
               {Array.from({ length: TOTAL_WEEKS }, (_, i) => i + 1).map((w) => (
@@ -237,7 +238,7 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
                           initial={{ transform: 'scale(0.8)', opacity: 0 }}
                           animate={{ transform: 'scale(1)', opacity: 1 }}
                           exit={{ transform: 'scale(0.8)', opacity: 0 }}
-                          transition={spring}
+                          transition={moveUI}
                           className="accent"
                         >
                           <IconCheck />
