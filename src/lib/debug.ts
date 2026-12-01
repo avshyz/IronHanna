@@ -17,6 +17,8 @@ export const debug = {
   fps: flags.has('fps'),
   noTouch: flags.has('notouch'),
   freeze: flags.has('freeze'),
+  /** time stretch for animations: 5 with ?debug=slow, otherwise 1 */
+  slow: flags.has('slow') ? 5 : 1,
   any: flags.size > 0,
   list: [...flags],
 }
@@ -49,4 +51,15 @@ if (debug.freeze && typeof window !== 'undefined') {
     },
     true,
   )
+}
+
+// ?debug=slow — every native (Web Animations) animation plays 5x slower, for reviewing motion frame by
+// frame. Timers that sequence animations should multiply by `debug.slow` to stay in step.
+if (debug.slow > 1 && typeof Element !== 'undefined') {
+  const orig = Element.prototype.animate
+  Element.prototype.animate = function (this: Element, ...args: Parameters<typeof orig>) {
+    const a = orig.apply(this, args)
+    a.playbackRate = 1 / debug.slow
+    return a
+  }
 }

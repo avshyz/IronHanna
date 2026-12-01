@@ -8,6 +8,7 @@ import { Btn, Screen } from '../components/UI'
 import { actions, getState } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
+import { debug } from '../lib/debug'
 import { easeOut, enter, moveUI, riseIn, tf } from '../lib/motion'
 
 export type SetupMode = 'first' | 'week' | 'path'
@@ -51,9 +52,10 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
     // centre it horizontally at 1.6× (scaling from its left edge) and vertically a bit above the middle
     setLift({ x: (parentW - el.offsetWidth * 1.6) / 2, y: window.innerHeight / 2 - (r.top + r.height / 2) - 40 })
     // both phases scheduled once, up front (keying this effect on `intro` cancelled the second timer)
-    const t1 = setTimeout(() => setIntro('rise'), 1050)
+    // the logo finishes loading its plates at ~0.93s; hold a beat, then rise
+    const t1 = setTimeout(() => setIntro('rise'), 1250 * debug.slow)
     // the spring has settled by ~0.7s; the rest of the screen comes in after that
-    const t2 = setTimeout(() => setIntro('done'), 1050 + 700)
+    const t2 = setTimeout(() => setIntro('done'), (1250 + 700) * debug.slow)
     return () => {
       clearTimeout(t1)
       clearTimeout(t2)
@@ -139,7 +141,9 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
             <motion.span
               initial={false}
               animate={started ? { opacity: 1, transform: tf(0) } : { opacity: 0, transform: tf(-8) }}
-              transition={started ? { duration: 0.4, ease: easeOut, delay: 0.45 } : { duration: 0 }}
+              // the name is the next beat after the last plate (0.36 + 4 × 0.075s): staggered start, and it lands
+              // together with the finished logo (~0.95s) instead of competing with the plates
+              transition={started ? { duration: 0.3, ease: easeOut, delay: 0.66 } : { duration: 0 }}
             >
               IronHanna
             </motion.span>
