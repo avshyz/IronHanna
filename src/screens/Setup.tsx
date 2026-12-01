@@ -11,8 +11,6 @@ import { haptic } from '../lib/haptics'
 import { debug } from '../lib/debug'
 import { easeOut, enter, moveUI, riseIn, tf } from '../lib/motion'
 
-/** ms after launch when the brand leaves the middle of the screen: logo + name built, then a short hold */
-const RISE_AT = Math.round((logoIntro.builtAt + 0.28) * 1000)
 const RISE_MS = riseIn.duration * 1000
 /** logo size in the header (px) */
 const LOGO = 34
@@ -25,6 +23,10 @@ const NAME_MOVE = logoIntro.nameFor + 0.1
 const NAME_FADE_AT = 0.22
 const nameSlide = { duration: NAME_MOVE, ease: easeInOutSoft } as const
 const nameTilt = { duration: NAME_MOVE, ease: [0.45, 0, 0.25, 1.4] } as const
+/** the finished lockup rests in the middle for a breath before it leaves (s) */
+const HOLD = 0.45
+/** ms after launch when the brand leaves the middle of the screen: logo, tilt and name landed, then the hold */
+const RISE_AT = Math.round((logoIntro.nameAt + NAME_MOVE + HOLD) * 1000)
 
 export type SetupMode = 'first' | 'week' | 'path'
 
