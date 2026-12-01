@@ -11,7 +11,7 @@ import { fmtWeight, openExternal } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { sfx, unlockAudio } from '../lib/sound'
 import { useWakeLock } from '../lib/wakeLock'
-import { easeOut, enter, press, springUI } from '../lib/motion'
+import { easeOut, enter, press, springUI, tf } from '../lib/motion'
 
 /** what's coming after the current exercise */
 type NextUp = { ex: Exercise; i: number; skipped: boolean; swapped: boolean }
@@ -19,13 +19,13 @@ type NextUp = { ex: Exercise; i: number; skipped: boolean; swapped: boolean }
 /** how the card changes: move (forward/back by position), skip (forward, old card drops), swap (replaced in place) */
 type Dir = { kind: 'move' | 'skip' | 'swap'; back: boolean }
 
-// The old card slides/fades out; the new one follows a beat later with a short slide. Kept under ~0.3s
-// (Emil: frequent actions must feel instant). Transform strings keep it on the compositor.
+// The old card slides/fades out; the new one follows a beat later with a short slide (~0.45s in all —
+// between "instant" and the old 0.57s, tuned on the phone). Transform strings keep it on the compositor.
 const D = 40
 const at = (x: number, y = 0, scale = 1) => `translate3d(${x}px, ${y}px, 0) scale(${scale})`
 const cardVariants: Variants = {
   initial: ({ kind, back }: Dir) => (kind === 'swap' ? { opacity: 0, transform: at(0, 0, 1.04) } : { opacity: 0, transform: at(back ? -D : D) }),
-  animate: { opacity: 1, transform: at(0), transition: { duration: 0.28, ease: easeOut, delay: 0.06 } },
+  animate: { opacity: 1, transform: at(0), transition: { duration: 0.36, ease: easeOut, delay: 0.09 } },
   exit: ({ kind, back }: Dir) =>
     kind === 'skip'
       ? { opacity: 0, transform: at(0, 24), transition: { duration: 0.25, ease: easeOut } }
@@ -306,8 +306,8 @@ export function SessionScreen({ nav, initialSheet = null }: { nav: Nav; initialS
       <Sheet open={sheet === 'end'} onClose={() => setSheet(null)}>
         <div className="stack gap-16" style={{ alignItems: 'center', textAlign: 'center', padding: '8px 4px 0' }}>
           <motion.div
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
+            initial={{ transform: 'scale(0.9)', opacity: 0 }}
+            animate={{ transform: 'scale(1)', opacity: 1 }}
             transition={{ ...springUI, delay: 0.15 }}
             style={{ width: 64, height: 64, borderRadius: 99, background: 'var(--skip-soft)', color: 'var(--skip)', display: 'grid', placeItems: 'center' }}
           >
@@ -454,12 +454,13 @@ function Segments({ status, current, onJump }: { status: ExStatus[]; current: nu
         return (
           <button key={i} className="segment" role="listitem" aria-label={`Exercise ${i + 1}: ${s}`} onClick={() => onJump(i)} style={{ padding: 0 }}>
             <motion.span
-              style={{ position: 'absolute', inset: 0, borderRadius: 99, originX: 0 }}
+              // colour changes via CSS; the fill itself is a transform string so it runs on the compositor
+              style={{ position: 'absolute', inset: 0, borderRadius: 99, transformOrigin: 'left center', background: color, transition: 'background-color 0.25s cubic-bezier(0.23, 1, 0.32, 1)' }}
               initial={false}
-              animate={{ background: color, scaleX: on ? 1 : 0, opacity: on ? 1 : 0 }}
+              animate={{ transform: on ? 'scaleX(1)' : 'scaleX(0)', opacity: on ? 1 : 0 }}
               transition={
                 move.back
-                  ? { default: fade, scaleX: on ? { duration: 0 } : { duration: 0, delay: fade.duration } }
+                  ? { default: fade, transform: on ? { duration: 0 } : { duration: 0, delay: fade.duration } }
                   : { default: grow, opacity: on ? { duration: 0 } : { duration: 0, delay: grow.duration } }
               }
             />
@@ -493,7 +494,8 @@ function NextUpCard({
       role={onDoNow ? 'button' : undefined}
       tabIndex={onDoNow ? 0 : undefined}
       aria-label={onDoNow ? `Do ${prettyName(ex.name)} now` : undefined}
-      whileTap={onDoNow ? { scale: 0.98 } : undefined}
+      animate={onDoNow ? { transform: 'scale(1)' } : undefined}
+      whileTap={onDoNow ? { transform: 'scale(0.98)' } : undefined}
       transition={press}
       style={{ cursor: onDoNow ? 'pointer' : undefined }}
       onClick={
@@ -781,11 +783,11 @@ function ExerciseCard({
           <motion.button
             key="skipped"
             className="skipped-card"
-            initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
-            exit={{ opacity: 0, y: 6, filter: 'blur(4px)', transition: { duration: 0.15, ease: easeOut } }}
+            initial={{ opacity: 0, transform: tf(0, 8), filter: 'blur(4px)' }}
+            animate={{ opacity: 1, transform: tf(0, 0), filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
+            exit={{ opacity: 0, transform: tf(0, 6), filter: 'blur(4px)', transition: { duration: 0.15, ease: easeOut } }}
             transition={enter}
-            whileTap={{ scale: 0.98 }}
+            whileTap={{ transform: tf(0, 0, 0.98) }}
             onClick={skippedOthers.onPress}
           >
             <span className="skipped-card-icon">
@@ -880,7 +882,7 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
 
   return (
     <div className="stepper">
-      <motion.button className="stepper-btn" whileTap={{ scale: 0.95 }} transition={press} onClick={() => bump(-step)} aria-label={`Decrease by ${step} ${base}`}>
+      <motion.button className="stepper-btn" initial={false} animate={{ transform: 'scale(1)' }} whileTap={{ transform: 'scale(0.95)' }} transition={press} onClick={() => bump(-step)} aria-label={`Decrease by ${step} ${base}`}>
         <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
           <path d="M5 12h14" />
         </svg>
@@ -902,9 +904,9 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
               <motion.span
                 key={value ? shown : `empty-${shown}`}
                 className="stepper-figure"
-                initial={{ opacity: 0, scale: 0.94, filter: 'blur(4px)' }}
-                animate={{ opacity: 1, scale: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
-                exit={{ opacity: 0, scale: 0.94, filter: 'blur(4px)', transition: { duration: 0.15, ease: easeOut } }}
+                initial={{ opacity: 0, transform: 'scale(0.94)', filter: 'blur(4px)' }}
+                animate={{ opacity: 1, transform: 'scale(1)', filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
+                exit={{ opacity: 0, transform: 'scale(0.94)', filter: 'blur(4px)', transition: { duration: 0.15, ease: easeOut } }}
                 transition={{ duration: 0.25, ease: easeOut }}
               >
                 {value ? (
@@ -922,7 +924,7 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
                         ≈
                       </motion.span>
                     )}
-                    <RollingNumber value={fmtWeight(value)} clip={false} travel={110} />
+                    <RollingNumber value={fmtWeight(value)} clip={false} travel={110} duration={0.32} />
                     <span className="stepper-unit" style={{ color: alt ? 'var(--swap)' : 'var(--muted)' }}>
                       {shown}
                     </span>
@@ -953,7 +955,7 @@ function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
           />
         )}
       </div>
-      <motion.button className="stepper-btn plus" whileTap={{ scale: 0.95 }} transition={press} onClick={() => bump(step)} aria-label={`Increase by ${step}`}>
+      <motion.button className="stepper-btn plus" initial={false} animate={{ transform: 'scale(1)' }} whileTap={{ transform: 'scale(0.95)' }} transition={press} onClick={() => bump(step)} aria-label={`Increase by ${step}`}>
         <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
           <path d="M5 12h14M12 5v14" />
         </svg>

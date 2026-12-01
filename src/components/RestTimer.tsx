@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
 import { mmss } from '../lib/format'
 import { haptic } from '../lib/haptics'
-import { easeOut, springUI } from '../lib/motion'
+import { easeOut, springUI, tf } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { Btn } from './UI'
 import { IconTimer } from './Icons'
@@ -193,9 +193,9 @@ export function RestButton({
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.span
           key={state}
-          initial={{ opacity: 0, y: 10, filter: 'blur(2px)' }}
-          animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
-          exit={{ opacity: 0, y: -10, filter: 'blur(2px)', transition: { duration: 0.14, ease: easeOut } }}
+          initial={{ opacity: 0, filter: 'blur(2px)', transform: tf(0, 10, 1, 0) }}
+          animate={{ opacity: 1, transform: tf(0, 0, 1, 0), filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
+          exit={{ opacity: 0, transform: tf(0, -10, 1, 0), filter: 'blur(2px)', transition: { duration: 0.14, ease: easeOut } }}
           transition={state === 'done' ? springUI : { duration: 0.22, ease: easeOut }}
           style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
         >
@@ -214,7 +214,7 @@ export function RestButton({
               key={urgent ? clock.sec : 'calm'}
               className="rounded"
               style={{ fontWeight: 700, fontSize: 19 }}
-              animate={urgent ? { scale: [1, 1.12, 1] } : { scale: 1 }}
+              animate={urgent ? { transform: [tf(0, 0, 1, 0), tf(0, 0, 1.12, 0), tf(0, 0, 1, 0)] } : { transform: tf(0, 0, 1, 0) }}
               transition={{ duration: 0.3, ease: easeOut }}
             >
               {mmss(clock.sec)}

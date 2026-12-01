@@ -11,7 +11,7 @@ import { fmtDay, fmtDuration } from '../lib/format'
 const elapsed = (s: Session | null) => (s ? `${Math.max(0, Math.round((Date.now() - s.startedAt) / 60000))} min` : '')
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
-import { easeInOut, easeOut, springUI, stagger } from '../lib/motion'
+import { easeInOut, easeOut, springUI, stagger, tf } from '../lib/motion'
 import { useStartWorkout } from '../lib/useStartWorkout'
 import { SwipeRow } from '../components/SwipeRow'
 import { WorkoutPreviewSheet } from '../components/WorkoutPreview'
@@ -28,9 +28,9 @@ const resetSwap = {
 
 // the top slot's two cards (running workout ⇄ week/streak) cross-fade in place
 const slotSwap = {
-  initial: { opacity: 0, scale: 0.97, filter: 'blur(6px)' },
-  animate: { opacity: 1, scale: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' }, transition: { duration: 0.32, ease: easeOut } },
-  exit: { opacity: 0, scale: 0.97, filter: 'blur(6px)', transition: { duration: 0.2, ease: easeOut } },
+  initial: { opacity: 0, transform: 'scale(0.97)', filter: 'blur(6px)' },
+  animate: { opacity: 1, transform: 'scale(1)', filter: 'blur(0px)', transitionEnd: { filter: 'none' }, transition: { duration: 0.32, ease: easeOut } },
+  exit: { opacity: 0, transform: 'scale(0.97)', filter: 'blur(6px)', transition: { duration: 0.2, ease: easeOut } },
 }
 
 function StreakLine({ streak }: { streak: ReturnType<typeof weeklyStreak> | null }) {
@@ -145,7 +145,6 @@ export function Home({ nav }: { nav: Nav }) {
       title="IronHanna"
       large
       titleIcon={<LogoMark size={34} />}
-      titleLayoutId={navTrans.fade ? 'brand' : undefined}
       titleAccessory={
         // settings arrives a beat after the screen, so it doesn't compete with the title
         // (driven by `mounted`, not `initial`: the app's AnimatePresence initial={false} skips initials on launch)
@@ -187,8 +186,8 @@ export function Home({ nav }: { nav: Nav }) {
                 <motion.span
                   aria-hidden
                   style={{ position: 'absolute', inset: 0, background: 'linear-gradient(100deg, transparent 30%, rgba(255,255,255,.4) 50%, transparent 70%)' }}
-                  initial={{ x: '-100%' }}
-                  animate={{ x: '100%' }}
+                  initial={{ transform: tf('-100%') }}
+                  animate={{ transform: tf('100%') }}
                   transition={{ duration: 1.1, delay: 0.5, ease: easeInOut }}
                 />
                 )}
@@ -358,8 +357,8 @@ export function Home({ nav }: { nav: Nav }) {
             {/* the snowflake gives a little shiver when the card appears */}
             <motion.span
               className="nudge-icon"
-              initial={{ rotate: 0 }}
-              animate={{ rotate: [0, -10, 8, -5, 3, 0] }}
+              initial={{ transform: 'rotate(0deg)' }}
+              animate={{ transform: ['rotate(0deg)', 'rotate(-10deg)', 'rotate(8deg)', 'rotate(-5deg)', 'rotate(3deg)', 'rotate(0deg)'] }}
               transition={{ duration: 0.7, delay: 0.35, ease: easeOut }}
             >
               <IconSnowflake size={22} />
@@ -470,9 +469,9 @@ export function Home({ nav }: { nav: Nav }) {
                     <AnimatePresence initial={false} mode="popLayout">
                       <motion.span
                         key={done ? 'check' : 'num'}
-                        initial={{ opacity: 0, scale: 0.5, filter: 'blur(3px)' }}
-                        animate={{ opacity: 1, scale: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
-                        exit={{ opacity: 0, scale: 0.5, filter: 'blur(3px)', transition: { duration: 0.12 } }}
+                        initial={{ opacity: 0, transform: 'scale(0.5)', filter: 'blur(3px)' }}
+                        animate={{ opacity: 1, transform: 'scale(1)', filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
+                        exit={{ opacity: 0, transform: 'scale(0.5)', filter: 'blur(3px)', transition: { duration: 0.12 } }}
                         transition={springUI}
                         style={{ display: 'grid' }}
                       >
@@ -814,9 +813,19 @@ function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => v
   )
 }
 
-export function Segmented({ id, options, value, onChange }: { id: string; options: [string, string][]; value: string; onChange: (v: string) => void }) {
+export function Segmented({ options, value, onChange }: { id: string; options: [string, string][]; value: string; onChange: (v: string) => void }) {
+  const i = Math.max(0, options.findIndex(([v]) => v === value))
   return (
     <div className="seg-control" role="group">
+      {/* one pill, one option wide, slid by whole widths — a transform the compositor animates (no layoutId) */}
+      <motion.span
+        className="seg-pill"
+        aria-hidden
+        style={{ width: `calc((100% - 4px) / ${options.length})` }}
+        initial={false}
+        animate={{ transform: `translate3d(${i * 100}%, 0, 0)` }}
+        transition={spring}
+      />
       {options.map(([v, label]) => (
         <button
           key={v}
@@ -829,7 +838,6 @@ export function Segmented({ id, options, value, onChange }: { id: string; option
             onChange(v)
           }}
         >
-          {value === v && <motion.span layoutId={`seg-${id}`} className="seg-pill" transition={spring} />}
           {label}
         </button>
       ))}

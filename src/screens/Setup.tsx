@@ -8,7 +8,7 @@ import { Btn, Screen, spring } from '../components/UI'
 import { actions, getState } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
-import { easeOut, enter } from '../lib/motion'
+import { easeOut, enter, tf } from '../lib/motion'
 
 export type SetupMode = 'first' | 'week' | 'path'
 
@@ -26,6 +26,21 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
   // very first launch: the logo plays big in the middle, then rises into the header and the week picker fades in
   const [intro, setIntro] = useState<'logo' | 'rise' | 'done'>(() => (firstRun && s.week == null && step === 'week' ? 'logo' : 'done'))
   const headRef = useRef<HTMLDivElement>(null)
+  // the week pill sits in the grid and is moved (transform) onto the selected cell
+  const gridRef = useRef<HTMLDivElement>(null)
+  const [pill, setPill] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
+  useLayoutEffect(() => {
+    const measure = () => {
+      const cell = gridRef.current?.querySelector<HTMLElement>(`[data-week="${week}"]`)
+      if (cell) setPill({ x: cell.offsetLeft, y: cell.offsetTop, w: cell.offsetWidth, h: cell.offsetHeight })
+    }
+    measure()
+    const grid = gridRef.current
+    if (!grid) return
+    const ro = new ResizeObserver(measure)
+    ro.observe(grid)
+    return () => ro.disconnect()
+  }, [week, step])
   const [lift, setLift] = useState({ x: 0, y: 0 })
   useLayoutEffect(() => {
     if (intro !== 'logo' || !headRef.current) return
@@ -60,9 +75,10 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
     initial: false as const,
     // clear the filter once shown: even blur(0px) makes a stacking context, which traps the week pill
     // inside its cell so it slides *under* the neighbouring cells
+    // opacity + transform only: blurring eight big cells at once is what made this stutter on iPhone
     animate: revealed
-      ? { opacity: 1, transform: 'translate3d(0, 0px, 0)', filter: 'blur(0px)', transitionEnd: { filter: 'none', transform: 'none' } }
-      : { opacity: 0, transform: 'translate3d(0, 14px, 0)', filter: 'blur(4px)' },
+      ? { opacity: 1, transform: 'translate3d(0, 0px, 0)', transitionEnd: { transform: 'none' } }
+      : { opacity: 0, transform: 'translate3d(0, 12px, 0)' },
     transition: revealed ? { duration: 0.35, ease: easeOut, delay: Math.min(i * 0.04, 0.3) } : { duration: 0 },
   })
 
@@ -84,7 +100,7 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
 
   const bottom =
     step === 'week' && firstRun ? (
-      <motion.div {...reveal(TOTAL_WEEKS + 2)}>
+      <motion.div {...reveal(3)}>
         <Btn className="btn btn-primary btn-block" onClick={() => setStep('path')}>
           Continue
         </Btn>
@@ -110,26 +126,18 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
           ref={headRef}
           className="brand"
           initial={false}
-          animate={intro === 'logo' ? { x: lift.x, y: lift.y, scale: 1.6 } : { x: 0, y: 0, scale: 1 }}
-          // placed in the middle instantly; only the rise is animated
-          transition={
-            intro === 'logo'
-              ? { duration: 0 }
-              : {
-                  // a real throw: launched upward with momentum, overshoots the header a touch and settles
-                  y: { type: 'spring', stiffness: 210, damping: 17, mass: 1.1, velocity: -900 },
-                  x: { type: 'spring', stiffness: 210, damping: 22, mass: 1.1 },
-                  scale: { type: 'spring', stiffness: 260, damping: 16, mass: 1.1 },
-                }
-          }
+          // one transform string → the spring runs on the compositor (smooth on iPhone, no JS per frame)
+          animate={{ transform: intro === 'logo' ? tf(lift.x, lift.y, 1.6) : tf(0, 0, 1) }}
+          // placed in the middle instantly; only the rise is animated: a clear but single overshoot, then it settles
+          transition={intro === 'logo' ? { duration: 0 } : { type: 'spring', stiffness: 190, damping: 19, mass: 1 }}
           style={{ originX: 0, originY: 0.5 }}
         >
-          {/* same size and type as Home's title, sharing a layoutId: when onboarding ends it glides into place there */}
-          <motion.span layoutId="brand" layoutCrossfade={false} className="title-lockup large-title" style={{ margin: 0 }}>
+          {/* same size, type and position as Home's title, so the hand-off to Home needs no animation at all */}
+          <motion.span className="title-lockup large-title" style={{ margin: 0 }}>
             <LogoMark size={34} shown={started} />
             <motion.span
               initial={false}
-              animate={started ? { opacity: 1, x: 0, filter: 'blur(0px)', transitionEnd: { filter: 'none' } } : { opacity: 0, x: -8, filter: 'blur(6px)' }}
+              animate={started ? { opacity: 1, transform: tf(0), filter: 'blur(0px)', transitionEnd: { filter: 'none' } } : { opacity: 0, transform: tf(-8), filter: 'blur(6px)' }}
               transition={started ? { duration: 0.4, ease: easeOut, delay: 0.45 } : { duration: 0 }}
             >
               IronHanna
@@ -140,38 +148,48 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
       )}
       <AnimatePresence mode="wait" initial={false}>
         {step === 'week' ? (
-          <motion.div key="week" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0, transition: enter }} exit={{ opacity: 0, x: -20, transition: { duration: 0.15 } }}>
+          <motion.div key="week" initial={{ opacity: 0, transform: tf(-20) }} animate={{ opacity: 1, transform: tf(0), transition: enter }} exit={{ opacity: 0, transform: tf(-20), transition: { duration: 0.15 } }}>
             <div style={{ margin: firstRun ? '0 0 20px' : '8px 0 20px' }}>
               <motion.h1 className="display h1" style={{ marginTop: firstRun ? 0 : 4 }} {...reveal(0)}>
                 Which week are you on?
               </motion.h1>
             </div>
-            <div className="week-grid">
+            {/* the grid fades in as one piece; the selection is ONE pill that slides to the chosen cell —
+                a transform string the compositor animates (a layoutId animation runs in JS per frame) */}
+            <motion.div className="week-grid" ref={gridRef} {...reveal(1)}>
+              {pill && (
+                <motion.div
+                  className="week-pill"
+                  aria-hidden
+                  style={{ width: pill.w, height: pill.h }}
+                  initial={false}
+                  animate={{ transform: tf(pill.x, pill.y) }}
+                  transition={spring}
+                />
+              )}
               {Array.from({ length: TOTAL_WEEKS }, (_, i) => i + 1).map((w) => (
-                <motion.div key={w} style={{ display: 'grid' }} {...reveal(w)}>
-                <Btn
+                <button
                   key={w}
-                  hapticKind="select"
+                  data-week={w}
                   className="week-cell"
-                  press={1}
                   aria-pressed={w === week}
                   onClick={() => {
+                    if (w === week) return
+                    haptic('select')
                     sfx.select()
                     setWeek(w)
                   }}
                 >
-                  {w === week && <motion.span layoutId="week-pill" className="seg-pill" transition={spring} />}
                   <span className="week-num">{w}</span>
-                </Btn>
-                </motion.div>
+                </button>
               ))}
-            </div>
-            <motion.p className="list-footer" style={{ marginTop: 14 }} {...reveal(TOTAL_WEEKS + 1)}>
+            </motion.div>
+            <motion.p className="list-footer" style={{ marginTop: 14 }} {...reveal(2)}>
               Weeks 1–4 build a strength base; weeks 5–8 switch to new exercise variations.
             </motion.p>
           </motion.div>
         ) : (
-          <motion.div key="path" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0, transition: enter }} exit={{ opacity: 0, x: 20, transition: { duration: 0.15 } }}>
+          <motion.div key="path" initial={{ opacity: 0, transform: tf(20) }} animate={{ opacity: 1, transform: tf(0), transition: enter }} exit={{ opacity: 0, transform: tf(20), transition: { duration: 0.15 } }}>
             <div style={{ margin: firstRun ? 0 : '8px 0 0' }}>
               <div className="footnote" style={{ textTransform: 'uppercase' }}>
                 Week {week} of 8
@@ -216,9 +234,9 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
                     <AnimatePresence>
                       {sel && (
                         <motion.span
-                          initial={{ scale: 0.8, opacity: 0 }}
-                          animate={{ scale: 1, opacity: 1 }}
-                          exit={{ scale: 0.8, opacity: 0 }}
+                          initial={{ transform: 'scale(0.8)', opacity: 0 }}
+                          animate={{ transform: 'scale(1)', opacity: 1 }}
+                          exit={{ transform: 'scale(0.8)', opacity: 0 }}
                           transition={spring}
                           className="accent"
                         >

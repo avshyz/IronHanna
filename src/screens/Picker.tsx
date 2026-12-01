@@ -11,7 +11,7 @@ import { actions, getState, lastProgram, useStore } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
 import { useStartWorkout } from '../lib/useStartWorkout'
-import { easeOut, enter, springUI } from '../lib/motion'
+import { easeOut, enter, springUI, tf } from '../lib/motion'
 
 export function Picker({ nav }: { nav: Nav }) {
   const recent = useStore(lastProgram)
@@ -82,9 +82,9 @@ export function Picker({ nav }: { nav: Nav }) {
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.div
           key={week}
-          initial={{ opacity: 0, x: 40 * weekDir }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -40 * weekDir }}
+          initial={{ opacity: 0, transform: tf(40 * weekDir, 0, 1, 0) }}
+          animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }}
+          exit={{ opacity: 0, transform: tf(-40 * weekDir, 0, 1, 0) }}
           transition={enter}
         >
           {order.map((program, si) => {
@@ -104,7 +104,7 @@ export function Picker({ nav }: { nav: Nav }) {
                   }}
                 >
                   <span>Other routines</span>
-                  <motion.span animate={{ rotate: showOthers ? 90 : 0 }} transition={springUI} style={{ display: 'grid' }}>
+                  <motion.span animate={{ transform: tf(0, 0, 1, showOthers ? 90 : 0) }} transition={springUI} style={{ display: 'grid' }}>
                     <IconChevron size={16} />
                   </motion.span>
                 </button>

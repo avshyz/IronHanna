@@ -2,6 +2,7 @@ import { AnimatePresence, MotionConfig } from 'framer-motion'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ProgramId } from './data'
 import { setMuted } from './lib/sound'
+import { debug } from './lib/debug'
 import { useStore, type SessionLog } from './store'
 import { NavCtx, type NavTransition } from './components/UI'
 import { Setup, type SetupMode } from './screens/Setup'
@@ -84,9 +85,10 @@ export default function App() {
   const route: Route = configured ? stack[stack.length - 1] : { name: 'setup', mode: 'first' }
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={debug.noMotion ? 'always' : 'user'}>
       <NavCtx.Provider value={trans}>
         <div className="app">
+          {debug.any && <div className="debug-badge">debug: {debug.list.join(', ')}</div>}
           <AnimatePresence initial={false} custom={trans}>
             {route.name === 'setup' && <Setup key={`setup-${route.mode}`} nav={nav} mode={route.mode} />}
             {route.name === 'home' && <Home key="home" nav={nav} />}

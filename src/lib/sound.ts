@@ -1,5 +1,9 @@
-// WebAudio synth — no audio files needed. iOS requires the context to be created/resumed
-// in a user gesture, so we unlock on the first pointerdown anywhere in the app.
+import { debug } from './debug'
+// WebAudio synth — no audio files needed.
+// iOS Safari only lets audio start from a gesture that *completes* (touchend / click / pointerup — not
+// touchstart or pointerdown), and can suspend/interrupt the context again after the app is backgrounded.
+// So we (re)unlock on every completed gesture while the context isn't running.
+// Note: like all web audio on iPhone, sounds are muted while the phone is in silent mode.
 let ctx: AudioContext | null = null
 let muted = false
 
@@ -8,12 +12,15 @@ export function setMuted(m: boolean) {
 }
 
 export function unlockAudio() {
+  if (debug.noSound) return
   try {
     if (!ctx) {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
       ctx = new AC()
     }
-    if (ctx.state === 'suspended') void ctx.resume()
+    if (ctx.state === 'running') return
+    void ctx.resume()
+    // a silent blip inside the gesture is what actually unlocks iOS
     const o = ctx.createOscillator()
     const g = ctx.createGain()
     g.gain.value = 0
@@ -26,14 +33,21 @@ export function unlockAudio() {
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('pointerdown', unlockAudio, { passive: true })
+  // play alongside the user's music (and respect the silent switch) rather than stopping it
+  const nav = navigator as Navigator & { audioSession?: { type: string } }
+  try {
+    if (nav.audioSession) nav.audioSession.type = 'ambient'
+  } catch {
+    /* not supported */
+  }
+  for (const ev of ['touchend', 'click', 'pointerup', 'keydown']) window.addEventListener(ev, unlockAudio, { passive: true, capture: true })
 }
 
 type Wave = OscillatorType
 
 function tone(freq: number, start: number, dur: number, vol = 0.3, type: Wave = 'square', slideTo?: number) {
-  if (!ctx || muted) return
-  if (ctx.state === 'suspended') void ctx.resume()
+  if (!ctx || muted || debug.noSound) return
+  if (ctx.state !== 'running') void ctx.resume()
   const o = ctx.createOscillator()
   const g = ctx.createGain()
   o.type = type
@@ -49,7 +63,7 @@ function tone(freq: number, start: number, dur: number, vol = 0.3, type: Wave = 
 }
 
 function noise(start: number, dur: number, vol = 0.15, from = 2000, to = 400) {
-  if (!ctx || muted) return
+  if (!ctx || muted || debug.noSound) return
   const len = Math.floor(ctx.sampleRate * dur)
   const buf = ctx.createBuffer(1, len, ctx.sampleRate)
   const data = buf.getChannelData(0)

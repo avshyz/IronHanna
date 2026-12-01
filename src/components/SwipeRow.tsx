@@ -47,11 +47,10 @@ export function SwipeRow({
   const dragged = useRef(false)
   const trailOpacity = useTransform(x, [-Math.max(trailW, 1), -24, 0], [1, 0.5, 0])
   const leadOpacity = useTransform(x, [0, 24, Math.max(leadW, 1)], [0, 0.5, 1])
-  // the action strip spans the whole row and is clipped to exactly the gap the row opens — so no sliver
-  // of action colour shows at its edges or the list's rounded corners, and dragging never re-lays-out
-  // anything (clip-path, not width, per frame)
-  const trailClip = useTransform(x, (v) => `inset(0 0 0 calc(100% - ${Math.max(0, Math.ceil(-v))}px))`)
-  const leadClip = useTransform(x, (v) => `inset(0 calc(100% - ${Math.max(0, Math.ceil(v))}px) 0 0)`)
+  // The action strip spans the whole row and simply sits underneath it: the row sliding (a transform)
+  // is what reveals it, and the strip only fades (opacity) — both compositor-only, so nothing repaints
+  // or re-lays-out per frame of a drag. (clip-path looked right but Safari repaints it every frame.)
+  // At rest the strip is fully transparent, so no sliver of colour shows at the list's rounded corners.
 
   // bounce only when a finger threw it (drag/fling); taps settle without overshoot
   const settle = (side: Side, velocity?: number) => {
@@ -74,10 +73,10 @@ export function SwipeRow({
     <motion.div
       className={`swipe-actions ${side}`}
       style={{
-        clipPath: side === 'trailing' ? trailClip : leadClip,
         opacity: side === 'trailing' ? trailOpacity : leadOpacity,
-        // over-swiping past the actions shows the outermost action's colour, never the row behind
-        background: TONE_BG[(side === 'trailing' ? actions[actions.length - 1] : actions[0]).tone],
+        // over-swiping past the actions extends the colour of the action next to the gap (the one nearest
+        // the row), never the outermost one — so a row with Discard on the edge doesn't flood red
+        background: TONE_BG[(side === 'trailing' ? actions[0] : actions[actions.length - 1]).tone],
       }}
     >
       {actions.map((a) => (

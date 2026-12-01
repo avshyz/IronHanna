@@ -1,3 +1,4 @@
+import { debug } from './debug'
 // Android/Chrome: Vibration API. iOS Safari (18+): toggling a hidden <input switch>
 // produces a native haptic tick when triggered from a user gesture.
 type Kind = 'tap' | 'select' | 'success' | 'warning' | 'heavy'
@@ -27,6 +28,7 @@ function iosTick() {
 }
 
 export function haptic(kind: Kind = 'tap') {
+  if (debug.noHaptic) return
   try {
     // browsers reject haptics before the first real tap; skip quietly instead of logging errors
     const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation

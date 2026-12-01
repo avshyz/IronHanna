@@ -14,7 +14,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { createPortal } from 'react-dom'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
-import { easeDrawer, easeInOut, easeOut, press as pressT, push as iosPush, dragSnap, springGesture, springUI } from '../lib/motion'
+import { easeDrawer, easeOut, tf, press as pressT, push as iosPush, dragSnap, springGesture, springUI } from '../lib/motion'
 import { IconBack } from './Icons'
 
 /** default UI spring — critically damped, no overshoot on button-driven changes */
@@ -44,7 +44,11 @@ export function Btn({
 }: HTMLMotionProps<'button'> & { hapticKind?: Parameters<typeof haptic>[0] | null; press?: number }) {
   return (
     <motion.button
-      whileTap={{ scale: press }}
+      // explicit resting transform: without one, Motion releases a transform-string tap to `none`,
+      // which it resolves as scale(0) — the button vanished after every tap
+      initial={false}
+      animate={{ transform: 'scale(1)' }}
+      whileTap={{ transform: `scale(${press})` }}
       transition={pressT}
       className={className}
       onClick={(e) => {
@@ -107,15 +111,13 @@ interface ScreenProps {
   bottomGap?: number
   /** icon before the large title (Home shows the app logo there) */
   titleIcon?: ReactNode
-  /** shared-layout id for the icon + title, so it can glide in from the same element on the previous screen */
-  titleLayoutId?: string
   /** button shown on the large-title row, aligned with the title (iOS style, e.g. a profile/settings button) */
   titleAccessory?: ReactNode
   children: ReactNode
 }
 
 /** An iOS-style screen: blurred nav bar, collapsing large title, push/modal transitions, edge swipe back. */
-export function Screen({ title, large, back, left, right, bottom, modal = false, scrollKey, bottomGap, titleIcon, titleLayoutId, titleAccessory, children }: ScreenProps) {
+export function Screen({ title, large, back, left, right, bottom, modal = false, scrollKey, bottomGap, titleIcon, titleAccessory, children }: ScreenProps) {
   const ctx = useContext(NavCtx)
   const scrollRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -124,6 +126,9 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
   }, [scrollKey])
   const { scrollY } = useScroll({ container: scrollRef })
   const barOpacity = useTransform(scrollY, large ? [24, 44] : [0, 8], [0, 1])
+  // a transparent bar still makes Safari compute its backdrop blur every frame something moves under it
+  // (e.g. the onboarding logo rising) — take it out of rendering entirely while it's invisible
+  const barVisibility = useTransform(barOpacity, (v) => (v > 0.01 ? 'visible' : 'hidden'))
   const titleOpacity = useTransform(scrollY, large ? [30, 46] : [0, 1], large ? [0, 1] : [1, 1])
   const largeScale = useTransform(scrollY, [-120, 0], [1.12, 1])
   const drag = useDragControls()
@@ -170,7 +175,7 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
       >
       <motion.div className="screen-dim" custom={ctx} variants={dimVariants} initial="initial" animate="animate" exit="exit" aria-hidden />
       <header className="navbar">
-        <motion.div className="navbar-bg" style={{ opacity: barOpacity }} />
+        <motion.div className="navbar-bg" style={{ opacity: barOpacity, visibility: barVisibility }} />
         <div className="navbar-side">
           {back && (
             <button
@@ -201,10 +206,10 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
         {large && title && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '2px 0 14px' }}>
             <motion.h1 className="large-title" style={{ scale: largeScale, transformOrigin: 'left center', margin: 0 }}>
-              <motion.span layoutId={titleLayoutId} layoutCrossfade={false} className="title-lockup" transition={{ duration: 0.5, ease: easeInOut }}>
+              <span className="title-lockup">
                 {titleIcon}
                 {title}
-              </motion.span>
+              </span>
             </motion.h1>
             {titleAccessory}
           </div>
@@ -330,7 +335,7 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
         onChange(!checked)
       }}
     >
-      <motion.span className="switch-knob" animate={{ x: checked ? 20 : 0 }} transition={spring} />
+      <motion.span className="switch-knob" initial={false} animate={{ transform: tf(checked ? 20 : 0) }} transition={spring} />
     </button>
   )
 }
@@ -341,16 +346,16 @@ const rollVariants = {
   // transform strings so it runs on the compositor; fast, since +/- gets tapped several times in a row
   enter: ({ dir, travel }: Roll) => ({ transform: `translate3d(0, ${-travel * dir}%, 0)`, opacity: 0 }),
   center: { transform: 'translate3d(0, 0%, 0)', opacity: 1 },
-  exit: ({ dir, travel }: Roll) => ({ transform: `translate3d(0, ${travel * dir}%, 0)`, opacity: 0, transition: { duration: 0.15, ease: easeOut } }),
+  exit: ({ dir, travel, dur }: Roll) => ({ transform: `translate3d(0, ${travel * dir}%, 0)`, opacity: 0, transition: { duration: dur * 0.75, ease: easeOut } }),
 }
-type Roll = { dir: number; travel: number }
+type Roll = { dir: number; travel: number; dur: number }
 
 /**
  * Number that rolls to its new value: down when it grows, up when it shrinks.
  * `clip={false}` lets the digits roll out to whatever clips the parent (e.g. the weight field's rounded
  * edge) instead of vanishing at the number's own line box; `travel` is how far they roll (% of their height).
  */
-export function RollingNumber({ value, className = '', clip = true, travel = 55 }: { value: string | number; className?: string; clip?: boolean; travel?: number }) {
+export function RollingNumber({ value, className = '', clip = true, travel = 55, duration = 0.2 }: { value: string | number; className?: string; clip?: boolean; travel?: number; duration?: number }) {
   // direction is decided when the value changes and kept until the next change
   const [state, setState] = useState({ value, dir: 1 })
   if (state.value !== value) {
@@ -363,15 +368,17 @@ export function RollingNumber({ value, className = '', clip = true, travel = 55 
     // clip with clip-path, not overflow:hidden — Safari puts an overflow-clipped box's baseline at its
     // bottom edge, which knocks a unit next to it off the number's baseline
     <span className={className} style={{ display: 'inline-grid', clipPath: clip ? 'inset(0 -0.2em)' : undefined }}>
-      <AnimatePresence mode="popLayout" initial={false} custom={{ dir, travel }}>
+      {/* both numbers share one grid cell, so they overlap without popLayout (whose per-roll measuring
+          mis-positions the outgoing number in iOS Safari) */}
+      <AnimatePresence initial={false} custom={{ dir, travel, dur: duration }}>
         <motion.span
           key={String(value)}
-          custom={{ dir, travel }}
+          custom={{ dir, travel, dur: duration }}
           variants={rollVariants}
           initial="enter"
           animate="center"
           exit="exit"
-          transition={{ duration: 0.2, ease: easeOut }}
+          transition={{ duration, ease: easeOut }}
           style={{ gridArea: '1/1' }}
         >
           {value}

@@ -8,7 +8,7 @@ import { Btn, Screen, Sheet } from '../components/UI'
 import { SwipeRow } from '../components/SwipeRow'
 import { Segmented } from './Home'
 import { actions, lastProgram, pinKey, useStore, type SessionLog } from '../store'
-import { easeOut, springUI } from '../lib/motion'
+import { easeOut, springUI, tf } from '../lib/motion'
 import { fmtDate, fmtDuration, fmtWeight } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
@@ -195,7 +195,7 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
                         }}
                       >
                         <span>Not logged yet · {unlogged.length}</span>
-                        <motion.span animate={{ rotate: showUnlogged ? 90 : 0 }} transition={springUI} style={{ display: 'grid' }}>
+                        <motion.span animate={{ transform: tf(0, 0, 1, showUnlogged ? 90 : 0) }} transition={springUI} style={{ display: 'grid' }}>
                           <IconChevron size={16} />
                         </motion.span>
                       </button>
@@ -354,20 +354,38 @@ function ExerciseCell({
 }
 
 /**
- * Scrollable chip tabs. The lime pill is one shared-layout element (layoutId) that glides to the chosen chip.
- * It floats above every chip's own background (z-index 1) and below every label (z-index 2); the chips
- * themselves never form a stacking context, so the pill can't slide under a neighbour mid-flight.
+ * Scrollable chip tabs. One lime pill sits behind all the chips (above their backgrounds, below their
+ * labels) and slides to the chosen chip: transform for the move (compositor) + a native CSS width
+ * transition — no per-frame JS, unlike a layoutId animation.
  */
 function ChipTabs({ ids, active, onPick }: { ids: string[]; active?: string; onPick: (id: string) => void }) {
   const row = useRef<HTMLDivElement>(null)
+  const [pill, setPill] = useState<{ x: number; w: number } | null>(null)
+  const [ready, setReady] = useState(false)
   useLayoutEffect(() => {
-    row.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(active ?? '')}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
-  }, [active])
+    const el = row.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(active ?? '')}"]`)
+    if (!el) return setPill(null)
+    setPill({ x: el.offsetLeft, w: el.offsetWidth })
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+    // first placement is instant; only later changes slide
+    const t = setTimeout(() => setReady(true), 50)
+    return () => clearTimeout(t)
+  }, [active, ids.join('|')])
   return (
     <div className="chip-tabs" role="tablist" ref={row}>
+      {pill && (
+        <span
+          className="chip-tab-pill"
+          aria-hidden
+          style={{
+            width: pill.w,
+            transform: `translate3d(${pill.x}px, 0, 0)`,
+            transition: ready ? 'transform 0.35s cubic-bezier(0.23, 1, 0.32, 1), width 0.35s cubic-bezier(0.23, 1, 0.32, 1)' : 'none',
+          }}
+        />
+      )}
       {ids.map((id) => (
         <button key={id} data-id={id} role="tab" aria-selected={id === active} className="chip-tab" onClick={() => onPick(id)}>
-          {id === active && <motion.span layoutId="chip-tab-pill" className="chip-tab-pill" transition={springUI} />}
           <span className="chip-tab-label">{id}</span>
         </button>
       ))}

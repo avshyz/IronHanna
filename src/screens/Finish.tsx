@@ -7,7 +7,7 @@ import { actions, useStore, type SessionLog } from '../store'
 import { fmtWeight } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
-import { easeInOut, easeOut, springCelebrate } from '../lib/motion'
+import { easeInOut, easeOut, springCelebrate, tf } from '../lib/motion'
 
 function Trophy({ size = 26 }: { size?: number }) {
   return (
@@ -67,8 +67,8 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
       <div className="stack" style={{ alignItems: 'center', textAlign: 'center', paddingTop: 8 }}>
         {weekDone ? <WeekBadge week={log.week} last={log.week >= TOTAL_WEEKS} /> : (
         <motion.div
-          initial={{ scale: 0.85, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
+          initial={{ opacity: 0, transform: tf(0, 0, 0.85, 0) }}
+          animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }}
           transition={{ ...springCelebrate, delay: 0.1 }}
           style={{ width: 112, height: 112, borderRadius: 99, background: 'var(--accent)', display: 'grid', placeItems: 'center', boxShadow: '0 0 80px rgba(212,255,58,.35)' }}
         >
@@ -78,7 +78,7 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
         </motion.div>
         )}
 
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: easeOut, delay: 0.4 }}>
+        <motion.div initial={{ opacity: 0, transform: tf(0, 10, 1, 0) }} animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }} transition={{ duration: 0.4, ease: easeOut, delay: 0.4 }}>
           <h1 className="display h1" style={{ marginTop: 22 }}>
             {weekDone ? (log.week >= TOTAL_WEEKS ? 'Program complete!' : `Week ${log.week} complete!`) : 'Workout complete'}
           </h1>
@@ -90,8 +90,8 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
 
       {prs.length > 0 && (
         <motion.div
-          initial={{ opacity: 0, y: 16, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
+          initial={{ opacity: 0, transform: tf(0, 16, 0.96, 0) }}
+          animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }}
           transition={{ ...springCelebrate, delay: 1.2 }}
           className="card"
           style={{ marginTop: 24, background: 'linear-gradient(135deg, rgba(255,214,10,.2), rgba(255,159,10,.12))', boxShadow: 'inset 0 0 0 1px rgba(255,214,10,.35)' }}
@@ -99,7 +99,7 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             <motion.span
               style={{ color: '#ffd60a', flex: 'none' }}
-              animate={{ rotate: [0, -14, 12, -8, 0] }}
+              animate={{ transform: [tf(0, 0, 1, 0), tf(0, 0, 1, -14), tf(0, 0, 1, 12), tf(0, 0, 1, -8), tf(0, 0, 1, 0)] }}
               transition={{ delay: 1.4, duration: 0.6, ease: easeOut }}
             >
               <Trophy size={22} />
@@ -130,8 +130,8 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
       <motion.div
         className="stack gap-8"
         style={{ marginTop: 24 }}
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ opacity: 0, transform: tf(0, 10, 1, 0) }}
+        animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }}
         transition={{ duration: 0.4, ease: easeOut, delay: weekDone ? 1.3 : 0.6 }}
       >
         {/* finishing a week: the next step is the main action, side by side with "not now" */}
@@ -178,16 +178,16 @@ function WeekBadge({ week, last }: { week: number; last: boolean }) {
   return (
     <motion.div
       style={{ position: 'relative', width: size, height: size, display: 'grid', placeItems: 'center' }}
-      initial={{ scale: 0.9, opacity: 0 }}
-      animate={{ scale: 1, opacity: 1 }}
+      initial={{ opacity: 0, transform: tf(0, 0, 0.9, 0) }}
+      animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }}
       transition={{ ...springCelebrate, delay: 0.05 }}
     >
       {/* glow that blooms once the ring is full */}
       <motion.div
         aria-hidden
         style={{ position: 'absolute', inset: 6, borderRadius: 99, background: 'var(--accent)', filter: 'blur(28px)' }}
-        initial={{ opacity: 0, scale: 0.6 }}
-        animate={{ opacity: [0, 0.55, 0.3], scale: [0.6, 1.15, 1] }}
+        initial={{ opacity: 0, transform: tf(0, 0, 0.6, 0) }}
+        animate={{ opacity: [0, 0.55, 0.3], transform: [tf(0, 0, 0.6, 0), tf(0, 0, 1.15, 0), tf(0, 0, 1, 0)] }}
         transition={{ delay: fillEnd, duration: 0.9, ease: easeOut }}
       />
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)' }}>
@@ -207,8 +207,8 @@ function WeekBadge({ week, last }: { week: number; last: boolean }) {
       </svg>
       <motion.div
         style={{ position: 'relative', textAlign: 'center', lineHeight: 1 }}
-        initial={{ scale: 0.8, opacity: 0, filter: 'blur(6px)' }}
-        animate={{ scale: 1, opacity: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
+        initial={{ opacity: 0, filter: 'blur(6px)', transform: tf(0, 0, 0.8, 0) }}
+        animate={{ transform: tf(0, 0, 1, 0), opacity: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
         transition={{ ...springCelebrate, delay: fillEnd + 0.05 }}
       >
         {last ? (

@@ -9,6 +9,7 @@ import { SwipeRow } from '../components/SwipeRow'
 import { actions, useStore, type LogEntry } from '../store'
 import { sfx } from '../lib/sound'
 import { fmtDate, fmtWeight } from '../lib/format'
+import { tf } from '../lib/motion'
 
 export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program: ProgramId; exercise: string }) {
   const history = useStore((s) => s.history)
@@ -48,7 +49,7 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
           <div>
             <div className="footnote">{meta.weightLabel === 'Assist' ? 'Current assist' : 'Current weight'}</div>
-            <motion.div className="num" style={{ fontSize: 48, lineHeight: 1.05 }} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+            <motion.div className="num" style={{ fontSize: 48, lineHeight: 1.05 }} initial={{ opacity: 0, transform: tf(0, 8, 1, 0) }} animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }}>
               {fmtWeight(last)}
               <span style={{ fontSize: 20, color: 'var(--muted)', marginLeft: 4 }}>{unit}</span>
             </motion.div>

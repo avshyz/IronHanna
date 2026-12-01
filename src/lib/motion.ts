@@ -26,3 +26,12 @@ export const stagger = (i: number, step = 0.04, max = 0.24) => Math.min(i * step
 export const dragSnap = { bounceStiffness: 420, bounceDamping: 22 } as const
 /** swipe-row settle: the bounciest gesture spring — a row is light and flicked often */
 export const springRow = { type: 'spring', duration: 0.55, bounce: 0.45 } as const
+
+/**
+ * Full transform string for Motion. Animating `transform` (instead of x / y / scale / rotate) lets Motion
+ * hand the animation — springs included, via a linear() easing — to the browser's compositor, so it runs
+ * at the display's refresh rate on iPhone instead of ~60fps on the JS main thread.
+ */
+const unit = (v: number | string) => (typeof v === 'number' ? `${v}px` : v)
+export const tf = (x: number | string = 0, y: number | string = 0, scale = 1, rotate = 0) =>
+  `translate3d(${unit(x)}, ${unit(y)}, 0) scale(${scale}) rotate(${rotate}deg)`
