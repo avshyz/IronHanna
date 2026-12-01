@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { formatRest, metaFor, prettyName, PROGRAMS, youtubeUrl, type Exercise } from '../data'
 import { SUBS } from '../data/subs'
-import { EquipIcon, IconCheck, IconClose, IconInfo, IconList, IconPencil, IconNext, IconRewind, IconSkip, IconSwap, IconYouTube } from '../components/Icons'
+import { EquipIcon, IconCheck, IconClose, IconConvert, IconInfo, IconList, IconPencil, IconNext, IconRewind, IconSkip, IconSwap, IconYouTube } from '../components/Icons'
 import { RestButton, RestTrack, useRestClock } from '../components/RestTimer'
 import { Btn, Collapse, RollingNumber, Screen, Sheet } from '../components/UI'
 import { actions, doneAs, getState, pinKey, useStore, type ExStatus, type Session } from '../store'
@@ -483,7 +483,7 @@ function Segments({ status, current, onJump }: { status: ExStatus[]; current: nu
 /**
  * A quieter preview of what's coming, so you can set up the next station while resting. When it points at a
  * skipped exercise the whole card is the "do it now" action. `compact`: it shares its row with the skipped
- * tile (2/3 of the width), so the video button goes and a long name may take two lines instead of being cut.
+ * tile, so the video button shrinks into the corner and a long name may take two lines instead of being cut.
  */
 function NextUpCard({
   ex,
@@ -500,6 +500,25 @@ function NextUpCard({
 }) {
   const meta = metaFor(ex.name)
   const amount = ex.unit === 'sec' ? `${ex.reps}s hold` : `${ex.reps} reps${meta.perSide ? ' / side' : ''}`
+  // full width: a round button at the end of the row. Compact: a small one in the top-right corner, on the
+  // "Next up" line, where it costs the name no room.
+  const video = (
+    <a
+      className={`yt-btn ${compact ? 'next-up-yt' : ''}`}
+      style={compact ? undefined : { width: 40, height: 40 }}
+      href={youtubeUrl(ex.name)}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => {
+        e.stopPropagation()
+        haptic('tap')
+        openExternal(e, youtubeUrl(ex.name))
+      }}
+      aria-label={`Watch how to do ${prettyName(ex.name)} on YouTube`}
+    >
+      <IconYouTube size={compact ? 16 : 20} />
+    </a>
+  )
   return (
     <motion.div
       className={`next-up ${skipped ? 'is-skipped' : ''}`}
@@ -522,6 +541,7 @@ function NextUpCard({
         {skipped && <IconRewind size={13} />}
         {skipped ? 'Skipped earlier · do it now' : 'Next up'}
       </div>
+      {compact && video}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <div className={`ex-icon ${swapped ? 'is-swapped' : ''}`} style={{ width: 44, height: 44, borderRadius: 13 }}>
           <EquipIcon type={meta.equip} size={26} />
@@ -537,23 +557,7 @@ function NextUpCard({
             {ex.sets} × {amount}
           </div>
         </div>
-        {!compact && (
-        <a
-          className="yt-btn"
-          style={{ width: 40, height: 40 }}
-          href={youtubeUrl(ex.name)}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(e) => {
-            e.stopPropagation()
-            haptic('tap')
-            openExternal(e, youtubeUrl(ex.name))
-          }}
-          aria-label={`Watch how to do ${prettyName(ex.name)} on YouTube`}
-        >
-          <IconYouTube size={20} />
-        </a>
-        )}
+        {!compact && video}
       </div>
     </motion.div>
   )
@@ -789,8 +793,8 @@ function ExerciseCard({
 
       <div style={{ flex: 1, minHeight: 4 }} />
 
-      {/* what's coming: Next up — and, once you've skipped something, a compact "do now" tile to its left
-          (a third of the row) instead of a card of its own */}
+      {/* what's coming: Next up — and, once you've skipped something, a compact "revisit" tile to its left
+          (about a third of the row) instead of a card of its own */}
       {(nextUp || skippedOthers) && (
         <div className="queue-row">
           <AnimatePresence initial={false}>
@@ -804,16 +808,16 @@ function ExerciseCard({
                 transition={{ duration: 0.25, ease: easeOut }}
                 whileTap={{ transform: tf(0, 0, 0.97) }}
                 onClick={skippedOthers.onPress}
-                aria-label={`${skippedOthers.names.length} skipped: ${skippedOthers.names.join(', ')}. Do ${skippedOthers.names.length === 1 ? 'it' : 'them'} now`}
+                aria-label={`${skippedOthers.names.length} skipped: ${skippedOthers.names.join(', ')}. Revisit`}
               >
                 <span className="skipped-tile-label">
                   <RollingNumber value={skippedOthers.names.length} /> skipped
                 </span>
                 <span className="skipped-tile-action">
                   <span className="skipped-tile-icon">
-                    <IconRewind size={17} />
+                    <IconRewind size={24} />
                   </span>
-                  Do now
+                  Revisit
                 </span>
               </motion.button>
             )}
@@ -852,7 +856,9 @@ function ExerciseCard({
                 aria-pressed={altUnit}
                 aria-label="Show this weight in the other unit"
               >
-                {unit} ⇄ {unit === 'kg' ? 'lb' : 'kg'}
+                {unit}
+                <IconConvert size={13} />
+                {unit === 'kg' ? 'lb' : 'kg'}
               </button>
             </span>
           </div>

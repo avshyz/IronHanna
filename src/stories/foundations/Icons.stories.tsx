@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { EquipIcon, WorkoutIcon, type BodyFocus, IconBack, IconChart, IconCheck, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus, IconRewind, IconSkip, IconTimer, IconYouTube } from '../../components/Icons'
+import { EquipIcon, WorkoutIcon, type BodyFocus, IconBack, IconChart, IconCheck, IconChevron, IconClose, IconConvert, IconGear, IconList, IconNext, IconPlay, IconPlus, IconRewind, IconSkip, IconTimer, IconYouTube } from '../../components/Icons'
 import type { Equipment as EquipmentType } from '../../data'
 import { Canvas } from '../helpers'
 import { metaFor, prettyName, PROGRAMS } from '../../data'
@@ -55,7 +55,7 @@ export const Workouts: StoryObj = {
 
 export const Interface: StoryObj = {
   render: () => {
-    const icons = { IconBack, IconNext, IconChevron, IconClose, IconCheck, IconSkip, IconTimer, IconRewind, IconList, IconGear, IconPlay, IconChart, IconPlus, IconYouTube }
+    const icons = { IconBack, IconNext, IconChevron, IconClose, IconCheck, IconSkip, IconTimer, IconRewind, IconList, IconGear, IconPlay, IconChart, IconPlus, IconYouTube, IconConvert }
     return (
       <Canvas width={420}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 16 }}>

@@ -587,6 +587,9 @@ button.cell:active { background: var(--surface-3); transition: none; }
 }
 .one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .unit-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   height: 24px;
   padding: 0 9px;
   border-radius: 999px;
@@ -774,18 +777,21 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .nudge.danger .nudge-title { color: var(--danger); }
 .nudge.danger .nudge-go { background: var(--swap); color: #001a26; }
 .nudge-icon { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: rgba(100, 210, 255, 0.16); color: var(--swap); }
-/* what's coming: Next up, and — once something was skipped — a compact orange "do now" tile beside it */
+/* what's coming: Next up, and — once something was skipped — a compact orange "revisit" tile to its left.
+   The tile is as wide as its content (about a third of the row); Next up takes the rest. */
 .queue-row { display: flex; align-items: stretch; gap: 10px; }
-.queue-row > .next-up { flex: 2 1 0; min-width: 0; }
+.queue-row > .next-up { flex: 1 1 0; min-width: 0; position: relative; }
+/* beside the tile there's no room for the big video button: a small one sits in the corner, on the "Next up" line */
+.next-up .next-up-yt { position: absolute; top: 8px; right: 10px; width: 30px; height: 30px; }
+.next-up .next-up-yt::after { content: ''; position: absolute; inset: -7px; }
 .next-up-name { font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .next-up-name.two-lines { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.2; }
 .skipped-tile {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  padding: 14px 12px;
+  padding: 14px 14px;
   border-radius: var(--r-lg);
   background: rgba(255, 159, 10, 0.1);
   box-shadow: inset 0 0 0 1px rgba(255, 159, 10, 0.22);
@@ -795,8 +801,9 @@ button.cell:active { background: var(--surface-3); transition: none; }
 /* same line as the "Next up" label beside it */
 .skipped-tile-label { display: flex; gap: 4px; margin-bottom: 10px; font-size: 13px; line-height: 1.38; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
 /* same row as the next exercise's icon */
-.skipped-tile-action { flex: 1; display: flex; align-items: center; gap: 7px; min-height: 44px; font-size: 15px; font-weight: 600; white-space: nowrap; }
-.skipped-tile-icon { width: 30px; height: 30px; border-radius: 10px; flex: none; display: grid; place-items: center; background: rgba(255, 159, 10, 0.18); }
+.skipped-tile-action { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; font-weight: 600; white-space: nowrap; }
+/* same size and corner radius as the next exercise's icon beside it */
+.skipped-tile-icon { width: 44px; height: 44px; border-radius: 13px; flex: none; display: grid; place-items: center; background: rgba(255, 159, 10, 0.18); }
 .btn-love { background: #ff6fae; color: #2a0014; }
 .btn-love:active { background: #ff5a9f; }
 .freeze-steps { list-style: none; margin: 14px 0 0; padding: 4px 14px; border-radius: var(--r-lg); background: var(--surface-2); }
