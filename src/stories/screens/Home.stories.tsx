@@ -120,11 +120,13 @@ const inWeek = (now: number, weeksAgo: number, n: number): SessionLog[] =>
     return { t, startedAt: t - 3_000_000, program: 'upperlower', week: 6, day: i % 4, done: 7, skipped: 0, sets: 21, volume: 0, durationSec: 3000 }
   })
 
-/** pretend it's Saturday noon this week, so "days left" is 2 (undone on cleanup) */
+/** pretend the story opened on Saturday noon this week, so "days left" is 2 — the clock keeps running from
+ *  there, so the countdown on the danger card ticks (undone on cleanup) */
 const onSaturday = () => {
   const real = Date.now
-  const sat = new Date(weekStart(real()) + 5 * DAY + 12 * 3_600_000).getTime()
-  Date.now = () => sat
+  const opened = real()
+  const sat = new Date(weekStart(opened) + 5 * DAY + 12 * 3_600_000).getTime()
+  Date.now = () => sat + (real() - opened)
   return () => {
     Date.now = real
   }

@@ -322,6 +322,11 @@ button.cell:active { background: var(--surface-3); transition: none; }
   border-radius: 14px;
   background: var(--surface);
 }
+/* the nudge's slot collapses in height (clipped top/bottom) while its card can still slide off sideways */
+.nudge-slot { overflow: hidden; }
+@supports (overflow: clip) {
+  .nudge-slot { overflow-x: visible; overflow-y: clip; }
+}
 .nudge-text { flex: 1; min-width: 0; }
 .nudge-title { font-size: 14px; font-weight: 600; color: var(--text); }
 .nudge-sub { font-size: 13px; color: var(--muted); margin-top: 1px; }
@@ -745,6 +750,23 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .chart-tip b { font-family: var(--rounded); font-size: 15px; font-weight: 700; }
 
 .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+
+/* streak earned: a full-screen beat — black, a flame, the streak number ticking over */
+.streak-splash { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.streak-splash-bg { position: absolute; inset: 0; background: #000; }
+.streak-splash-flame { position: relative; width: 124px; height: 124px; display: grid; place-items: center; }
+.streak-splash-flame > * { grid-area: 1 / 1; }
+/* a soft glow behind the flame (a gradient, scaled and faded — not a filter) */
+.streak-splash-glow { width: 300px; height: 300px; margin: -88px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 159, 10, 0.38), rgba(255, 159, 10, 0.12) 55%, transparent); pointer-events: none; }
+.streak-splash-fire, .streak-splash-flicker { display: grid; place-items: center; }
+.streak-splash-flicker { transform-origin: 50% 85%; }
+.streak-splash-flicker > * { grid-area: 1 / 1; display: grid; }
+.streak-splash-unlit { color: var(--dim); }
+.streak-splash-lit { color: var(--skip); }
+.streak-splash-ember { border-radius: 50%; pointer-events: none; }
+.streak-splash-num { position: relative; margin-top: 22px; font-family: var(--rounded); font-size: 96px; font-weight: 800; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
+.streak-splash-label { position: relative; margin-top: 10px; font-size: 22px; font-weight: 600; color: var(--muted); transition: color 0.35s cubic-bezier(0.23, 1, 0.32, 1); }
+.streak-splash-label.lit { color: var(--skip); }
 
 .delta-up { color: var(--accent); }
 .delta-flat { color: var(--muted); }

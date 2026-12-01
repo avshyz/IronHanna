@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { prettyName, PROGRAMS, TOTAL_WEEKS } from '../data'
 import { Btn, Confetti, Screen } from '../components/UI'
+import { StreakSplash } from '../components/StreakSplash'
 import { actions, useStore, type SessionLog } from '../store'
 import { fmtWeight } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
 import { easeInOut, easeOut, popIn, tf } from '../lib/motion'
+import { weeklyStreak } from '../lib/streak'
 
 function Trophy({ size = 26 }: { size?: number }) {
   return (
@@ -18,9 +20,39 @@ function Trophy({ size = 26 }: { size?: number }) {
   )
 }
 
-export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; weekDone: boolean }) {
+export function Finish({
+  nav,
+  log,
+  weekDone,
+  streakUp: streakUpOverride,
+}: {
+  nav: Nav
+  log: SessionLog
+  weekDone: boolean
+  /** for Storybook: say whether this workout earned the streak instead of working it out from the log */
+  streakUp?: { from: number; to: number } | null
+}) {
   const unit = useStore((s) => s.unit)
   const currentWeek = useStore((s) => s.week)
+  const sessions = useStore((s) => s.sessions)
+  const freezes = useStore((s) => s.freezes)
+  const path = useStore((s) => s.program) ?? log.program
+  // Did this workout light the calendar week's streak (the week just reached the path's workouts)?
+  // Worked out once, when the screen opens.
+  const [streakUp] = useState(() => {
+    if (streakUpOverride !== undefined) return streakUpOverride
+    const after = weeklyStreak(sessions, path, freezes ?? [], log.t)
+    const before = weeklyStreak(sessions.filter((s) => s.t !== log.t), path, freezes ?? [], log.t)
+    return !before.thisWeekHit && after.thisWeekHit ? { from: before.weeks, to: after.weeks } : null
+  })
+  // leaving this screen: if the streak was earned, its splash plays first (once), then we go
+  const [afterSplash, setAfterSplash] = useState<null | (() => void)>(null)
+  const splashSeen = useRef(false)
+  const leave = (go: () => void) => {
+    if (!streakUp || splashSeen.current) return go()
+    splashSeen.current = true
+    setAfterSplash(() => go)
+  }
   const workout = PROGRAMS[log.program].weeks[log.week - 1][log.day]
   const prs = log.prs ?? []
   const hasPr = useRef(prs.length > 0)
@@ -80,10 +112,15 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
 
         <motion.div initial={{ opacity: 0, transform: tf(0, 10, 1, 0) }} animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }} transition={{ duration: 0.4, ease: easeOut, delay: 0.4 }}>
           <h1 className="display h1" style={{ marginTop: 22 }}>
-            {weekDone ? (log.week >= TOTAL_WEEKS ? 'Program complete!' : `Week ${log.week} complete!`) : 'Workout complete'}
+            {/* the ring above already says which week — the headline says what happened, the line under it which path */}
+            {weekDone ? (log.week >= TOTAL_WEEKS ? 'Program complete!' : `All ${weekTotal} workouts done!`) : 'Workout complete'}
           </h1>
           <div className="muted" style={{ marginTop: 6, fontSize: 15 }}>
-            {weekDone ? `All ${weekTotal} workouts done · ${PROGRAMS[log.program].name}` : `${workout.title} · Week ${log.week} · ${PROGRAMS[log.program].name}`}
+            {weekDone
+              ? log.week >= TOTAL_WEEKS
+                ? `All ${TOTAL_WEEKS} weeks done · ${PROGRAMS[log.program].name}`
+                : PROGRAMS[log.program].name
+              : `${workout.title} · Week ${log.week} · ${PROGRAMS[log.program].name}`}
           </div>
         </motion.div>
       </div>
@@ -142,26 +179,28 @@ export function Finish({ nav, log, weekDone }: { nav: Nav; log: SessionLog; week
               hapticKind="heavy"
               onClick={() => {
                 sfx.next()
+                // after the last week there is no next one: stay on it and do its workouts again
                 if (canAdvance) actions.setWeek(log.week + 1)
-                else actions.restartProgram(log.program)
-                nav.home()
+                else actions.keepTraining(log.program)
+                leave(nav.home)
               }}
             >
-              {canAdvance ? `Start week ${log.week + 1}` : 'Run it again'}
+              {canAdvance ? `Start week ${log.week + 1}` : 'Keep training'}
             </Btn>
-            <Btn className="btn btn-secondary grow" onClick={nav.home}>
+            <Btn className="btn btn-secondary grow" onClick={() => leave(nav.home)}>
               Not now
             </Btn>
           </div>
         ) : (
-          <Btn className="btn btn-primary btn-block" onClick={nav.home}>
+          <Btn className="btn btn-primary btn-block" onClick={() => leave(nav.home)}>
             Done
           </Btn>
         )}
-        <Btn className="btn btn-ghost btn-block" onClick={() => nav.replace({ name: 'progress', program: log.program, tab: 'exercises', group: workout.title })}>
+        <Btn className="btn btn-ghost btn-block" onClick={() => leave(() => nav.replace({ name: 'progress', program: log.program, tab: 'exercises', group: workout.title }))}>
           View progress
         </Btn>
       </motion.div>
+      {afterSplash && streakUp && <StreakSplash from={streakUp.from} to={streakUp.to} onDone={afterSplash} />}
     </Screen>
   )
 }

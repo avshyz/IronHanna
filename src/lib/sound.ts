@@ -150,6 +150,19 @@ export const sfx = {
     // sparkles tumbling down over the chord
     ;[2093, 1760, 1568, 1319, 1175, 1047].forEach((f, i) => tone(f, 1.05 + i * 0.07, 0.25, 0.07, 'sine'))
   },
+  /** starting the next week: a quick rising run with a sparkle on top — a small "level up", about half a second */
+  levelUp: () => {
+    ;[523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.07, 0.16, 0.15, 'triangle'))
+    tone(1568, 0.3, 0.32, 0.08, 'sine')
+    noise(0.28, 0.22, 0.05, 8000, 3000)
+  },
+  /** streak earned: a soft whoosh (the flame catching) into two bright rising notes */
+  streak: () => {
+    noise(0, 0.28, 0.1, 600, 5000)
+    tone(784, 0.1, 0.14, 0.16, 'triangle')
+    tone(1175, 0.22, 0.4, 0.16, 'triangle')
+    tone(2349, 0.26, 0.3, 0.05, 'sine')
+  },
   pr: () => {
     ;[784, 988, 1175, 1568].forEach((f, i) => tone(f, i * 0.08, 0.22, 0.14, 'sine'))
   },

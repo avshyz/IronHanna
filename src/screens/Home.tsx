@@ -3,7 +3,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSPrope
 import type { Nav } from '../App'
 import { estimateMinutes, PROGRAMS, prettyName, TOTAL_WEEKS, type ProgramId, type Workout } from '../data'
 import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay } from '../components/Icons'
-import { Btn, NavCtx, Screen, Sheet, Switch } from '../components/UI'
+import { Btn, Confetti, NavCtx, Screen, Sheet, SwipeDismiss, Switch } from '../components/UI'
 import { actions, lastProgram, useStore, type Session, type SessionLog } from '../store'
 import { fmtDay, fmtDuration } from '../lib/format'
 
@@ -48,6 +48,29 @@ function StreakLine({ streak }: { streak: ReturnType<typeof weeklyStreak> | null
         </span>
       </div>
     </>
+  )
+}
+
+/** Monday 00:00 after the calendar week starting at `weekStart` (via the date, so DST shifts don't matter) */
+function nextWeekStart(weekStart: number) {
+  const d = new Date(weekStart)
+  d.setDate(d.getDate() + 7)
+  return d.getTime()
+}
+
+/** hh:mm:ss left until `until`, ticking once a second (hours keep counting past 24) */
+function Countdown({ until }: { until: number }) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const s = Math.max(0, Math.floor((until - Date.now()) / 1000))
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return (
+    <span className="rounded" style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
+      {pad(Math.floor(s / 3600))}:{pad(Math.floor((s % 3600) / 60))}:{pad(s % 60)}
+    </span>
   )
 }
 
@@ -121,7 +144,7 @@ export function Home({ nav }: { nav: Nav }) {
   const days = program ? PROGRAMS[program].weeks[week - 1] : []
   const doneDays = (program && completed[program]?.[week]) || []
   const cycleStart = useStore((s) => s.cycleStart ?? {})
-  // only this run of each routine counts (after "Run it again", earlier laps don't fill the list)
+  // only this lap of each routine counts (after "Keep training", earlier laps don't fill the list)
   const cycleSessions = sessions.filter((s) => s.t >= (cycleStart[s.program] ?? 0))
   const rows = buildWeekRows(program, week, days, doneDays, cycleSessions, session)
   const weekDone = days.length > 0 && doneDays.length >= days.length
@@ -138,6 +161,13 @@ export function Home({ nav }: { nav: Nav }) {
   const streak = program ? weeklyStreak(sessions, program, freezes) : null
   const [freezeAsk, setFreezeAsk] = useState(false)
   const [nudgeClosed, setNudgeClosed] = useState(false)
+  // "Start Week N": a small pop of confetti from the button (y = where on the screen it was)
+  const [burst, setBurst] = useState<{ id: number; y: number } | null>(null)
+  useEffect(() => {
+    if (!burst) return
+    const t = setTimeout(() => setBurst(null), 2800)
+    return () => clearTimeout(t)
+  }, [burst])
   const [freezeSteps, setFreezeSteps] = useState<number[]>([])
 
   return (
@@ -252,8 +282,12 @@ export function Home({ nav }: { nav: Nav }) {
                     className="btn btn-primary btn-block"
                     style={{ marginTop: 16 }}
                     hapticKind="success"
-                    onClick={() => {
-                      sfx.next()
+                    onClick={(e) => {
+                      // a small fanfare for moving up a week: rising run + a pop of confetti from the button
+                      const btn = e.currentTarget.getBoundingClientRect()
+                      const screen = (e.currentTarget.closest('.screen') ?? document.documentElement).getBoundingClientRect()
+                      setBurst({ id: Date.now(), y: (btn.top + btn.height / 2 - screen.top) / screen.height })
+                      sfx.levelUp()
                       actions.setWeek(week + 1)
                     }}
                   >
@@ -268,10 +302,11 @@ export function Home({ nav }: { nav: Nav }) {
                       hapticKind="success"
                       onClick={() => {
                         sfx.next()
-                        actions.restartProgram(program)
+                        // no week after the last one: stay on it and do its workouts again
+                        actions.keepTraining(program)
                       }}
                     >
-                      Run it again
+                      Keep training
                     </Btn>
                     <Btn className="btn btn-secondary grow" onClick={() => nav.go({ name: 'setup', mode: 'path' })}>
                       Switch path
@@ -366,7 +401,7 @@ export function Home({ nav }: { nav: Nav }) {
             <div className="nudge-text">
               <div className="nudge-title">Streak in danger</div>
               <div className="nudge-sub">
-                {streak.needed} workout{streak.needed === 1 ? '' : 's'} left, {streak.daysLeft} day{streak.daysLeft === 1 ? '' : 's'} to go
+                <Countdown until={nextWeekStart(streak.thisWeek)} /> to complete {streak.needed} workout{streak.needed === 1 ? '' : 's'}
               </div>
             </div>
             <Btn
@@ -382,14 +417,16 @@ export function Home({ nav }: { nav: Nav }) {
           </motion.div>
         )}
         {!streak?.inDanger && staleDays != null && !nudgeClosed && (
+          // the slot collapses in height; the card inside can be swiped off sideways to dismiss it
           <motion.div
             key="nudge"
-            className="nudge"
+            className="nudge-slot"
             initial={{ opacity: 0, height: 0, marginBottom: 0 }}
             animate={{ opacity: 1, height: 'auto', marginBottom: 12 }}
             exit={{ opacity: 0, height: 0, marginBottom: 0, transition: { duration: 0.22, ease: easeOut } }}
             transition={{ duration: 0.28, ease: easeOut }}
           >
+            <SwipeDismiss className="nudge" onDismiss={() => setNudgeClosed(true)}>
             <div className="nudge-text">
               <div className="nudge-title">{staleDays} days on week {week}</div>
               <div className="nudge-sub">Ready to move on?</div>
@@ -414,6 +451,7 @@ export function Home({ nav }: { nav: Nav }) {
             >
               <IconClose size={13} />
             </button>
+            </SwipeDismiss>
           </motion.div>
         )}
       </AnimatePresence>
@@ -559,6 +597,7 @@ export function Home({ nav }: { nav: Nav }) {
       </Sheet>
 
       <SettingsSheet open={settings} onClose={() => setSettings(false)} nav={nav} />
+      {burst && <Confetti key={burst.id} count={40} originY={burst.y} spread={0.55} />}
     </Screen>
   )
 }

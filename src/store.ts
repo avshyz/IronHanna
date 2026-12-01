@@ -297,12 +297,15 @@ export const actions = {
     })
   },
 
-  /** run the routine again from week 1 with fresh checkmarks (history and graphs are kept) */
-  restartProgram(program: ProgramId) {
+  /**
+   * Program finished, keep going: stay on the last week and do its workouts again, lap after lap, with fresh
+   * checkmarks for that week (history, graphs and the earlier weeks' checkmarks are kept).
+   */
+  keepTraining(program: ProgramId) {
     setState((s) => ({
       program,
-      week: 1,
-      completed: { ...s.completed, [program]: {} },
+      week: TOTAL_WEEKS,
+      completed: { ...s.completed, [program]: { ...(s.completed[program] ?? {}), [TOTAL_WEEKS]: [] } },
       cycleStart: { ...s.cycleStart, [program]: Date.now() },
     }))
   },

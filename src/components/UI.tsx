@@ -420,18 +420,18 @@ export function RollingNumber({
 
 const CONFETTI_COLORS = ['#d4ff3a', '#ffffff', '#ff9f0a', '#64d2ff', '#ff375f', '#d4ff3a']
 
-/** One-shot confetti burst. */
-export function Confetti({ count = 90, originY = 0.3 }: { count?: number; originY?: number }) {
+/** One-shot confetti burst. `spread` scales how far it flies (below 1 for a small, local pop). */
+export function Confetti({ count = 90, originY = 0.3, spread = 1 }: { count?: number; originY?: number; spread?: number }) {
   const pieces = useMemo(
     () =>
       Array.from({ length: count }, (_, i) => {
         const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5
-        const dist = 120 + Math.random() * 260
+        const dist = (120 + Math.random() * 260) * spread
         return {
           id: i,
           x: Math.cos(angle) * dist,
-          y: Math.sin(angle) * dist * 0.8 - 90,
-          fall: 420 + Math.random() * 320,
+          y: Math.sin(angle) * dist * 0.8 - 90 * spread,
+          fall: (420 + Math.random() * 320) * spread,
           rot: Math.random() * 900 - 450,
           w: 6 + Math.random() * 6,
           h: 10 + Math.random() * 10,
@@ -440,7 +440,7 @@ export function Confetti({ count = 90, originY = 0.3 }: { count?: number; origin
           round: Math.random() > 0.7,
         }
       }),
-    [count],
+    [count, spread],
   )
   return (
     <div className="confetti" aria-hidden>
@@ -469,6 +469,100 @@ export function Confetti({ count = 90, originY = 0.3 }: { count?: number; origin
           transition={{ duration: 2.4, delay: p.delay, times: [0, 0.32, 1], ease: ['easeOut', 'easeIn'] }}
         />
       ))}
+    </div>
+  )
+}
+
+/**
+ * Swipe sideways to dismiss, like a notification. The finger drives a transform directly; letting go either
+ * throws the card off the side (a native Web Animation with a cubic-bezier, so iOS runs it on the compositor)
+ * and calls `onDismiss`, or settles it back. Vertical scrolling passes through (touch-action: pan-y), and a
+ * swipe never counts as a tap on a button inside.
+ */
+export function SwipeDismiss({ children, onDismiss, className, style }: { children: ReactNode; onDismiss: () => void; className?: string; style?: React.CSSProperties }) {
+  const el = useRef<HTMLDivElement>(null)
+  const g = useRef<{ id: number; x0: number; y0: number; base: number; dx: number; locked: boolean; lastX: number; lastT: number; v: number } | null>(null)
+  const dragged = useRef(false)
+  const gone = useRef(false)
+
+  const paint = (dx: number) => {
+    const n = el.current
+    if (!n) return
+    n.style.transform = `translate3d(${dx}px, 0, 0)`
+    n.style.opacity = String(1 - Math.min(1, Math.abs(dx) / n.offsetWidth) * 0.7)
+  }
+  const release = (dx: number, v: number) => {
+    const n = el.current
+    if (!n) return
+    const w = n.offsetWidth
+    // far enough, or a flick in the direction it was already going (v in px/ms)
+    const out = Math.abs(dx) > w * 0.35 || (Math.abs(v) > 0.45 && Math.sign(v) === Math.sign(dx) && Math.abs(dx) > 12)
+    const from = { transform: `translate3d(${dx}px, 0, 0)`, opacity: n.style.opacity || '1' }
+    if (out) {
+      gone.current = true
+      const to = Math.sign(dx) * (w + 48)
+      n.style.transform = `translate3d(${to}px, 0, 0)`
+      n.style.opacity = '0'
+      haptic('tap')
+      if (typeof n.animate !== 'function') return onDismiss()
+      n.animate([from, { transform: `translate3d(${to}px, 0, 0)`, opacity: 0 }], { duration: 220, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }).onfinish = onDismiss
+    } else {
+      n.style.transform = ''
+      n.style.opacity = ''
+      if (typeof n.animate === 'function') n.animate([from, { transform: 'translate3d(0px, 0, 0)', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' })
+    }
+  }
+  const end = (e: React.PointerEvent) => {
+    const s = g.current
+    if (!s || s.id !== e.pointerId) return
+    g.current = null
+    if (s.locked || s.base) release(s.dx, s.locked ? s.v : 0)
+  }
+  return (
+    <div
+      ref={el}
+      className={className}
+      style={{ touchAction: 'pan-y', ...style }}
+      onPointerDown={(e) => {
+        const n = el.current
+        if (!n || gone.current || (e.pointerType === 'mouse' && e.button !== 0)) return
+        // grabbed mid-settle: pick it up from where it visibly is
+        const base = new DOMMatrixReadOnly(getComputedStyle(n).transform).m41
+        n.getAnimations().forEach((a) => a.cancel())
+        if (base) paint(base)
+        dragged.current = false
+        g.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, base, dx: base, locked: false, lastX: e.clientX, lastT: e.timeStamp, v: 0 }
+      }}
+      onPointerMove={(e) => {
+        const s = g.current
+        if (!s || s.id !== e.pointerId) return
+        const dx = e.clientX - s.x0
+        const dy = e.clientY - s.y0
+        if (!s.locked) {
+          if (Math.abs(dx) < 8) return
+          // mostly vertical: that's a scroll, not ours
+          if (Math.abs(dy) > Math.abs(dx)) return end(e)
+          s.locked = true
+          dragged.current = true
+          e.currentTarget.setPointerCapture(e.pointerId)
+        }
+        const dt = e.timeStamp - s.lastT
+        if (dt > 0) s.v = 0.7 * ((e.clientX - s.lastX) / dt) + 0.3 * s.v
+        s.lastX = e.clientX
+        s.lastT = e.timeStamp
+        s.dx = s.base + dx
+        paint(s.dx)
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onClickCapture={(e) => {
+        if (!dragged.current) return
+        dragged.current = false
+        e.stopPropagation()
+        e.preventDefault()
+      }}
+    >
+      {children}
     </div>
   )
 }

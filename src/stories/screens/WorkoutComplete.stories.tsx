@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Finish } from '../../screens/Finish'
+import { StreakSplash } from '../../components/StreakSplash'
 import { mockNav, Phone, seed } from '../helpers'
 
 const meta: Meta = { title: 'Screens/Workout Complete', parameters: { layout: 'centered' } }
@@ -63,6 +64,30 @@ export const WorkoutComplete: StoryObj = {
           ],
         }}
       />
+    </Phone>
+  ),
+}
+
+/** This workout lit the week's streak: leaving the screen (Done) plays the streak splash first. */
+export const StreakEarned: StoryObj = {
+  name: 'Streak earned (tap Done)',
+  beforeEach: () => seed({}),
+  render: () => (
+    <Phone>
+      <Finish nav={mockNav()} weekDone={false} log={log()} streakUp={{ from: 2, to: 3 }} />
+    </Phone>
+  ),
+}
+
+/** The splash on its own, for a first streak: black, the flame grows in with 0, the number rolls over to 1. */
+export const StreakSplashFirst: StoryObj = {
+  name: 'Streak splash (0 → 1)',
+  render: () => (
+    <Phone>
+      {/* a transformed box keeps the splash (position: fixed) inside the phone frame, as a screen does */}
+      <div style={{ position: 'absolute', inset: 0, transform: 'translateZ(0)' }}>
+        <StreakSplash from={0} to={1} onDone={() => {}} />
+      </div>
     </Phone>
   ),
 }
