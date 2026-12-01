@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useState } from 'react'
 import { Finish } from '../../screens/Finish'
 import { StreakSplash } from '../../components/StreakSplash'
 import { mockNav, Phone, seed } from '../helpers'
@@ -68,26 +69,49 @@ export const WorkoutComplete: StoryObj = {
   ),
 }
 
-/** This workout lit the week's streak: leaving the screen (Done) plays the streak splash first. */
+/** This workout lit the week's first streak: leaving the screen (Done) plays the streak splash (0 → 1) first. */
 export const StreakEarned: StoryObj = {
   name: 'Streak earned (tap Done)',
   beforeEach: () => seed({}),
   render: () => (
     <Phone>
-      <Finish nav={mockNav()} weekDone={false} log={log()} streakUp={{ from: 2, to: 3 }} />
+      <Finish nav={mockNav()} weekDone={false} log={log()} streakUp={{ from: 0, to: 1 }} />
     </Phone>
   ),
 }
 
-/** The splash on its own, for a first streak: black, the flame grows in with 0, the number rolls over to 1. */
-export const StreakSplashFirst: StoryObj = {
-  name: 'Streak splash (0 → 1)',
-  render: () => (
+/** Plays the splash on a tap (browsers only allow sound after one), and again on the next tap. */
+function SplashDemo({ from, to }: { from: number; to: number }) {
+  const [run, setRun] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  return (
     <Phone>
       {/* a transformed box keeps the splash (position: fixed) inside the phone frame, as a screen does */}
-      <div style={{ position: 'absolute', inset: 0, transform: 'translateZ(0)' }}>
-        <StreakSplash from={0} to={1} onDone={() => {}} />
+      <div style={{ position: 'absolute', inset: 0, transform: 'translateZ(0)', display: 'grid', placeItems: 'center' }}>
+        <button
+          className="btn btn-primary"
+          style={{ padding: '0 28px' }}
+          onClick={() => {
+            setRun((n) => n + 1)
+            setPlaying(true)
+          }}
+        >
+          Play {from} → {to}
+        </button>
+        {playing && <StreakSplash key={run} from={from} to={to} onDone={() => setPlaying(false)} />}
       </div>
     </Phone>
-  ),
+  )
+}
+
+/** The splash on its own, for a first streak: the unlit flame, 0, the jump — then "week streak" a beat after the 1 lands. */
+export const StreakSplashFirst: StoryObj = {
+  name: 'Streak splash (0 → 1)',
+  render: () => <SplashDemo from={0} to={1} />,
+}
+
+/** A streak already running: lit flame, "2 week streak" from the start, and the hit turns it into 3. */
+export const StreakSplashNext: StoryObj = {
+  name: 'Streak splash (2 → 3)',
+  render: () => <SplashDemo from={2} to={3} />,
 }

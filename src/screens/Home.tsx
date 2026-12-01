@@ -15,6 +15,7 @@ import { easeInOut, easeOut, moveUI, stagger, tf } from '../lib/motion'
 import { useStartWorkout } from '../lib/useStartWorkout'
 import { SwipeRow } from '../components/SwipeRow'
 import { WorkoutPreviewSheet } from '../components/WorkoutPreview'
+import { FreezeSplash } from '../components/FreezeSplash'
 import { WeekRow, type WeekRowData } from '../components/WeekRow'
 import { LogoMark } from '../components/Brand'
 import { weeklyStreak, weekStart } from '../lib/streak'
@@ -169,6 +170,8 @@ export function Home({ nav }: { nav: Nav }) {
     return () => clearTimeout(t)
   }, [burst])
   const [freezeSteps, setFreezeSteps] = useState<number[]>([])
+  // just froze the week: the streak (this many weeks) turns to ice in a short full-screen beat
+  const [freezeSplash, setFreezeSplash] = useState<number | null>(null)
 
   return (
     <Screen
@@ -528,7 +531,10 @@ export function Home({ nav }: { nav: Nav }) {
             className="btn btn-love btn-block"
             hapticKind="success"
             onClick={() => {
-              if (streak) actions.freezeWeek(streak.thisWeek)
+              if (streak) {
+                actions.freezeWeek(streak.thisWeek)
+                setFreezeSplash(streak.weeks)
+              }
               sfx.next()
               setFreezeAsk(false)
             }}
@@ -598,6 +604,7 @@ export function Home({ nav }: { nav: Nav }) {
 
       <SettingsSheet open={settings} onClose={() => setSettings(false)} nav={nav} />
       {burst && <Confetti key={burst.id} count={40} originY={burst.y} spread={0.55} />}
+      {freezeSplash != null && <FreezeSplash weeks={freezeSplash} onDone={() => setFreezeSplash(null)} />}
     </Screen>
   )
 }

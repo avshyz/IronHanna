@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useState } from 'react'
 import { Home } from '../../screens/Home'
+import { FreezeSplash } from '../../components/FreezeSplash'
 import { mockNav, Phone, sampleHistory, seed } from '../helpers'
 import { weekStart } from '../../lib/streak'
 import type { SessionLog } from '../../store'
@@ -181,4 +183,34 @@ export const HomeStreakFrozen: StoryObj = {
       <Home nav={mockNav()} />
     </Phone>
   ),
+}
+
+/** Plays the freeze splash on a tap (browsers only allow sound after one), and again on the next tap. */
+function FreezeDemo({ weeks }: { weeks: number }) {
+  const [run, setRun] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  return (
+    <Phone>
+      {/* a transformed box keeps the splash (position: fixed) inside the phone frame, as a screen does */}
+      <div style={{ position: 'absolute', inset: 0, transform: 'translateZ(0)', display: 'grid', placeItems: 'center' }}>
+        <button
+          className="btn btn-swap"
+          style={{ padding: '0 28px' }}
+          onClick={() => {
+            setRun((n) => n + 1)
+            setPlaying(true)
+          }}
+        >
+          Freeze a {weeks} week streak
+        </button>
+        {playing && <FreezeSplash key={run} weeks={weeks} onDone={() => setPlaying(false)} />}
+      </div>
+    </Phone>
+  )
+}
+
+/** After "He approved": the flame turns into a snowflake and the streak turns ice blue. */
+export const HomeFreezeSplash: StoryObj = {
+  name: 'Streak freeze splash',
+  render: () => <FreezeDemo weeks={2} />,
 }

@@ -156,12 +156,23 @@ export const sfx = {
     tone(1568, 0.3, 0.32, 0.08, 'sine')
     noise(0.28, 0.22, 0.05, 8000, 3000)
   },
-  /** streak earned: a soft whoosh (the flame catching) into two bright rising notes */
+  /** the streak number jumping up at the flame: a quick rising blip */
+  hop: () => tone(330, 0, 0.13, 0.1, 'square', 700),
+  /** streak earned — the number hits the flame: a thud and a crack of sparks, a coin-like two-note ring,
+   *  and a whoosh underneath as the flame catches */
   streak: () => {
-    noise(0, 0.28, 0.1, 600, 5000)
-    tone(784, 0.1, 0.14, 0.16, 'triangle')
-    tone(1175, 0.22, 0.4, 0.16, 'triangle')
-    tone(2349, 0.26, 0.3, 0.05, 'sine')
+    tone(170, 0, 0.1, 0.26, 'sine', 80)
+    noise(0, 0.1, 0.14, 7000, 2000)
+    tone(988, 0.02, 0.09, 0.13, 'square')
+    tone(1319, 0.1, 0.45, 0.13, 'square')
+    tone(2637, 0.1, 0.32, 0.04, 'sine')
+    noise(0.05, 0.4, 0.07, 700, 5000)
+  },
+  /** streak frozen: a breath of cold air and a glassy chime falling into place */
+  freeze: () => {
+    noise(0, 0.55, 0.09, 9000, 2500)
+    ;[2093, 1568, 1319, 1047].forEach((f, i) => tone(f, 0.2 + i * 0.09, 0.5, 0.09, 'sine'))
+    tone(3136, 0.56, 0.6, 0.04, 'sine')
   },
   pr: () => {
     ;[784, 988, 1175, 1568].forEach((f, i) => tone(f, i * 0.08, 0.22, 0.14, 'sine'))

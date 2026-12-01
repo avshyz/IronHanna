@@ -57,7 +57,8 @@ export default function App() {
     history.pushState({ depth: stackRef.current.length + 1 }, '')
   }, [])
   const replace = useCallback((r: Route) => {
-    setTrans({ dir: 1, modal: isModal(r) })
+    // the workout dissolves into the celebration screen (no slide): that screen's hero grows in on its own
+    setTrans({ dir: 1, modal: isModal(r), fade: r.name === 'finish' })
     setStack((s) => [...s.slice(0, -1), r])
   }, [])
   const back = useCallback(() => {

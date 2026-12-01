@@ -70,10 +70,11 @@ const AT_REST = T('0px', '0px')
 const appW = () => (typeof window === 'undefined' ? 390 : Math.min(window.innerWidth, 520))
 const px = (frac: number) => `${Math.round(appW() * frac)}px`
 
-function screenVariants(isModal: boolean): Variants {
+function screenVariants(isModal: boolean, still: boolean): Variants {
   return {
     initial: ({ dir, modal, fade }: NavTransition) => {
-      if (fade) return { transform: AT_REST }
+      // a fade, or a screen that never travels in: it is simply there, and what's on it does the entering
+      if (fade || (still && dir > 0)) return { transform: AT_REST }
       if (modal && dir > 0 && isModal) return { transform: T('0px', '100vh') }
       if (modal && dir < 0) return { transform: T('0px', '0px', 0.94) }
       if (dir > 0) return { transform: T(px(1), '0px') }
@@ -107,6 +108,8 @@ interface ScreenProps {
   /** fixed toolbar content at the bottom */
   bottom?: ReactNode
   modal?: boolean
+  /** never slides in: the screen is simply there and its content makes the entrance (the celebration screens) */
+  still?: boolean
   /** scrolls content back to top whenever this changes */
   scrollKey?: string | number
   /** space reserved above the safe area for the bottom toolbar (px); grow it when something floats above the bar */
@@ -119,7 +122,7 @@ interface ScreenProps {
 }
 
 /** An iOS-style screen: blurred nav bar, collapsing large title, push/modal transitions, edge swipe back. */
-export function Screen({ title, large, back, left, right, bottom, modal = false, scrollKey, bottomGap, titleIcon, titleAccessory, children }: ScreenProps) {
+export function Screen({ title, large, back, left, right, bottom, modal = false, still = false, scrollKey, bottomGap, titleIcon, titleAccessory, children }: ScreenProps) {
   const ctx = useContext(NavCtx)
   const scrollRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -134,7 +137,7 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
   const titleOpacity = useTransform(scrollY, large ? [30, 46] : [0, 1], large ? [0, 1] : [1, 1])
   const largeScale = useTransform(scrollY, [-120, 0], [1.12, 1])
   const drag = useDragControls()
-  const variants = useMemo(() => screenVariants(modal), [modal])
+  const variants = useMemo(() => screenVariants(modal, still), [modal, still])
   const swipeBack = !!back && !modal && isStandalone()
   // who's on top: the incoming screen when pushing, the leaving one when going back
   const isPresent = useIsPresent()

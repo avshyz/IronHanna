@@ -754,6 +754,10 @@ button.cell:active { background: var(--surface-3); transition: none; }
 /* streak earned: a full-screen beat — black, a flame, the streak number ticking over */
 .streak-splash { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .streak-splash-bg { position: absolute; inset: 0; background: #000; }
+/* the hit: a warm flash over the whole screen, centred on the flame */
+.streak-splash-flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, rgba(255, 190, 70, 0.55), rgba(255, 140, 10, 0.16) 45%, transparent 72%); pointer-events: none; }
+/* flame, number and words — jolted together by the hit */
+.streak-splash-stage { position: relative; display: flex; flex-direction: column; align-items: center; }
 .streak-splash-flame { position: relative; width: 124px; height: 124px; display: grid; place-items: center; }
 .streak-splash-flame > * { grid-area: 1 / 1; }
 /* a soft glow behind the flame (a gradient, scaled and faded — not a filter) */
@@ -763,10 +767,29 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .streak-splash-flicker > * { grid-area: 1 / 1; display: grid; }
 .streak-splash-unlit { color: var(--dim); }
 .streak-splash-lit { color: var(--skip); }
-.streak-splash-ember { border-radius: 50%; pointer-events: none; }
-.streak-splash-num { position: relative; margin-top: 22px; font-family: var(--rounded); font-size: 96px; font-weight: 800; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
+/* hidden until its (slightly delayed) flight starts */
+.streak-splash-ember { border-radius: 50%; pointer-events: none; opacity: 0; }
+/* sparks (placed inline, around the bottom of the flame's box) and the ring, which starts where the number meets the flame */
+.streak-splash-flame > .streak-splash-spark { grid-area: auto; position: absolute; width: 3px; margin-left: -1.5px; border-radius: 2px; pointer-events: none; }
+.streak-splash-flame > .streak-splash-ring { grid-area: auto; position: absolute; left: 50%; top: calc(100% - 8px); width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; box-shadow: inset 0 0 0 3px rgba(255, 190, 70, 0.9); pointer-events: none; }
+/* old and new number share one cell and cross-fade */
+.streak-splash-digits { display: inline-grid; justify-items: center; }
+.streak-splash-digits > * { grid-area: 1 / 1; }
+/* stretch and squash from near the top edge, the side that meets the flame */
+.streak-splash-num { transform-origin: 50% 18%; position: relative; margin-top: 22px; font-family: var(--rounded); font-size: 96px; font-weight: 800; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
 .streak-splash-label { position: relative; margin-top: 10px; font-size: 22px; font-weight: 600; color: var(--muted); transition: color 0.35s cubic-bezier(0.23, 1, 0.32, 1); }
 .streak-splash-label.lit { color: var(--skip); }
+
+/* streak freeze splash: the streak splash's layout, turning cold */
+.streak-splash-flash.freeze { background: radial-gradient(circle at 50% 42%, rgba(170, 228, 255, 0.5), rgba(100, 210, 255, 0.14) 45%, transparent 72%); }
+.streak-splash-glow.freeze { background: radial-gradient(closest-side, rgba(100, 210, 255, 0.42), rgba(100, 210, 255, 0.12) 55%, transparent); }
+.freeze-flake, .freeze-flake-turn { display: grid; place-items: center; color: var(--swap); }
+/* the ring of cold spreads from the middle of the icon, not from under it */
+.streak-splash-flame > .streak-splash-ring.freeze { top: 50%; box-shadow: inset 0 0 0 3px rgba(170, 228, 255, 0.9); }
+/* little diamonds; hidden until their (slightly delayed) flight starts */
+.freeze-crystal { border-radius: 1px; pointer-events: none; opacity: 0; }
+.streak-splash-label.lit.frozen { color: var(--swap); transition-delay: 0.25s; }
+.freeze-sub { position: relative; margin-top: 6px; font-size: 15px; font-weight: 500; color: var(--swap); }
 
 .delta-up { color: var(--accent); }
 .delta-flat { color: var(--muted); }

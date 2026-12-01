@@ -6,10 +6,18 @@ import { Btn, Confetti, Screen } from '../components/UI'
 import { StreakSplash } from '../components/StreakSplash'
 import { actions, useStore, type SessionLog } from '../store'
 import { fmtWeight } from '../lib/format'
+import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
 import { easeInOut, easeOut, popIn, tf } from '../lib/motion'
 import { weeklyStreak } from '../lib/streak'
+
+/**
+ * This screen does not slide in: the workout dissolves away (≈0.25s) and the hero — the check, the week ring,
+ * the trophy — grows and fades in on black. It starts as that dissolve is finishing, and everything else on
+ * the screen follows it.
+ */
+const ARRIVED = 0.15
 
 function Trophy({ size = 26 }: { size?: number }) {
   return (
@@ -57,6 +65,26 @@ export function Finish({
   const prs = log.prs ?? []
   const hasPr = useRef(prs.length > 0)
   const [secondWave, setSecondWave] = useState(false)
+  // The confetti bursts out of the hero (the check circle, or the week ring) at the moment it pops in:
+  // `burst` is how far down the screen its centre sits (0–1), set when it is time to fire.
+  const hero = useRef<HTMLDivElement>(null)
+  const [burst, setBurst] = useState<number | null>(null)
+  useEffect(() => {
+    const t = setTimeout(
+      () => {
+        const el = hero.current
+        const screen = el?.closest('.screen')
+        if (!el || !screen) return setBurst(0.3)
+        // measured against the screen itself, so it is right even while the screen is still sliding in
+        const r = el.getBoundingClientRect()
+        const s = screen.getBoundingClientRect()
+        setBurst((r.top + r.height / 2 - s.top) / s.height)
+      },
+      ARRIVED * 1000 * debug.slow,
+    )
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const weekTotal = PROGRAMS[log.program].weeks[log.week - 1].length
   hasPr.current = prs.length > 0
 
@@ -67,7 +95,8 @@ export function Finish({
       if (weekDone) sfx.weekFanfare()
       else sfx.fanfare()
       haptic('success')
-    }, 250)
+      // the plain fanfare starts with the check's pop; the week one keeps its own timing with the ring
+    }, weekDone ? 250 : (ARRIVED + 0.08) * 1000)
     // the week fanfare's big chord lands ~0.9s in: second confetti wave + a heavy haptic with it
     const t3 = weekDone
       ? setTimeout(() => {
@@ -91,26 +120,29 @@ export function Finish({
   const canAdvance = weekDone && !isLastWeek && currentWeek === log.week
 
   return (
-    <Screen modal title="">
-      <Confetti />
+    <Screen modal still title="">
+      {burst != null && <Confetti originY={burst} />}
       {/* finishing the week: a second, bigger burst when the chord lands */}
-      {secondWave && <Confetti count={140} originY={0.22} />}
+      {secondWave && <Confetti count={140} originY={burst ?? 0.3} />}
       <div className="spacer" style={{ minHeight: 0 }} />
       <div className="stack" style={{ alignItems: 'center', textAlign: 'center', paddingTop: 8 }}>
+        <div ref={hero}>
         {weekDone ? <WeekBadge week={log.week} last={log.week >= TOTAL_WEEKS} /> : (
+        // grows in from half size (a little past full, then settles) while it fades in
         <motion.div
-          initial={{ opacity: 0, transform: tf(0, 0, 0.85, 0) }}
+          initial={{ opacity: 0, transform: tf(0, 0, 0.5, 0) }}
           animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }}
-          transition={{ ...popIn, delay: 0.1 }}
+          transition={{ transform: { ...popIn, duration: 0.6, delay: ARRIVED }, opacity: { duration: 0.3, ease: easeOut, delay: ARRIVED } }}
           style={{ width: 112, height: 112, borderRadius: 99, background: 'var(--accent)', display: 'grid', placeItems: 'center', boxShadow: '0 0 80px rgba(212,255,58,.35)' }}
         >
           <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-            <motion.path d="M5 12.5l4.5 4.5L19 7.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.35, delay: 0.35, ease: easeOut }} />
+            <motion.path d="M5 12.5l4.5 4.5L19 7.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.35, delay: ARRIVED + 0.28, ease: easeOut }} />
           </svg>
         </motion.div>
         )}
+        </div>
 
-        <motion.div initial={{ opacity: 0, transform: tf(0, 10, 1, 0) }} animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }} transition={{ duration: 0.4, ease: easeOut, delay: 0.4 }}>
+        <motion.div initial={{ opacity: 0, transform: tf(0, 10, 1, 0) }} animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }} transition={{ duration: 0.4, ease: easeOut, delay: weekDone ? 0.4 : ARRIVED + 0.3 }}>
           <h1 className="display h1" style={{ marginTop: 22 }}>
             {/* the ring above already says which week — the headline says what happened, the line under it which path */}
             {weekDone ? (log.week >= TOTAL_WEEKS ? 'Program complete!' : `All ${weekTotal} workouts done!`) : 'Workout complete'}
@@ -120,7 +152,7 @@ export function Finish({
               ? log.week >= TOTAL_WEEKS
                 ? `All ${TOTAL_WEEKS} weeks done · ${PROGRAMS[log.program].name}`
                 : PROGRAMS[log.program].name
-              : `${workout.title} · Week ${log.week} · ${PROGRAMS[log.program].name}`}
+              : workout.title}
           </div>
         </motion.div>
       </div>
@@ -169,7 +201,7 @@ export function Finish({
         style={{ marginTop: 24 }}
         initial={{ opacity: 0, transform: tf(0, 10, 1, 0) }}
         animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }}
-        transition={{ duration: 0.4, ease: easeOut, delay: weekDone ? 1.3 : 0.6 }}
+        transition={{ duration: 0.4, ease: easeOut, delay: weekDone ? 1.3 : ARRIVED + 0.5 }}
       >
         {/* finishing a week: the next step is the main action, side by side with "not now" */}
         {canAdvance || (isLastWeek && weekDone && currentWeek === log.week) ? (
@@ -217,9 +249,10 @@ function WeekBadge({ week, last }: { week: number; last: boolean }) {
   return (
     <motion.div
       style={{ position: 'relative', width: size, height: size, display: 'grid', placeItems: 'center' }}
-      initial={{ opacity: 0, transform: tf(0, 0, 0.9, 0) }}
+      // same entrance as the workout check: grows in from half size (a little past full) while it fades in
+      initial={{ opacity: 0, transform: tf(0, 0, 0.5, 0) }}
       animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }}
-      transition={{ ...popIn, delay: 0.05 }}
+      transition={{ transform: { ...popIn, duration: 0.6, delay: ARRIVED }, opacity: { duration: 0.3, ease: easeOut, delay: ARRIVED } }}
     >
       {/* glow that blooms once the ring is full */}
       <motion.div
