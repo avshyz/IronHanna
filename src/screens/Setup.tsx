@@ -18,6 +18,13 @@ const RISE_MS = riseIn.duration * 1000
 const LOGO = 34
 /** on-screen moves between two resting places: gentle ease-in-out */
 const easeInOutSoft = [0.45, 0, 0.25, 1] as const
+// The name's entrance is one move on one clock: the logo steps left to make room and its bar swings up to 45°
+// on the same ease-in-out (existing things moving), the swing carrying ~7% past and settling; the name fades
+// in (ease-out, it is entering) over the back half. All three land together.
+const NAME_MOVE = logoIntro.nameFor + 0.1
+const NAME_FADE_AT = 0.22
+const nameSlide = { duration: NAME_MOVE, ease: easeInOutSoft } as const
+const nameTilt = { duration: NAME_MOVE, ease: [0.45, 0, 0.25, 1.4] } as const
 
 export type SetupMode = 'first' | 'week' | 'path'
 
@@ -154,19 +161,20 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
           // one transform string + a cubic-bezier with overshoot → runs on the compositor on iPhone
           // logo alone in the middle → slides left to make room as the name fades in → rises into the header
           animate={{ transform: intro === 'logo' ? tf(lift.xLogo, lift.y, 1.6) : intro === 'name' ? tf(lift.x, lift.y, 1.6) : tf(0, 0, 1) }}
-          transition={intro === 'logo' ? { duration: 0 } : intro === 'name' ? { duration: logoIntro.nameFor + 0.1, ease: easeInOutSoft } : riseIn}
+          transition={intro === 'logo' ? { duration: 0 } : intro === 'name' ? nameSlide : riseIn}
           style={{ originX: 0, originY: 0.5 }}
         >
           {/* same size, type and position as Home's title, so the hand-off to Home needs no animation at all */}
           <motion.span key={skipped ? 'final' : 'intro'} className="title-lockup large-title" style={{ margin: 0 }}>
-            <LogoMark size={LOGO} shown={started} tilted={intro === 'done'} />
+            <LogoMark size={LOGO} shown={started} tilted={intro !== 'logo'} tiltTransition={nameTilt} />
             <motion.span
               initial={false}
-              // order: plates load → the logo slides left as the name fades in beside it → the brand rises →
-              // the bar tilts as the page content comes in
+              // order: plates load → the logo slides left and tilts as the name fades in beside it → the brand
+              // rises → the page content comes in
               animate={{ opacity: intro === 'logo' ? 0 : 1 }}
-              // fades in over the second half of the slide — by then the whole word is on screen
-              transition={intro === 'logo' ? { duration: 0 } : { duration: logoIntro.nameFor - 0.1, ease: easeOut, delay: 0.22 }}
+              // fades in over the second half of the slide — by then the whole word is on screen — and lands
+              // with the slide and the tilt
+              transition={intro === 'logo' ? { duration: 0 } : { duration: NAME_MOVE - NAME_FADE_AT, ease: easeOut, delay: NAME_FADE_AT }}
             >
               IronHanna
             </motion.span>

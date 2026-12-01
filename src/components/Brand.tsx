@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion'
+import { motion, type Transition } from 'framer-motion'
 import { easeOut, popIn } from '../lib/motion'
 
 // The home-screen icon's geometry, on its 512 grid (before the 45° tilt).
@@ -38,12 +38,12 @@ export const logoIntro = {
 /**
  * The app mark (same as the home-screen icon): a dumbbell, tilted 45° left. Going from hidden to `shown`,
  * the handle appears and the plates are slid onto it — left, right, left, right — like loading a bar.
- * The tilt is its own move: the bar is hoisted when `tilted` turns true (onboarding does that once the brand
- * has risen into the header, as the page content comes in).
+ * The tilt is its own move: the bar is hoisted when `tilted` turns true. Onboarding does that as the name
+ * comes in beside it, and passes `tiltTransition` so the tilt runs on the same clock as that move.
  * Built from plain boxes, not SVG: Motion can only animate SVG shapes in JS on the main thread, while HTML
  * boxes with transform/opacity + cubic-bezier easing run on the compositor (smooth on iPhone).
  */
-export function LogoMark({ size, shown = true, tilted = true }: { size: number; shown?: boolean; tilted?: boolean }) {
+export function LogoMark({ size, shown = true, tilted = true, tiltTransition }: { size: number; shown?: boolean; tilted?: boolean; tiltTransition?: Transition }) {
   const u = size / 512
   const box = (x: number, y: number, w: number, h: number, r: number) =>
     ({ position: 'absolute', left: x * u, top: y * u, width: w * u, height: h * u, borderRadius: r * u, background: '#d4ff3a' }) as const
@@ -61,7 +61,7 @@ export function LogoMark({ size, shown = true, tilted = true }: { size: number; 
         style={{ position: 'absolute', inset: 0 }}
         initial={false}
         animate={{ transform: shown && tilted ? `rotate(${TILT}deg)` : 'rotate(0deg)' }}
-        transition={shown && tilted ? { ...popIn, duration: HOIST } : off}
+        transition={shown && tilted ? (tiltTransition ?? { ...popIn, duration: HOIST }) : off}
       >
         {/* the handle: opens out from the middle, under where the plates will sit */}
         <motion.span
