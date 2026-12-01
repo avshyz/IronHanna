@@ -1,0 +1,112 @@
+// One row per animation TECHNIQUE the app uses or might reach for — not one per animation.
+// Shared by the page (accel-test.html, which runs them) and the test (check-accel.mjs, which knows what to
+// expect of each): keep them in the order they should appear, and give every new technique a row here.
+//
+//   expect: 'gpu'  — must keep moving while the main thread is frozen (it runs on the compositor)
+//   expect: 'main' — known to run on the main thread in WebKit; listed so nobody reaches for it by accident
+//   motion: true   — needs Motion; `run` gets the framer-motion module as its second argument
+
+/** every row travels this far, in this long */
+export const D = 16000
+export const DIST = 268
+
+const cubic = 'cubic-bezier(0.4, 0, 0.6, 1)'
+const at = (x, rest = '') => `translate3d(${x}px, 0px, 0)${rest}`
+const from = at(0)
+const to = at(DIST)
+const waapi = (extra = {}) => ({ duration: D, easing: cubic, fill: 'both', ...extra })
+
+export const rows = [
+  // --- controls: these two prove the run itself is valid
+  {
+    id: 'js-raf',
+    label: 'JS requestAnimationFrame (control: must freeze)',
+    expect: 'main',
+    run: (box) => {
+      const t0 = performance.now()
+      const tick = (t) => {
+        box.style.transform = at(Math.min(1, (t - t0) / D) * DIST)
+        requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    },
+  },
+  { id: 'waapi-cubic', label: 'WAAPI cubic-bezier, px (control: must move)', expect: 'gpu', run: (box) => box.animate({ transform: [from, to] }, waapi()) },
+
+  // --- easings
+  { id: 'waapi-linear-fn', label: 'WAAPI linear(…) easing — what Motion turns a spring into', expect: 'main', run: (box) => box.animate({ transform: [from, to] }, waapi({ easing: 'linear(0, 0.3 30%, 0.7 70%, 1)' })) },
+  { id: 'waapi-steps', label: 'WAAPI steps(40)', expect: 'main', run: (box) => box.animate({ transform: [from, to] }, waapi({ easing: 'steps(40)' })) },
+  { id: 'waapi-overshoot', label: 'WAAPI cubic-bezier with overshoot (y > 1) — our "springy"', expect: 'gpu', run: (box) => box.animate({ transform: [from, to] }, waapi({ easing: 'cubic-bezier(0.34, 1.3, 0.64, 1)' })) },
+
+  // --- keyframes
+  { id: 'waapi-keyframes', label: 'WAAPI 20 explicit keyframes', expect: 'gpu', run: (box) => box.animate({ transform: Array.from({ length: 21 }, (_, i) => at((i / 20) * DIST)) }, waapi({ easing: 'linear' })) },
+  {
+    id: 'waapi-offsets-easings',
+    label: 'WAAPI keyframes with offsets + a cubic-bezier per keyframe',
+    expect: 'gpu',
+    run: (box) =>
+      box.animate(
+        [
+          { transform: from, easing: 'cubic-bezier(0.42, 0, 1, 1)' },
+          { transform: at(DIST * 0.3), offset: 0.3, easing: 'cubic-bezier(0, 0, 0.58, 1)' },
+          { transform: to },
+        ],
+        { duration: D, fill: 'both' },
+      ),
+  },
+  { id: 'waapi-infinite', label: 'WAAPI iterations: Infinity', expect: 'gpu', run: (box) => box.animate({ transform: [from, to] }, { duration: 9000, easing: cubic, iterations: Infinity }) },
+
+  // --- what gets animated
+  { id: 'css-transition', label: 'CSS transition, cubic-bezier', expect: 'gpu', run: (box) => { box.style.transition = `transform ${D}ms ${cubic}`; box.getBoundingClientRect(); box.style.transform = to } },
+  { id: 'waapi-percent', label: 'WAAPI translate in %', expect: 'gpu', run: (box) => box.animate({ transform: ['translate3d(0%, 0, 0)', `translate3d(${(DIST / 12) * 100}%, 0, 0)`] }, waapi()) },
+  { id: 'waapi-em', label: 'WAAPI translate in em', expect: 'gpu', run: (box) => box.animate({ transform: ['translate3d(0em, 0, 0)', `translate3d(${DIST / 10}em, 0, 0)`] }, waapi()) },
+  { id: 'waapi-tsr', label: 'WAAPI translate3d + scale + rotate in one string', expect: 'gpu', run: (box) => box.animate({ transform: [at(0, ' scale(1) rotate(0deg)'), at(DIST, ' scale(1) rotate(0deg)')] }, waapi()) },
+  { id: 'waapi-squash', label: 'WAAPI translate + scale(x, y) squash', expect: 'gpu', run: (box) => box.animate({ transform: [at(0, ' scale(1, 1)'), at(DIST, ' scale(1.3, 0.7)')] }, waapi()) },
+  {
+    id: 'waapi-opacity-separate',
+    label: 'WAAPI transform + a separate opacity animation',
+    expect: 'gpu',
+    run: (box) => {
+      box.animate({ transform: [from, to] }, waapi())
+      box.animate({ opacity: [0.4, 1] }, waapi())
+    },
+  },
+  {
+    id: 'waapi-opacity-keyframes',
+    label: 'WAAPI transform + opacity keyframes with offsets in one animation',
+    expect: 'gpu',
+    run: (box) =>
+      box.animate(
+        [
+          { transform: from, opacity: 1 },
+          { transform: at(DIST * 0.5), opacity: 1, offset: 0.5 },
+          { transform: to, opacity: 0.4 },
+        ],
+        waapi(),
+      ),
+  },
+  { id: 'waapi-blur-same', label: 'WAAPI transform + filter blur in one animation', expect: 'gpu', run: (box) => box.animate({ transform: [from, to], filter: ['blur(0px)', 'blur(3px)'] }, waapi()) },
+  {
+    id: 'waapi-blur-separate',
+    label: 'WAAPI transform + a separate filter blur animation',
+    expect: 'gpu',
+    run: (box) => {
+      box.animate({ transform: [from, to] }, waapi())
+      box.animate({ filter: ['blur(0px)', 'blur(3px)'] }, waapi())
+    },
+  },
+
+  // --- Motion (what our components actually call)
+  { id: 'motion-tween', motion: true, label: 'Motion tween (cubic-bezier), transform string', expect: 'gpu', run: (box, fm) => fm.animate(box, { transform: [from, to] }, { duration: D / 1000, ease: [0.4, 0, 0.6, 1] }) },
+  { id: 'motion-spring', motion: true, label: 'Motion spring, transform string', expect: 'main', run: (box, fm) => fm.animate(box, { transform: [from, to] }, { type: 'spring', duration: D / 1000, bounce: 0 }) },
+  { id: 'motion-x-tween', motion: true, label: 'Motion independent x, tween', expect: 'gpu', run: (box, fm) => fm.animate(box, { x: DIST }, { duration: D / 1000, ease: [0.4, 0, 0.6, 1] }) },
+  { id: 'motion-x-spring', motion: true, label: 'Motion independent x, spring', expect: 'main', run: (box, fm) => fm.animate(box, { x: DIST }, { type: 'spring', duration: D / 1000, bounce: 0 }) },
+  {
+    id: 'motion-keyframes-times',
+    motion: true,
+    label: 'Motion keyframes + times + an ease per segment (the streak splash)',
+    expect: 'gpu',
+    run: (box, fm) => fm.animate(box, { transform: [from, at(DIST * 0.3), to] }, { duration: D / 1000, times: [0, 0.3, 1], ease: ['easeIn', 'easeOut'] }),
+  },
+  { id: 'motion-repeat', motion: true, label: 'Motion repeat: Infinity (the flame’s flicker)', expect: 'gpu', run: (box, fm) => fm.animate(box, { transform: [from, to] }, { duration: 9, ease: 'easeInOut', repeat: Infinity }) },
+]

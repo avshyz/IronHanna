@@ -1,6 +1,6 @@
 ---
 name: ios-animation-perf
-description: Check animation performance and choreography in real iOS WebKit using the iOS Simulator. Use when an animation is reported as laggy, janky or low-framerate on iPhone/Safari, before shipping new or changed motion, or when reviewing how an animation sequence looks frame by frame.
+description: Check animation performance and choreography in real iOS WebKit using the iOS Simulator. Use whenever you add or change an animation (its technique must have a row in the acceleration test, and `npm run test:accel` must pass), when an animation is reported as laggy, janky or low-framerate on iPhone/Safari, or when reviewing how an animation sequence looks frame by frame.
 ---
 
 # iOS animation performance check
@@ -8,6 +8,34 @@ description: Check animation performance and choreography in real iOS WebKit usi
 Prove where an animation runs before changing code. Chrome on the Mac and a hidden browser pane are not
 evidence for iPhone: every iPhone browser is WebKit, and WebKit decides differently which animations go to
 the GPU. Never iterate "guess a fix → ask the user to re-test on their phone".
+
+## When you add or change an animation
+
+Do this before calling the work done. It is the difference between "should be smooth" and "is".
+
+1. **Name the technique.** What is being animated (transform, opacity, filter, colour…), with which easing
+   (cubic-bezier, spring, steps, per-keyframe easings), through which API (Motion `animate` prop, keyframe
+   arrays with `times`, `repeat`, a CSS transition, `element.animate`)?
+2. **Give it a row** in `dev-tools/accel-rows.js` if no existing row covers that exact combination. A row is
+   one technique, not one animation: the streak splash and the freeze splash share rows. Set
+   `expect: 'gpu'`. Keep the lime box and the single-screen layout — the test reads a screenshot.
+3. **Run the test** with an iPhone simulator booted:
+
+   ```bash
+   npm run test:accel
+   ```
+
+   It opens `dev-tools/accel-test.html` in the simulator's Safari (taking over whatever was open there),
+   lets the page block its own main thread, and compares two screenshots: every `gpu` row must have kept
+   moving, every `main` row must have frozen. It starts the dev server if needed and exits non-zero on any
+   mismatch.
+4. **If your row froze**, the technique runs on the main thread in WebKit. Do not ship it. Change the
+   property or easing until the row moves (see the table below), then use that in the app.
+5. **Then look at the real thing** in the simulator in slow motion (`?debug=slow`, below), in the real
+   navigation flow — not only in Storybook, where screens open without the app's transitions.
+
+The test proves where an animation runs, not its frame rate, and it cannot see cost that stays on the GPU
+(many large blurred layers, say). For those, `?debug=fps` on the real device is still the last word.
 
 ## What the simulator can and cannot tell you
 
@@ -48,9 +76,9 @@ corner reads `FREEZING #n` (red) while blocked and `thawed #n` (green) after.
    - the element moved between them → compositor. Good.
    - the element is stuck at its start (or jumps to the end at `thawed`) → main thread. This is the lag.
 
-For a primitive rather than an app screen, use `/dev-tools/accel-test.html`: one row per animation technique,
-the page freezes itself, rows that keep moving are GPU-driven. Add a row there when a new technique is in
-question.
+For a technique rather than an app screen, use the acceleration test (`npm run test:accel`, above): one row
+per technique on `/dev-tools/accel-test.html`, the page freezes itself, rows that keep moving are GPU-driven.
+You can also open that page by hand and watch it.
 
 ### 2. Is the jank ours? — the control page
 
@@ -96,14 +124,18 @@ Pitfalls:
 
 ## What WebKit accelerates
 
-Proven with the freeze test on iOS 27 WebKit:
+Proven by `npm run test:accel` on iOS 27 WebKit. The rows in `dev-tools/accel-rows.js` are the source of
+truth; this table is a summary of them:
 
 | Runs on the GPU | Falls back to the main thread |
 |---|---|
-| `transform` / `opacity` with a `cubic-bezier()` easing | any `linear(…)` easing with points — this is what Motion compiles a **spring** into |
-| CSS transitions, explicit keyframes | `steps()` easings |
-| transforms in px, % or em | |
-| `filter: blur()` with a `cubic-bezier()` easing, alone or with `transform` | |
+| `transform` / `opacity` with a `cubic-bezier()` easing, including overshoot (y > 1) | any `linear(…)` easing with points — this is what Motion compiles a **spring** into |
+| CSS transitions | `steps()` easings |
+| explicit keyframes, with offsets (`times`) and a cubic-bezier per keyframe | Motion `type: 'spring'`, on a transform string or on independent `x` |
+| `iterations: Infinity` / Motion `repeat: Infinity` | |
+| transforms in px, % or em; `scale(x, y)` squash; translate + scale + rotate in one string | |
+| opacity keyframes in the same animation as transform, or as a separate animation | |
+| `filter: blur()` with a `cubic-bezier()` easing, in the same animation as `transform` or separate | |
 
 Rules this repo follows as a result (tokens and reasons in `src/lib/motion.ts`):
 
@@ -123,6 +155,13 @@ Motion gotchas that look like performance bugs but are not:
   `animate` with a mounted/phase flag.
 - `whileTap` with a transform string needs an explicit resting `animate={{ transform: 'scale(1)' }}`,
   otherwise the element is released to `none` and can end at `scale(0)`.
+- A `times` array in a transition applies to every property it animates. If `transform` has three keyframes
+  and `opacity` has two, the opacity fades in, sags back, and snaps at the end. Give each property its own
+  transition (`transition={{ transform: {…, times}, opacity: {…} }}`).
+- One animation should own a sequence. Handing off between two animations with a timer (jump, then hit)
+  leaves a visible pause; put the whole move in one keyframe list and use timers only to cue what reacts.
+- An entrance that plays while its screen is still sliding in is lost in that movement. Start it once the
+  screen has arrived, or make the screen not slide (`<Screen still>`), and check it in the real flow.
 
 ## Loop
 
