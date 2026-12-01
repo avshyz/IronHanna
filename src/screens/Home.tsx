@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
 import { useContext, useEffect, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { estimateMinutes, PROGRAMS, prettyName, TOTAL_WEEKS, type ProgramId, type Workout } from '../data'
-import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPencil, IconPlay } from '../components/Icons'
+import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay } from '../components/Icons'
 import { Btn, Confetti, MorphHeight, NavCtx, Screen, Sheet, SwipeDismiss, Switch } from '../components/UI'
 import { actions, getState, lastProgram, plannedWorkout, routineChanges, sessionExercises, useStore, type Session, type SessionLog } from '../store'
 import { fmtDay, fmtDuration } from '../lib/format'
@@ -317,15 +317,14 @@ export function Home({ nav }: { nav: Nav }) {
                 }
                 // done workouts: swipe left to delete a faulty log
                 const peek = { label: 'Exercises', icon: <IconList size={18} />, tone: 'accent' as const, onPress: () => setPreview({ program: r.program, day: r.day, again: !!r.log }) }
-                const edit = { label: 'Edit', icon: <IconPencil size={18} />, tone: 'added' as const, onPress: () => setPreview({ program: r.program, day: r.day, again: !!r.log, edit: true }) }
-                // done: swipe left for Exercises + Edit + Delete, right for Exercises
+                // done: swipe left for Exercises + Delete, right for Exercises (editing lives in the Exercises drawer)
                 if (r.log)
                   return (
                     <SwipeRow
                       key={r.key}
                       onTap={open}
                       leading={peek}
-                      trailing={[peek, edit]}
+                      trailing={peek}
                       onDelete={() => setPendingDelete(r.log!)}
                     >
                       <WeekRow row={r} />
@@ -334,7 +333,7 @@ export function Home({ nav }: { nav: Nav }) {
                 // not done yet: swipe either way to look at its exercises before starting
                 if (r.state === 'todo' || r.state === 'next') {
                   return (
-                    <SwipeRow key={r.key} onTap={open} leading={peek} trailing={[peek, edit]}>
+                    <SwipeRow key={r.key} onTap={open} leading={peek} trailing={peek}>
                       <WeekRow row={r} />
                     </SwipeRow>
                   )

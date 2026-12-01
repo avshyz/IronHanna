@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Fragment, useState } from 'react'
 import type { Nav } from '../App'
 import { estimateMinutes, PROGRAM_IDS, PROGRAM_META, PROGRAMS, TOTAL_WEEKS, type ProgramId } from '../data'
-import { bodyFocusFor, IconBack, IconChevron, IconList, IconPencil } from '../components/Icons'
+import { bodyFocusFor, IconBack, IconChevron, IconList } from '../components/Icons'
 import { SwipeRow } from '../components/SwipeRow'
 import { WeekRow, type WeekRowData } from '../components/WeekRow'
 import { WorkoutSheet, type WorkoutTarget } from '../components/WorkoutSheet'
@@ -149,7 +149,6 @@ export function Picker({ nav }: { nav: Nav }) {
                       focus: bodyFocusFor(d.title),
                     }
                     const peek = { label: 'Exercises', icon: <IconList size={18} />, tone: 'accent' as const, onPress: () => setPreview({ program, day: i, again: isDone }) }
-                    const edit = { label: 'Edit', icon: <IconPencil size={18} />, tone: 'added' as const, onPress: () => setPreview({ program, day: i, again: isDone, edit: true }) }
                     return (
                       <SwipeRow
                         key={row.key}
@@ -159,7 +158,7 @@ export function Picker({ nav }: { nav: Nav }) {
                           else choose(program, i)
                         }}
                         leading={peek}
-                        trailing={active ? peek : [peek, edit]}
+                        trailing={peek}
                       >
                         <WeekRow row={row} />
                       </SwipeRow>
