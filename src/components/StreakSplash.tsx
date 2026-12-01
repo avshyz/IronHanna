@@ -32,6 +32,15 @@ const JUMP_PX = 35
 const HOT = ['#ff9f0a', '#ffd60a', '#ff6b00', '#fff3c4']
 /** the deeper orange a running streak's number dips to on the hit */
 const DEEP = '#d9480f'
+// The flame never quite holds still, and its glow breathes with it: the same loop length, easing and beats,
+// started together, so the glow swells and brightens exactly as the flame swells and dims as it shrinks.
+export const FLICKER = { duration: 1.7, ease: 'easeInOut', repeat: Infinity } as const
+export const flameFlicker = { transform: ['scale(1) rotate(0deg)', 'scale(1.05) rotate(-2.5deg)', 'scale(0.98) rotate(2deg)', 'scale(1.04) rotate(-1.5deg)', 'scale(1) rotate(0deg)'] }
+// (its smallest is still a little bigger than the resting glow, so it never looks like it is closing in)
+/** the ambient light breathes on the same beats, big enough to reach every edge of the screen, more gently */
+export const ambientPulse = { transform: ['scale(2.6)', 'scale(2.76)', 'scale(2.52)', 'scale(2.7)', 'scale(2.6)'], opacity: [0.85, 1, 0.78, 0.96, 0.85] }
+export const glowPulse = { transform: ['scale(1.44)', 'scale(1.62)', 'scale(1.37)', 'scale(1.56)', 'scale(1.44)'], opacity: [0.8, 1, 0.68, 0.95, 0.8] }
+
 /** the number's transform: lift, plus stretch/squash (wider-shorter or thinner-taller) */
 const num = (y: number, sx = 1, sy = 1) => `translate3d(0px, ${y}px, 0) scale(${sx}, ${sy})`
 
@@ -143,7 +152,16 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
         transition={hit ? { duration: 0.38, ease: 'easeOut' } : { duration: 0 }}
       >
         <div className="streak-splash-flame">
-          {/* glow: faint while unlit, flares out on the hit and stays bigger */}
+          {/* ambient light, far beyond the glow: barely there while unlit, fills the screen once the streak is lit */}
+          <motion.div
+            className="streak-splash-ambient"
+            initial={false}
+            animate={{ opacity: !shown ? 0 : hit ? 1 : lit ? 0.55 : 0.12 }}
+            transition={!shown ? { duration: 0 } : hit ? { duration: 0.9, ease: easeOut } : { duration: 0.9, ease: easeOut, delay: FIRE_AT }}
+          >
+            <motion.div className="streak-splash-glow-pulse" animate={ambientPulse} transition={FLICKER} />
+          </motion.div>
+        {/* glow: faint while unlit, flares out on the hit and stays bigger */}
           <motion.div
             className="streak-splash-glow"
             initial={false}
@@ -152,7 +170,10 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
               transform: !shown ? tf(0, 0, 0.5) : hit ? [tf(0, 0, 1), tf(0, 0, 2.1), tf(0, 0, 1.45)] : tf(0, 0, 1),
             }}
             transition={!shown ? { duration: 0 } : hit ? { duration: 0.9, ease: easeOut } : { duration: 0.7, ease: easeOut, delay: FIRE_AT }}
-          />
+          >
+            {/* …and pulses in step with the flame's flicker */}
+            <motion.div className="streak-splash-glow-pulse" animate={glowPulse} transition={FLICKER} />
+          </motion.div>
           {/* pops in; the hit knocks it up hard and it staggers back into place, bigger than before */}
           <motion.div
             className="streak-splash-fire"
@@ -176,13 +197,17 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
             {/* …and it never quite holds still */}
             <motion.div
               className="streak-splash-flicker"
-              animate={{ transform: ['scale(1) rotate(0deg)', 'scale(1.05) rotate(-2.5deg)', 'scale(0.98) rotate(2deg)', 'scale(1.04) rotate(-1.5deg)', 'scale(1) rotate(0deg)'] }}
-              transition={{ duration: 1.7, ease: 'easeInOut', repeat: Infinity }}
+              animate={flameFlicker}
+              transition={FLICKER}
             >
               <span className="streak-splash-unlit">
                 <IconFire size={124} />
               </span>
               <motion.span className="streak-splash-lit" initial={false} animate={{ opacity: lit ? 1 : 0 }} transition={{ duration: 0.12, ease: easeOut }}>
+                <IconFire size={124} />
+              </motion.span>
+              {/* the hit makes it burn hotter: a brighter, whiter amber fades in over the orange */}
+              <motion.span className="streak-splash-hot" initial={false} animate={{ opacity: hit ? 1 : 0 }} transition={{ duration: 0.4, ease: easeOut }}>
                 <IconFire size={124} />
               </motion.span>
             </motion.div>
@@ -252,12 +277,13 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
                 : { duration: 0.5, ease: [0.3, 1.5, 0.5, 1], delay: NUMBER_AT }
           }
         >
-          {/* The number wears the flame's colour once the streak is lit. A first streak's 0 is white, and the
-              1 it becomes cools from white into the orange. A running streak is orange already, so the hit
-              shows as a dip to a deeper orange and back. (Stacked copies cross-fading — opacity only.) */}
+          {/* The number wears the flame's colour, and like the flame it comes out of the hit hotter (a brighter
+              amber). A first streak's 0 is white, and the 1 it becomes cools from white into that amber. A
+              running streak is orange already: the hit shows as a dip to a deeper orange, and it comes back
+              brighter than it went in. (Stacked copies cross-fading — opacity only.) */}
           <span className="streak-splash-digits">
-            <span style={{ opacity: hit ? 0 : 1, color: from > 0 ? 'var(--skip)' : undefined }}>{from}</span>
-            <span style={{ opacity: hit ? 1 : 0, color: 'var(--skip)' }}>{to}</span>
+            <span style={{ opacity: hit ? 0 : 1, color: from > 0 ? 'var(--fire)' : undefined }}>{from}</span>
+            <span style={{ opacity: hit ? 1 : 0, color: 'var(--fire-hot)' }}>{to}</span>
             {hit && (
               <motion.span
                 aria-hidden
@@ -272,7 +298,7 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
         </motion.div>
         {/* reads with the number above it. Already there: it pops on the hit. First streak: it pops in late. */}
         <motion.div
-          className={`streak-splash-label ${lit ? 'lit' : ''}`}
+          className={`streak-splash-label ${lit ? 'lit' : ''} ${hit ? 'hot' : ''}`}
           initial={false}
           animate={{
             opacity: labelIn ? 1 : 0,

@@ -5,6 +5,7 @@ import { haptic } from '../lib/haptics'
 import { easeOut, tf } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { IconFire, IconSnowflake } from './Icons'
+import { ambientPulse, FLICKER, flameFlicker, glowPulse } from './StreakSplash'
 
 // The beats, in seconds.
 const FIRE_AT = 0.25 // the screen has faded; the flame pops in
@@ -89,19 +90,36 @@ export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => v
 
       <motion.div className="streak-splash-stage" initial={false} animate={{ opacity: out ? 0 : 1 }} transition={{ duration: FADE, ease: easeOut }}>
         <div className="streak-splash-flame">
+          {/* ambient light far beyond the glow: warm, then cold */}
+          <motion.div
+            className="streak-splash-ambient"
+            initial={false}
+            animate={{ opacity: !shown ? 0 : frozen ? 0 : 0.55 }}
+            transition={!shown ? { duration: 0 } : frozen ? { duration: 0.5, ease: easeOut } : { duration: 0.9, ease: easeOut, delay: FIRE_AT }}
+          >
+            <motion.div className="streak-splash-glow-pulse" animate={ambientPulse} transition={FLICKER} />
+          </motion.div>
+          <motion.div className="streak-splash-ambient freeze" initial={false} animate={{ opacity: frozen ? 1 : 0 }} transition={frozen ? { duration: 0.9, ease: easeOut, delay: 0.2 } : { duration: 0 }}>
+            <div className="streak-splash-glow-pulse" style={{ transform: 'scale(2.6)' }} />
+          </motion.div>
           {/* the warm glow dies as the cold one flares up in its place */}
           <motion.div
             className="streak-splash-glow"
             initial={false}
             animate={{ opacity: !shown ? 0 : frozen ? 0 : 0.6, transform: shown ? tf(0, 0, 1) : tf(0, 0, 0.5) }}
             transition={!shown ? { duration: 0 } : frozen ? { duration: 0.45, ease: easeOut } : { duration: 0.7, ease: easeOut, delay: FIRE_AT }}
-          />
+          >
+            {/* pulses in step with the flame's flicker, like on the streak splash */}
+            <motion.div className="streak-splash-glow-pulse" animate={glowPulse} transition={FLICKER} />
+          </motion.div>
           <motion.div
             className="streak-splash-glow freeze"
             initial={false}
             animate={{ opacity: frozen ? 1 : 0, transform: frozen ? [tf(0, 0, 0.8), tf(0, 0, 1.9), tf(0, 0, 1.35)] : tf(0, 0, 0.8) }}
             transition={frozen ? { duration: 1, ease: easeOut, delay: 0.2 } : { duration: 0 }}
-          />
+          >
+            <div className="streak-splash-glow-pulse" />
+          </motion.div>
           {/* the flame pops in; when the cold hits it shivers, then shrinks away as it turns */}
           <motion.div
             className="streak-splash-fire"
@@ -114,8 +132,8 @@ export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => v
           >
             <motion.div
               className="streak-splash-flicker"
-              animate={{ transform: ['scale(1) rotate(0deg)', 'scale(1.05) rotate(-2.5deg)', 'scale(0.98) rotate(2deg)', 'scale(1.04) rotate(-1.5deg)', 'scale(1) rotate(0deg)'] }}
-              transition={{ duration: 1.7, ease: 'easeInOut', repeat: Infinity }}
+              animate={flameFlicker}
+              transition={FLICKER}
             >
               <span className="streak-splash-lit">
                 <IconFire size={124} />
@@ -177,7 +195,7 @@ export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => v
           transition={!shown ? { duration: 0 } : frozen ? { duration: 0.55, ease: easeOut, delay: 0.3 } : { duration: 0.5, ease: [0.3, 1.5, 0.5, 1], delay: NUMBER_AT }}
         >
           <span className="streak-splash-digits">
-            <motion.span style={{ color: 'var(--skip)' }} initial={false} animate={{ opacity: frozen ? 0 : 1 }} transition={{ duration: 0.5, ease: easeOut, delay: frozen ? 0.25 : 0 }}>
+            <motion.span style={{ color: 'var(--fire)' }} initial={false} animate={{ opacity: frozen ? 0 : 1 }} transition={{ duration: 0.5, ease: easeOut, delay: frozen ? 0.25 : 0 }}>
               {weeks}
             </motion.span>
             <motion.span aria-hidden style={{ color: 'var(--swap)' }} initial={false} animate={{ opacity: frozen ? 1 : 0 }} transition={{ duration: 0.5, ease: easeOut, delay: frozen ? 0.25 : 0 }}>

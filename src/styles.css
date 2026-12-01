@@ -752,7 +752,11 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
 
 /* streak earned: a full-screen beat — black, a flame, the streak number ticking over */
-.streak-splash { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+/* Shades, like firelight: the flame and the text are the app's streak orange (--fire), the glow around them a
+   deeper orange, and the ambient light beyond that an ember red — so the text stands off the light by
+   colour. When the streak counts up they burn hotter: a brighter, whiter amber (--fire-hot).
+   Same idea in the cold version: ice blue, then blue, then a deeper blue. */
+.streak-splash { --fire: var(--skip); --fire-hot: #ffb443; position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .streak-splash-bg { position: absolute; inset: 0; background: #000; }
 /* the hit: a warm flash over the whole screen, centred on the flame */
 .streak-splash-flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, rgba(255, 190, 70, 0.55), rgba(255, 140, 10, 0.16) 45%, transparent 72%); pointer-events: none; }
@@ -760,13 +764,23 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .streak-splash-stage { position: relative; display: flex; flex-direction: column; align-items: center; }
 .streak-splash-flame { position: relative; width: 124px; height: 124px; display: grid; place-items: center; }
 .streak-splash-flame > * { grid-area: 1 / 1; }
-/* a soft glow behind the flame (a gradient, scaled and faded — not a filter) */
-.streak-splash-glow { width: 300px; height: 300px; margin: -88px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 159, 10, 0.38), rgba(255, 159, 10, 0.12) 55%, transparent); pointer-events: none; }
+/* a soft glow behind the flame (a gradient, scaled and faded — not a filter). The outer box enters and flares;
+   the gradient itself is an inner layer so it can pulse with the flame's flicker on top of that.
+   Its stops follow (1 − t²)³: flat in the middle and flat again where it reaches nothing, so there is no ring
+   where the light visibly stops — two straight segments gave it an edge, worst when it was at its biggest. */
+/* ambient light: the same idea much wider and fainter, so the glow sits in warm air instead of on flat black.
+   Drawn small and scaled up by its pulse (a soft gradient upscales for free). */
+.streak-splash-ambient { width: 380px; height: 380px; margin: -128px; pointer-events: none; }
+.streak-splash-ambient > .streak-splash-glow-pulse { background: radial-gradient(closest-side, rgba(226, 72, 18, 0.240), rgba(226, 72, 18, 0.235) 10%, rgba(226, 72, 18, 0.221) 20%, rgba(226, 72, 18, 0.199) 30%, rgba(226, 72, 18, 0.169) 40%, rgba(226, 72, 18, 0.135) 50%, rgba(226, 72, 18, 0.098) 60%, rgba(226, 72, 18, 0.062) 70%, rgba(226, 72, 18, 0.031) 80%, rgba(226, 72, 18, 0.009) 90%, transparent); }
+.streak-splash-ambient.freeze > .streak-splash-glow-pulse { background: radial-gradient(closest-side, rgba(52, 124, 255, 0.240), rgba(52, 124, 255, 0.235) 10%, rgba(52, 124, 255, 0.221) 20%, rgba(52, 124, 255, 0.199) 30%, rgba(52, 124, 255, 0.169) 40%, rgba(52, 124, 255, 0.135) 50%, rgba(52, 124, 255, 0.098) 60%, rgba(52, 124, 255, 0.062) 70%, rgba(52, 124, 255, 0.031) 80%, rgba(52, 124, 255, 0.009) 90%, transparent); }
+.streak-splash-glow { width: 300px; height: 300px; margin: -88px; pointer-events: none; }
+.streak-splash-glow-pulse { width: 100%; height: 100%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 132, 14, 0.440), rgba(255, 132, 14, 0.427) 10%, rgba(255, 132, 14, 0.389) 20%, rgba(255, 132, 14, 0.332) 30%, rgba(255, 132, 14, 0.261) 40%, rgba(255, 132, 14, 0.186) 50%, rgba(255, 132, 14, 0.115) 60%, rgba(255, 132, 14, 0.058) 70%, rgba(255, 132, 14, 0.021) 80%, rgba(255, 132, 14, 0.003) 90%, transparent); }
 .streak-splash-fire, .streak-splash-flicker { display: grid; place-items: center; }
 .streak-splash-flicker { transform-origin: 50% 85%; }
 .streak-splash-flicker > * { grid-area: 1 / 1; display: grid; }
 .streak-splash-unlit { color: var(--dim); }
-.streak-splash-lit { color: var(--skip); }
+.streak-splash-lit { color: var(--fire); }
+.streak-splash-hot { color: var(--fire-hot); }
 /* hidden until its (slightly delayed) flight starts */
 .streak-splash-ember { border-radius: 50%; pointer-events: none; opacity: 0; }
 /* sparks (placed inline, around the bottom of the flame's box) and the ring, which starts where the number meets the flame */
@@ -777,12 +791,16 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .streak-splash-digits > * { grid-area: 1 / 1; }
 /* stretch and squash from near the top edge, the side that meets the flame */
 .streak-splash-num { transform-origin: 50% 18%; position: relative; margin-top: 22px; font-family: var(--rounded); font-size: 96px; font-weight: 800; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
+/* the number and the words sit in the light: a wide, faint dark halo keeps them readable against it
+   (one soft layer — a tight dark one on top read as a crude outline) */
+.streak-splash-num, .streak-splash-label, .freeze-sub { text-shadow: 0 0 22px rgba(0, 0, 0, 0.4); }
 .streak-splash-label { position: relative; margin-top: 10px; font-size: 22px; font-weight: 600; color: var(--muted); transition: color 0.35s cubic-bezier(0.23, 1, 0.32, 1); }
-.streak-splash-label.lit { color: var(--skip); }
+.streak-splash-label.lit { color: var(--fire); }
+.streak-splash-label.lit.hot { color: var(--fire-hot); }
 
 /* streak freeze splash: the streak splash's layout, turning cold */
 .streak-splash-flash.freeze { background: radial-gradient(circle at 50% 42%, rgba(170, 228, 255, 0.5), rgba(100, 210, 255, 0.14) 45%, transparent 72%); }
-.streak-splash-glow.freeze { background: radial-gradient(closest-side, rgba(100, 210, 255, 0.42), rgba(100, 210, 255, 0.12) 55%, transparent); }
+.streak-splash-glow.freeze > .streak-splash-glow-pulse { background: radial-gradient(closest-side, rgba(100, 210, 255, 0.440), rgba(100, 210, 255, 0.427) 10%, rgba(100, 210, 255, 0.389) 20%, rgba(100, 210, 255, 0.332) 30%, rgba(100, 210, 255, 0.261) 40%, rgba(100, 210, 255, 0.186) 50%, rgba(100, 210, 255, 0.115) 60%, rgba(100, 210, 255, 0.058) 70%, rgba(100, 210, 255, 0.021) 80%, rgba(100, 210, 255, 0.003) 90%, transparent); }
 .freeze-flake, .freeze-flake-turn { display: grid; place-items: center; color: var(--swap); }
 /* the ring of cold spreads from the middle of the icon, not from under it */
 .streak-splash-flame > .streak-splash-ring.freeze { top: 50%; box-shadow: inset 0 0 0 3px rgba(170, 228, 255, 0.9); }

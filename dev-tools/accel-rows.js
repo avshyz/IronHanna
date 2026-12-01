@@ -109,4 +109,12 @@ export const rows = [
     run: (box, fm) => fm.animate(box, { transform: [from, at(DIST * 0.3), to] }, { duration: D / 1000, times: [0, 0.3, 1], ease: ['easeIn', 'easeOut'] }),
   },
   { id: 'motion-repeat', motion: true, label: 'Motion repeat: Infinity (the flame’s flicker)', expect: 'gpu', run: (box, fm) => fm.animate(box, { transform: [from, to] }, { duration: 9, ease: 'easeInOut', repeat: Infinity }) },
+  {
+    id: 'motion-repeat-pulse',
+    motion: true,
+    label: 'Motion repeat: Infinity, transform + opacity keyframes (the glow’s pulse)',
+    expect: 'gpu',
+    run: (box, fm) =>
+      fm.animate(box, { transform: [at(0, ' scale(1)'), at(DIST * 0.5, ' scale(1.2)'), at(DIST, ' scale(1)')], opacity: [0.8, 1, 0.6] }, { duration: 9, ease: 'easeInOut', repeat: Infinity }),
+  },
 ]
