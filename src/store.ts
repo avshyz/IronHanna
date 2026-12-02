@@ -207,6 +207,17 @@ export function plannedWorkout(program: ProgramId, week: number, day: number, s:
   return { title: base.title, exercises: list.map(({ _added, ...e }) => e), added: list.map((e) => !!e._added) }
 }
 
+/**
+ * How many workouts you've done in a program week (this lap of the routine): every one counts, doing the same
+ * workout twice included — the week ring and "Week N complete" go by this. Never less than the distinct
+ * workouts ticked off (older data may have those without a log).
+ */
+export function weekDoneCount(s: Pick<State, 'completed' | 'sessions' | 'cycleStart'>, program: ProgramId, week: number) {
+  const since = s.cycleStart?.[program] ?? 0
+  const logged = s.sessions.filter((x) => x.program === program && x.week === week && x.t >= since).length
+  return Math.max(logged, s.completed[program]?.[week]?.length ?? 0)
+}
+
 /** the planned exercises of a running session (its own list, or the program's for older sessions) */
 export function sessionExercises(ses: Session): Exercise[] {
   return ses.exercises ?? PROGRAMS[ses.program].weeks[ses.week - 1][ses.day].exercises

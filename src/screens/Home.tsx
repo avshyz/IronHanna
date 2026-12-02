@@ -5,7 +5,7 @@ import { PROGRAMS, prettyName, TOTAL_WEEKS, type ProgramId, type Workout } from 
 import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay } from '../components/Icons'
 import { Btn, Collapse, Confetti, MorphHeight, NavCtx, Screen, Sheet, SwipeDismiss, Switch } from '../components/UI'
 import { ConfirmSheet, DeleteWorkoutSheet } from '../components/ConfirmSheet'
-import { actions, lastProgram, sessionExercises, useStore, type Session, type SessionLog } from '../store'
+import { actions, lastProgram, sessionExercises, useStore, weekDoneCount, type Session, type SessionLog } from '../store'
 import { fmtDay, fmtDuration } from '../lib/format'
 
 /** minutes since the running workout started */
@@ -142,7 +142,9 @@ export function Home({ nav }: { nav: Nav }) {
   // on a workout you haven't done: its left swipe shows just Exercises (done / in-progress rows also have
   // Delete / Discard there, which a hint shouldn't flash)
   const peekAt = peekNow ? rows.findIndex((r) => !r.log && (r.state === 'todo' || r.state === 'next')) : -1
-  const weekDone = days.length > 0 && doneDays.length >= days.length
+  // every workout this week counts — doing one twice too
+  const doneCount = program ? weekDoneCount({ completed, sessions, cycleStart }, program, week) : 0
+  const weekDone = days.length > 0 && doneCount >= days.length
   const programDone = weekDone && week >= TOTAL_WEEKS
   // nudge when a week has dragged on: 7+ days since its first workout and still not finished
   const firstThisWeek = cycleSessions.filter((s) => s.program === program && s.week === week).reduce((m, s) => Math.min(m, s.t), Infinity)
@@ -265,7 +267,7 @@ export function Home({ nav }: { nav: Nav }) {
                 exit={{ opacity: 0, transform: 'translate3d(0, -12px, 0)', transition: { duration: 0.18, ease: easeOut } }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                  <WeekRing done={doneDays.length} total={days.length} draw={firstShow} />
+                  <WeekRing done={doneCount} total={days.length} draw={firstShow} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="display h2">
                       {programDone ? 'Program complete' : weekDone ? `Week ${week} complete` : `Week ${week}`}
@@ -681,7 +683,7 @@ function ActionTile({ icon, title, sub, primary, onClick }: { icon: React.ReactN
 function WeekRing({ done, total, draw }: { done: number; total: number; draw: boolean }) {
   const r = 26
   const c = 2 * Math.PI * r
-  const frac = total ? done / total : 0
+  const frac = total ? Math.min(1, done / total) : 0
   return (
     <div style={{ position: 'relative', width: 68, height: 68, flex: 'none' }}>
       <svg viewBox="0 0 64 64" width="68" height="68" style={{ transform: 'rotate(-90deg)' }}>

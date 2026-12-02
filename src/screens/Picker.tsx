@@ -7,7 +7,7 @@ import { SwipeRow } from '../components/SwipeRow'
 import { plannedSub, WeekRow, type WeekRowData } from '../components/WeekRow'
 import { useRoutineSource, WorkoutSheet, type WorkoutTarget } from '../components/WorkoutSheet'
 import { Btn, Collapse, RollingNumber, Screen } from '../components/UI'
-import { actions, getState, lastProgram, useStore } from '../store'
+import { actions, getState, lastProgram, useStore, weekDoneCount } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
 import { useStartWorkout } from '../lib/useStartWorkout'
@@ -28,7 +28,10 @@ export function Picker({ nav }: { nav: Nav }) {
   // last-used routine first, then the rest in their usual order
   const order = recent ? [recent, ...PROGRAM_IDS.filter((p) => p !== recent)] : PROGRAM_IDS
   const doneFor = (p: ProgramId) => completed[p]?.[week] ?? []
-  const lastDone = recent ? doneFor(recent).length >= PROGRAMS[recent].weeks[week - 1].length : false
+  useStore((s) => s.sessions)
+  // every workout counts toward the week, doing one twice too
+  const countFor = (p: ProgramId) => weekDoneCount(getState(), p, week)
+  const lastDone = recent ? countFor(recent) >= PROGRAMS[recent].weeks[week - 1].length : false
 
   const { choose, confirmSheet } = useStartWorkout(() => nav.replace({ name: 'session' }))
   const previewSource = useRoutineSource(preview, week, choose, () => setPreview(null))
@@ -119,9 +122,9 @@ export function Picker({ nav }: { nav: Nav }) {
                   <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
                     {si === 0 ? `Your path · ${PROGRAMS[program].name}` : `${PROGRAMS[program].name} · ${PROGRAM_META[program].days} days`}
                   </span>
-                  {done.length > 0 && (
+                  {countFor(program) > 0 && (
                     <span className="accent" style={{ flex: 'none', marginLeft: 8 }}>
-                      {done.length}/{days.length} done
+                      {countFor(program)}/{days.length} done
                     </span>
                   )}
                 </div>

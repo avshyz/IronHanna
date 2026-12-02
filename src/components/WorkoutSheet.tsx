@@ -80,6 +80,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
   // what things were like when you tapped Edit, for Cancel — and whether you've changed anything since
   const undo = useRef<(() => void) | null>(null)
   const touched = useRef(false)
+  const scroller = useRef<HTMLDivElement>(null)
   // every opening starts in its own mode (normally viewing)
   const wasOpen = useRef(false)
   if (open && !wasOpen.current) {
@@ -136,7 +137,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
 
   return (
     <>
-      <Sheet open={open} onClose={onClose}>
+      <Sheet open={open} onClose={onClose} page>
         <div className={`workout-sheet ${editing ? 'editing' : ''}`}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <div className="sheet-title" style={{ flex: 1, minWidth: 0 }}>
@@ -180,14 +181,17 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
             </AnimatePresence>
           </div>
 
-          <ReorderList
-            items={rows.map((r, i) => ({ r, i }))}
-            keyOf={({ r }) => r.key}
-            labelOf={({ r }) => prettyName(r.name)}
-            style={{ ['--sep-inset' as string]: '58px', marginTop: 16 }}
-            onReorder={src.reorder}
-            renderRow={({ r, i }, _j, grip) => <Row r={r} i={i} src={src} editing={editing} grip={grip} onSwap={() => setSwapAt(i)} />}
-          />
+          {/* only the list scrolls; the title above and the buttons below stay put */}
+          <div className="sheet-scroll workout-sheet-list" ref={scroller}>
+            <ReorderList
+              items={rows.map((r, i) => ({ r, i }))}
+              keyOf={({ r }) => r.key}
+              labelOf={({ r }) => prettyName(r.name)}
+              style={{ ['--sep-inset' as string]: '58px' }}
+              onReorder={src.reorder}
+              renderRow={({ r, i }, _j, grip) => <Row r={r} i={i} src={src} editing={editing} grip={grip} onSwap={() => setSwapAt(i)} />}
+            />
+          </div>
 
           {/* back to the original workout: rare and destructive, so a quiet link (it asks first) — there only
               while editing something that has changes; it grows in and out, easing the buttons below along */}
@@ -259,6 +263,8 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
           sfx.select()
           setPicker(false)
           src.add(name)
+          // it goes to the end: bring it into view once the picker is out of the way
+          setTimeout(() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }), 320)
         }}
       />
 
@@ -283,17 +289,17 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
       <ConfirmSheet
         open={askKeep}
         onClose={() => setAskKeep(false)}
-        title="Edit all workouts, or just this one?"
-        message={`All workouts keeps these changes for every ${src.title} from now on. Just this one leaves the routine as it was.`}
+        title="Keep these changes?"
+        message={`Use them every time you do ${src.title}, or just today.`}
         tone="primary"
         confirmHaptic="success"
-        confirmLabel="All Workouts"
+        confirmLabel="Every Time"
         onConfirm={() => {
           setAskKeep(false)
           src.saveForGood?.()
           leaveEditing()
         }}
-        cancelLabel="Just This One"
+        cancelLabel="Just Today"
         onCancel={() => {
           setAskKeep(false)
           leaveEditing()

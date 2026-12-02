@@ -258,7 +258,17 @@ const subscribeStack = (l: () => void) => {
   return () => stackListeners.delete(l)
 }
 
-export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+/** page sheets open right now — the app stays receded while any is up */
+let pageSheets = 0
+const appEl = () => document.querySelector<HTMLElement>('.app')
+
+/**
+ * A bottom sheet. `page` makes it a page sheet — a "sheet with depth" (iOS's card-style page sheet): it fills
+ * almost the whole screen, and the app behind recedes into a smaller, rounded card while it's up (and follows
+ * the finger back as you drag the sheet down). Its content lays out top to bottom: put the part that scrolls in
+ * a `.sheet-scroll`; everything else stays put, and dragging anywhere outside that part moves the sheet.
+ */
+export function Sheet({ open, onClose, children, page = false }: { open: boolean; onClose: () => void; children: ReactNode; page?: boolean }) {
   const controls = useDragControls()
   const id = useId()
   useEffect(() => {
@@ -292,6 +302,24 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
       ro?.disconnect()
     }
   }, [open])
+  // the app recedes while a page sheet is up (CSS transition on transform: compositor), and comes back as it goes
+  useEffect(() => {
+    if (!open || !page) return
+    pageSheets++
+    document.documentElement.classList.add('page-sheet-open')
+    return () => {
+      pageSheets--
+      // drop what a drag left on it in the same frame, so it eases back from wherever the finger left it
+      const app = appEl()
+      if (app) {
+        app.style.transition = ''
+        app.style.transform = ''
+      }
+      if (!pageSheets) document.documentElement.classList.remove('page-sheet-open')
+    }
+  }, [open, page])
+  // dragging a page sheet down brings the app forward with it
+  const recede = useRef<{ el: HTMLElement; s: number; y: number } | null>(null)
   useEffect(() => {
     if (!open) return
     // a drag-to-close leaves the scrim part-faded; start every open from full
@@ -314,7 +342,9 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
             // a closing sheet's scrim must not swallow the next tap while it fades
             exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: SHEET_OUT.duration, ease: SHEET_OUT.ease } }}
           >
-            <motion.div className="backdrop" style={{ opacity: scrim }} onClick={onClose} />
+            {/* a page sheet dims the receded app card itself (see .app::after), so the gap around the card stays
+                black and the card shows; its backdrop just catches the tap that closes it */}
+            <motion.div className={`backdrop ${page ? 'clear' : ''}`} style={{ opacity: scrim }} onClick={onClose} />
           </motion.div>
           <motion.div
             key="sheet"
@@ -327,17 +357,17 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
             exit={{ transform: 'translate3d(0, 100vh, 0)', pointerEvents: 'none', transition: SHEET_OUT }}
           >
             {/* steps back while another sheet is open on top of it (transform + a dimming layer: GPU only) */}
-            <div className={`sheet-stack ${covered ? 'covered' : ''}`}>
+            <div className={`sheet-stack ${covered ? 'covered' : ''} ${page ? 'page' : ''}`}>
             {/* the visible sheet is the part you drag, so background and content move together */}
             <motion.div
             ref={sheetRef}
-            className={`sheet ${fits ? 'fits' : ''}`}
+            className={`sheet ${page ? 'page' : fits ? 'fits' : ''}`}
             role="dialog"
             aria-modal="true"
             drag="y"
             // when nothing inside scrolls, the whole sheet is a drag handle (Framer tells taps from drags, so
             // buttons inside still work); when it scrolls, only the grabber drags so the content can scroll
-            dragListener={fits}
+            dragListener={fits && !page}
             dragControls={controls}
             dragConstraints={{ top: 0, bottom: 0 }}
             // pulling up over-stretches a little and springs back (iOS rubber band); down follows the finger
@@ -345,22 +375,53 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
             // no fling momentum: letting go just springs back to rest (or closes, below)
             dragMomentum={false}
             dragTransition={dragSnap}
-            onDrag={(_, info) => scrim.set(Math.max(0, 1 - Math.max(0, info.offset.y) / 420))}
+            // a page sheet: anywhere outside its scrolling part (and the row grips) drags it
+            onPointerDown={
+              page
+                ? (e) => {
+                    if ((e.target as HTMLElement).closest('.sheet-scroll, .grip, input, textarea')) return
+                    controls.start(e)
+                  }
+                : undefined
+            }
+            onDragStart={() => {
+              const el = page ? appEl() : null
+              if (!el) return
+              const m = new DOMMatrixReadOnly(getComputedStyle(el).transform)
+              recede.current = { el, s: m.a, y: m.f }
+            }}
+            onDrag={(_, info) => {
+              scrim.set(Math.max(0, 1 - Math.max(0, info.offset.y) / 420))
+              const r = recede.current
+              if (!r) return
+              const p = Math.min(1, Math.max(0, info.offset.y) / Math.max(1, sheetRef.current?.offsetHeight ?? 1))
+              r.el.style.transition = 'none'
+              r.el.style.transform = `translate3d(0px, ${r.y * (1 - p)}px, 0) scale(${r.s + (1 - r.s) * p})`
+            }}
             onDragEnd={(_, info) => {
+              const r = recede.current
+              recede.current = null
               // a flick is enough — distance OR velocity
               if (info.offset.y > 120 || info.velocity.y > 450) onClose()
-              else animate(scrim, 1, springGesture)
+              else {
+                animate(scrim, 1, springGesture)
+                // back into its receded place, with the CSS transition
+                if (r) {
+                  r.el.style.transition = ''
+                  r.el.style.transform = ''
+                }
+              }
             }}
             >
               <div
                 className="sheet-grabber-zone"
                 onPointerDown={(e) => {
-                  if (!fits) controls.start(e)
+                  if (!fits && !page) controls.start(e)
                 }}
               >
                 <div className="sheet-handle" />
               </div>
-              {children}
+              {page ? <div className="sheet-page-body">{children}</div> : children}
             </motion.div>
             </div>
           </motion.div>
@@ -623,6 +684,31 @@ export function Collapse({ children, gap = 0, className, style }: { children: Re
     >
       {children}
     </motion.div>
+  )
+}
+
+/**
+ * A button label that morphs between two states (Pause ⇄ Resume): the icons turn into each other (one spins
+ * and shrinks away as the other spins in) and the words roll — the old one out, the new one in from the other
+ * side, reversed on the way back. Both sit in the same cells, so the button never changes size. CSS
+ * transitions on transform and opacity only.
+ */
+export function MorphLabel({ on, off: a, onState: b }: { on: boolean; off: { icon: ReactNode; label: string }; onState: { icon: ReactNode; label: string } }) {
+  return (
+    <span className="morph-label">
+      <span className="morph-icon" aria-hidden>
+        <span className={on ? 'out a' : 'a'}>{a.icon}</span>
+        <span className={on ? 'b' : 'out b'}>{b.icon}</span>
+      </span>
+      <span className="morph-text">
+        <span className={on ? 'out a' : 'a'} aria-hidden={on || undefined}>
+          {a.label}
+        </span>
+        <span className={on ? 'b' : 'out b'} aria-hidden={!on || undefined}>
+          {b.label}
+        </span>
+      </span>
+    </span>
   )
 }
 

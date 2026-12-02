@@ -3,15 +3,15 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { metaFor, prettyName, PROGRAMS, type Exercise } from '../data'
 import { SUBS } from '../data/subs'
-import { IconClose, IconConvert, IconFire, IconInfo, IconList, IconNext, IconPause, IconPencil, IconPlay, IconRewind, IconSkip, IconSwap } from '../components/Icons'
+import { IconClose, IconConvert, IconFire, IconInfo, IconList, IconNext, IconPauseHi, IconPencil, IconPlayHi, IconRewind, IconSkip, IconSwap } from '../components/Icons'
 import { WorkoutSheet, type WorkoutSource } from '../components/WorkoutSheet'
 import { ConfirmSheet } from '../components/ConfirmSheet'
 import { ExIcon, VideoButton } from '../components/ExerciseBits'
 import { SwapSheet } from '../components/SwapSheet'
 import { useLastDefined } from '../lib/useLastDefined'
 import { RestButton, RestTrack, useRestClock } from '../components/RestTimer'
-import { Btn, Collapse, RollingNumber, Screen, Sheet } from '../components/UI'
-import { actions, changeSummary, doneAs, getState, pinKey, plannedWorkout, sessionExercises, useStore, type ExStatus } from '../store'
+import { Btn, Collapse, MorphLabel, RollingNumber, Screen, Sheet } from '../components/UI'
+import { actions, changeSummary, doneAs, getState, pinKey, plannedWorkout, sessionExercises, useStore, weekDoneCount, type ExStatus } from '../store'
 import { fmtWeight, mmss } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { sfx, unlockAudio } from '../lib/sound'
@@ -100,7 +100,7 @@ export function SessionScreen({
     const log = actions.finishSession()
     if (!log) return
     const s = getState()
-    const weekDone = (s.completed[log.program]?.[log.week]?.length ?? 0) >= PROGRAMS[log.program].weeks[log.week - 1].length
+    const weekDone = weekDoneCount(s, log.program, log.week) >= PROGRAMS[log.program].weeks[log.week - 1].length
     nav.replace({ name: 'finish', log, weekDone })
   }
 
@@ -307,15 +307,7 @@ export function SessionScreen({
             }}
             aria-label={warmPaused ? 'Resume the warm-up' : 'Pause the warm-up'}
           >
-            {warmPaused ? (
-              <>
-                <IconPlay size={16} /> Resume
-              </>
-            ) : (
-              <>
-                <IconPause size={16} /> Pause
-              </>
-            )}
+            <MorphLabel on={warmPaused} off={{ icon: <IconPauseHi size={18} />, label: 'Pause' }} onState={{ icon: <IconPlayHi size={18} />, label: 'Resume' }} />
           </Btn>
           <Btn
             className="btn btn-secondary"
