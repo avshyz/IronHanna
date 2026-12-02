@@ -4,7 +4,7 @@ import type { Nav } from '../App'
 import { prettyName, PROGRAMS, TOTAL_WEEKS } from '../data'
 import { Btn, Confetti, Screen } from '../components/UI'
 import { StreakSplash } from '../components/StreakSplash'
-import { actions, useStore, type SessionLog } from '../store'
+import { actions, programWorkout, useStore, type SessionLog } from '../store'
 import { fmtWeight } from '../lib/format'
 import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
@@ -61,7 +61,7 @@ export function Finish({
     splashSeen.current = true
     setAfterSplash(() => go)
   }
-  const workout = PROGRAMS[log.program].weeks[log.week - 1][log.day]
+  const workout = programWorkout(log)
   const prs = log.prs ?? []
   const hasPr = useRef(prs.length > 0)
   const [secondWave, setSecondWave] = useState(false)

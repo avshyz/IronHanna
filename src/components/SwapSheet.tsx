@@ -1,13 +1,12 @@
 import type { ReactNode } from 'react'
 import { metaFor, prettyName } from '../data'
 import { SUBS, type Alt } from '../data/subs'
-import { useLastDefined } from '../lib/useLastDefined'
 import { VideoButton } from './ExerciseBits'
 import { EquipIcon, IconCheck } from './Icons'
 import { Sheet } from './UI'
 
 /** what a choice in the list is, for its note */
-export type SwapChoiceInfo = { name: string; planned: boolean; backExt?: boolean }
+type SwapChoiceInfo = { name: string; planned: boolean; backExt?: boolean }
 
 /**
  * Swap an exercise for one of the book's alternatives (or back to the planned one): the planned exercise, then
@@ -32,23 +31,22 @@ export function SwapSheet({
   noteFor?: (choice: SwapChoiceInfo) => string | undefined
   footer?: ReactNode
 }) {
-  // keep the list while the sheet slides away
-  const shown = useLastDefined(planned)
   return (
+    // closing, the sheet keeps showing the list it had while it slides away
     <Sheet open={planned != null} onClose={onClose}>
-      {shown && (
+      {planned && (
         <>
-          <div className="sheet-title">Swap {prettyName(shown)}</div>
+          <div className="sheet-title">Swap {prettyName(planned)}</div>
           <div className="footnote" style={{ margin: '2px 4px 0' }}>
             {subtitle}
           </div>
           <div className="list-header">Planned</div>
           <div className="list">
-            <Choice name={shown} note={noteFor({ name: shown, planned: true })} selected={!selected} onPick={() => onPick(null)} />
+            <Choice name={planned} note={noteFor({ name: planned, planned: true })} selected={!selected} onPick={() => onPick(null)} />
           </div>
           <div className="list-header">Alternatives</div>
           <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
-            {(SUBS[shown] ?? []).map((alt: Alt) => (
+            {(SUBS[planned] ?? []).map((alt: Alt) => (
               <Choice key={alt.name} name={alt.name} note={noteFor({ name: alt.name, planned: false, backExt: alt.backExt })} selected={selected === alt.name} onPick={() => onPick(alt.name)} />
             ))}
           </div>

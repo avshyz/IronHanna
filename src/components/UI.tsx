@@ -12,10 +12,11 @@ import {
 } from 'framer-motion'
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Particles, type Particle } from './Particles'
+import { around, Particles, type Particle } from './Particles'
+import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
-import { easeDrawer, easeOut, tf, press as pressT, push as iosPush, dragSnap, springGesture, moveUI } from '../lib/motion'
+import { easeDrawer, easeOut, easeOutCSS, rowSettle, tf, translateX, press as pressT, push as iosPush, dragSnap, springGesture, moveUI } from '../lib/motion'
 import { IconBack } from './Icons'
 
 
@@ -239,10 +240,11 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
   )
 }
 
-/** iOS-style bottom sheet with grabber + drag-to-dismiss. */
-// Closing (a tap outside, a button): an ease-in-out, so the sheet visibly starts to move before it speeds away.
-// The drawer curve (iOS's) covers most of the distance in the first few frames — fine for opening, but on the
-// way out it read as the sheet just vanishing.
+// A sheet opens on the drawer curve (iOS's). Closing (a tap outside, a button) is an ease-in-out, so the sheet
+// visibly starts to move before it speeds away: the drawer curve covers most of the distance in the first few
+// frames — fine for opening, but on the way out it read as the sheet just vanishing.
+// (SHEET_OUT's curve is also --ease-sheet-out in styles.css, which the receding app card uses: keep them in step.)
+const SHEET_IN = { duration: 0.5, ease: easeDrawer }
 const SHEET_OUT = { duration: 0.4, ease: [0.4, 0, 0.2, 1] as const }
 
 // Open sheets, bottom to top. A sheet with another one on top of it steps back like an iOS card stack: it
@@ -257,19 +259,30 @@ const subscribeStack = (l: () => void) => {
   stackListeners.add(l)
   return () => stackListeners.delete(l)
 }
+/** is one of these sheets open? (they open over Silk's — the workout drawer's swap and picker — so Escape is theirs) */
+export const ownSheetOpen = () => sheetStack.length > 0
 
 /** page sheets open right now — the app stays receded while any is up */
 let pageSheets = 0
 const appEl = () => document.querySelector<HTMLElement>('.app')
+/** hand the app card back to its CSS: drop what a drag wrote on it, so it eases from there with the transition */
+const releaseApp = (el: HTMLElement) => {
+  el.style.transition = ''
+  el.style.transform = ''
+  el.style.borderRadius = ''
+}
+
+export type SheetProps = { open: boolean; onClose: () => void; children: ReactNode; page?: boolean }
 
 /**
- * A bottom sheet. `page` makes it a page sheet — a "sheet with depth" (iOS's card-style page sheet): it fills
+ * An iOS-style bottom sheet, with a grabber and drag-to-dismiss. `page` makes it a page sheet — a "sheet with depth" (iOS's card-style page sheet): it fills
  * almost the whole screen, and the app behind recedes into a smaller, rounded card while it's up (and follows
  * the finger back as you drag the sheet down). Its content lays out top to bottom: put the part that scrolls in
  * a `.sheet-scroll`; everything else stays put, and dragging anywhere outside that part moves the sheet.
  * `onClose` is a request (tap outside, drag down, Escape): leave `open` true to refuse it, e.g. to ask first.
+ * `tall` keeps it at its full height whatever it holds (a list you filter doesn't make it shrink).
  */
-export function Sheet({ open, onClose, children, page = false }: { open: boolean; onClose: () => void; children: ReactNode; page?: boolean }) {
+export function Sheet({ open, onClose, children, page = false, tall = false }: SheetProps & { tall?: boolean }) {
   const controls = useDragControls()
   const id = useId()
   const openRef = useRef(open)
@@ -289,7 +302,8 @@ export function Sheet({ open, onClose, children, page = false }: { open: boolean
   const sheetRef = useRef<HTMLDivElement>(null)
   const [fits, setFits] = useState(true)
   useEffect(() => {
-    if (!open) return
+    // (a page sheet never drags as a whole, so it needn't know)
+    if (!open || page) return
     let ro: ResizeObserver | undefined
     const raf = requestAnimationFrame(() => {
       const el = sheetRef.current
@@ -304,7 +318,7 @@ export function Sheet({ open, onClose, children, page = false }: { open: boolean
       cancelAnimationFrame(raf)
       ro?.disconnect()
     }
-  }, [open])
+  }, [open, page])
   // the app recedes while a page sheet is up (CSS transition on transform: compositor), and comes back as it goes
   useEffect(() => {
     if (!open || !page) return
@@ -314,23 +328,25 @@ export function Sheet({ open, onClose, children, page = false }: { open: boolean
       pageSheets--
       // drop what a drag left on it in the same frame, so it eases back from wherever the finger left it
       const app = appEl()
-      if (app) {
-        app.style.transition = ''
-        app.style.transform = ''
-      }
+      if (app) releaseApp(app)
       if (!pageSheets) document.documentElement.classList.remove('page-sheet-open')
     }
   }, [open, page])
   // dragging a page sheet down brings the app forward with it
-  const recede = useRef<{ el: HTMLElement; s: number; y: number } | null>(null)
+  const recede = useRef<{ el: HTMLElement; s: number; y: number; r: number } | null>(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
   useEffect(() => {
     if (!open) return
     // a drag-to-close leaves the scrim part-faded; start every open from full
     scrim.set(1)
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    // Escape closes the sheet on top only (every open sheet listens; the ones underneath let it pass)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && sheetStack[sheetStack.length - 1] === id) closeRef.current()
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose, scrim])
+  }, [open, scrim, id])
   // Portal to <body>: inside a screen, iOS Safari layers the scroll area under the bottom bar,
   // which would hide the sheet's bottom (e.g. Skip) and let taps hit the bar instead of the backdrop.
   return createPortal(
@@ -341,9 +357,9 @@ export function Sheet({ open, onClose, children, page = false }: { open: boolean
             key="backdrop"
             className="backdrop-layer"
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: { duration: 0.5, ease: easeDrawer } }}
+            animate={{ opacity: 1, transition: SHEET_IN }}
             // a closing sheet's scrim must not swallow the next tap while it fades
-            exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: SHEET_OUT.duration, ease: SHEET_OUT.ease } }}
+            exit={{ opacity: 0, pointerEvents: 'none', transition: SHEET_OUT }}
           >
             {/* a page sheet dims the receded app card itself (see .app::after), so the gap around the card stays
                 black and the card shows; its backdrop just catches the tap that closes it */}
@@ -351,12 +367,13 @@ export function Sheet({ open, onClose, children, page = false }: { open: boolean
           </motion.div>
           <motion.div
             key="sheet"
-            className={`sheet-wrap ${covered ? 'covered' : ''}`}
+            className="sheet-wrap"
             // while another sheet is open on top, this one is just scenery: a tap on it closes the top sheet
             // (it falls through to that sheet's backdrop) instead of hitting a row in here
-            aria-hidden={covered || undefined}
+            // inert: no taps, no focus, hidden from screen readers (and focus left inside moves out)
+            inert={covered || undefined}
             initial={{ transform: 'translate3d(0, 100vh, 0)' }}
-            animate={{ transform: 'translate3d(0, 0vh, 0)', transition: { duration: 0.5, ease: easeDrawer } }}
+            animate={{ transform: 'translate3d(0, 0vh, 0)', transition: SHEET_IN }}
             exit={{ transform: 'translate3d(0, 100vh, 0)', pointerEvents: 'none', transition: SHEET_OUT }}
           >
             {/* steps back while another sheet is open on top of it (transform + a dimming layer: GPU only) */}
@@ -364,7 +381,7 @@ export function Sheet({ open, onClose, children, page = false }: { open: boolean
             {/* the visible sheet is the part you drag, so background and content move together */}
             <motion.div
             ref={sheetRef}
-            className={`sheet ${page ? 'page' : fits ? 'fits' : ''}`}
+            className={`sheet ${page ? 'page' : fits ? 'fits' : ''} ${tall ? 'tall' : ''}`}
             role="dialog"
             aria-modal="true"
             drag="y"
@@ -390,8 +407,9 @@ export function Sheet({ open, onClose, children, page = false }: { open: boolean
             onDragStart={() => {
               const el = page ? appEl() : null
               if (!el) return
-              const m = new DOMMatrixReadOnly(getComputedStyle(el).transform)
-              recede.current = { el, s: m.a, y: m.f }
+              const cs = getComputedStyle(el)
+              const m = new DOMMatrixReadOnly(cs.transform)
+              recede.current = { el, s: m.a, y: m.f, r: parseFloat(cs.borderTopLeftRadius) || 0 }
             }}
             onDrag={(_, info) => {
               scrim.set(Math.max(0, 1 - Math.max(0, info.offset.y) / 420))
@@ -400,31 +418,22 @@ export function Sheet({ open, onClose, children, page = false }: { open: boolean
               const p = Math.min(1, Math.max(0, info.offset.y) / Math.max(1, sheetRef.current?.offsetHeight ?? 1))
               r.el.style.transition = 'none'
               r.el.style.transform = `translate3d(0px, ${r.y * (1 - p)}px, 0) scale(${r.s + (1 - r.s) * p})`
+              r.el.style.borderRadius = `${r.r * (1 - p)}px`
             }}
             onDragEnd={(_, info) => {
               const r = recede.current
               recede.current = null
-              // a flick is enough — distance OR velocity
-              if (info.offset.y > 120 || info.velocity.y > 450) {
-                onClose()
-                // the parent may keep it open (to ask first): the sheet springs back by itself, so bring the
-                // scrim and the app back from wherever the finger left them too
-                requestAnimationFrame(() => {
-                  if (!openRef.current) return
-                  animate(scrim, 1, springGesture)
-                  if (r) {
-                    r.el.style.transition = ''
-                    r.el.style.transform = ''
-                  }
-                })
-              } else {
+              const settleBack = () => {
                 animate(scrim, 1, springGesture)
                 // back into its receded place, with the CSS transition
-                if (r) {
-                  r.el.style.transition = ''
-                  r.el.style.transform = ''
-                }
+                if (r) releaseApp(r.el)
               }
+              // a flick is enough — distance OR velocity. The owner may turn the close down (and ask something
+              // first): then the sheet springs back like a short drag
+              if (info.offset.y > 120 || info.velocity.y > 450) {
+                onClose()
+                requestAnimationFrame(() => openRef.current && settleBack())
+              } else settleBack()
             }}
             >
               <div
@@ -435,7 +444,7 @@ export function Sheet({ open, onClose, children, page = false }: { open: boolean
               >
                 <div className="sheet-handle" />
               </div>
-              {page ? <div className="sheet-page-body">{children}</div> : children}
+              {children}
             </motion.div>
             </div>
           </motion.div>
@@ -547,7 +556,7 @@ export function Confetti({ count = 90, originY = 0.3, spread = 1 }: { count?: nu
   const pieces = useMemo(
     () =>
       Array.from({ length: count }, (_, i): Particle => {
-        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5
+        const angle = around(count, i, 0.5)
         const dist = (120 + Math.random() * 260) * spread
         const x = Math.cos(angle) * dist
         const y = Math.sin(angle) * dist * 0.8 - 90 * spread
@@ -620,11 +629,11 @@ export function SwipeDismiss({ children, onDismiss, className, style }: { childr
       n.style.opacity = '0'
       haptic('tap')
       if (typeof n.animate !== 'function') return onDismiss()
-      n.animate([from, { transform: `translate3d(${to}px, 0, 0)`, opacity: 0 }], { duration: 220, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }).onfinish = onDismiss
+      n.animate([from, { transform: `translate3d(${to}px, 0, 0)`, opacity: 0 }], { duration: 220, easing: easeOutCSS }).onfinish = onDismiss
     } else {
       n.style.transform = ''
       n.style.opacity = ''
-      if (typeof n.animate === 'function') n.animate([from, { transform: 'translate3d(0px, 0, 0)', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' })
+      if (typeof n.animate === 'function') n.animate([from, { transform: 'translate3d(0px, 0, 0)', opacity: 1 }], rowSettle)
     }
   }
   const end = (e: React.PointerEvent) => {
@@ -642,7 +651,7 @@ export function SwipeDismiss({ children, onDismiss, className, style }: { childr
         const n = el.current
         if (!n || gone.current || (e.pointerType === 'mouse' && e.button !== 0)) return
         // grabbed mid-settle: pick it up from where it visibly is
-        const base = new DOMMatrixReadOnly(getComputedStyle(n).transform).m41
+        const base = translateX(n)
         n.getAnimations().forEach((a) => a.cancel())
         if (base) paint(base)
         dragged.current = false
@@ -685,7 +694,7 @@ export function SwipeDismiss({ children, onDismiss, className, style }: { childr
 /**
  * Wrap anything that appears/disappears inside <AnimatePresence initial={false}> so the content around it
  * slides into place instead of jumping: height (and the parent's flex `gap`, via a negative margin) eases
- * open and closed while the content fades. Give it a `key`.
+ * open and closed while the content fades. Give it a `key`. (Stretched by ?debug=slow.)
  */
 export function Collapse({ children, gap = 0, className, style }: { children: ReactNode; gap?: number; className?: string; style?: React.CSSProperties }) {
   return (
@@ -693,34 +702,42 @@ export function Collapse({ children, gap = 0, className, style }: { children: Re
       className={className}
       style={{ overflow: 'hidden', ...style }}
       initial={{ height: 0, opacity: 0, marginTop: -gap }}
-      animate={{ height: 'auto', opacity: 1, marginTop: 0, transition: { duration: 0.3, ease: easeOut } }}
-      exit={{ height: 0, opacity: 0, marginTop: -gap, transition: { duration: 0.26, ease: easeOut } }}
+      animate={{ height: 'auto', opacity: 1, marginTop: 0, transition: { duration: 0.3 * debug.slow, ease: easeOut } }}
+      exit={{ height: 0, opacity: 0, marginTop: -gap, transition: { duration: 0.26 * debug.slow, ease: easeOut } }}
     >
       {children}
     </motion.div>
   )
 }
 
+type MorphState = { icon?: ReactNode; label: string }
+
 /**
- * A button label that morphs between two states (Pause ⇄ Resume): the icons turn into each other (one spins
- * and shrinks away as the other spins in) and the words roll — the old one out, the new one in from the other
- * side, reversed on the way back. Both sit in the same cells, so the button never changes size. CSS
- * transitions on transform and opacity only.
+ * A button label that morphs between two states (Pause ⇄ Resume, Edit ⇄ Cancel): the icons turn into each other
+ * (one spins and shrinks away as the other spins in) and the words roll — the old one out, the new one in from
+ * the other side, reversed on the way back. Both sit in the same cells, so the button never changes size. A
+ * state without an icon spreads its words over the icon's cell too. CSS transitions on transform and opacity only.
  */
-export function MorphLabel({ on, off: a, onState: b }: { on: boolean; off: { icon: ReactNode; label: string }; onState: { icon: ReactNode; label: string } }) {
+export function MorphLabel({ on, off: a, onState: b }: { on: boolean; off: MorphState; onState: MorphState }) {
+  const cls = (part: 'icon' | 'text', which: 'a' | 'b', state: MorphState) =>
+    `morph-${part} ${which} ${(which === 'b') !== on ? 'out' : ''} ${part === 'text' && !state.icon ? 'solo' : ''}`
   return (
     <span className="morph-label">
-      <span className="morph-icon" aria-hidden>
-        <span className={on ? 'out a' : 'a'}>{a.icon}</span>
-        <span className={on ? 'b' : 'out b'}>{b.icon}</span>
+      {a.icon && (
+        <span className={cls('icon', 'a', a)} aria-hidden>
+          {a.icon}
+        </span>
+      )}
+      {b.icon && (
+        <span className={cls('icon', 'b', b)} aria-hidden>
+          {b.icon}
+        </span>
+      )}
+      <span className={cls('text', 'a', a)} aria-hidden={on || undefined}>
+        {a.label}
       </span>
-      <span className="morph-text">
-        <span className={on ? 'out a' : 'a'} aria-hidden={on || undefined}>
-          {a.label}
-        </span>
-        <span className={on ? 'b' : 'out b'} aria-hidden={!on || undefined}>
-          {b.label}
-        </span>
+      <span className={cls('text', 'b', b)} aria-hidden={!on || undefined}>
+        {b.label}
       </span>
     </span>
   )

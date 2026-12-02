@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 
-/** the pill's move: quick, a touch past the chip, and back (cubic-bezier with y > 1 — runs on the compositor) */
-const MOVE = '0.42s cubic-bezier(0.34, 1.26, 0.64, 1)'
+/** the pill's move: quick, a touch past the chip, and back (--ease-pop in styles.css: a cubic-bezier with y > 1 —
+ *  runs on the compositor) */
+const MOVE = '0.42s var(--ease-pop)'
 
 type Box = { x: number; w: number }
 

@@ -7,7 +7,7 @@ import { SwipeRow } from '../components/SwipeRow'
 import { plannedSub, WeekRow, type WeekRowData } from '../components/WeekRow'
 import { useRoutineSource, WorkoutSheet, type WorkoutTarget } from '../components/WorkoutSheet'
 import { Btn, Collapse, RollingNumber, Screen } from '../components/UI'
-import { actions, getState, lastProgram, useStore, weekDoneCount } from '../store'
+import { actions, getState, lastProgram, useStore, weekComplete, weekDoneCount } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
 import { useStartWorkout } from '../lib/useStartWorkout'
@@ -20,8 +20,6 @@ export function Picker({ nav }: { nav: Nav }) {
   const completed = useStore((s) => s.completed)
   const [weekDir, setWeekDir] = useState(1)
   const [preview, setPreview] = useState<WorkoutTarget | null>(null)
-  useStore((s) => s.routines)
-  useStore((s) => s.pins)
   // other routines stay tucked away unless you're mid-workout in one of them
   const [showOthers, setShowOthers] = useState(() => !!session && session.program !== lastProgram(getState()))
 
@@ -31,7 +29,7 @@ export function Picker({ nav }: { nav: Nav }) {
   useStore((s) => s.sessions)
   // every workout counts toward the week, doing one twice too
   const countFor = (p: ProgramId) => weekDoneCount(getState(), p, week)
-  const lastDone = recent ? countFor(recent) >= PROGRAMS[recent].weeks[week - 1].length : false
+  const lastDone = recent ? weekComplete(getState(), recent, week) : false
 
   const { choose, confirmSheet } = useStartWorkout(() => nav.replace({ name: 'session' }))
   const previewSource = useRoutineSource(preview, week, choose, () => setPreview(null))
@@ -169,7 +167,7 @@ export function Picker({ nav }: { nav: Nav }) {
         </motion.div>
       </AnimatePresence>
 
-      <WorkoutSheet open={!!preview} onClose={() => setPreview(null)} source={previewSource} startInEdit={!!preview?.edit} />
+      <WorkoutSheet open={!!preview} onClose={() => setPreview(null)} source={previewSource} />
       {confirmSheet}
     </Screen>
   )

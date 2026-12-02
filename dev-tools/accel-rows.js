@@ -86,6 +86,18 @@ export const rows = [
       ),
   },
   {
+    id: 'css-radius',
+    label: 'CSS transition on transform + border-radius together (the app receding behind a page sheet)',
+    expect: 'gpu',
+    run: (box) => {
+      box.style.overflow = 'hidden'
+      box.style.transition = `transform ${D}ms ${cubic}, border-radius ${D}ms ${cubic}`
+      box.getBoundingClientRect()
+      box.style.transform = to
+      box.style.borderRadius = '24px'
+    },
+  },
+  {
     id: 'css-width',
     label: 'CSS transition on width (the chip pill’s resize — layout, so main thread)',
     expect: 'main',
@@ -118,7 +130,7 @@ export const rows = [
       const ease = (t) => 1 - Math.pow(1 - t, 3)
       box.animate(
         Array.from({ length: n + 1 }, (_, i) => ({ transform: at(ease(i / n) * DIST), borderRadius: `${ease(i / n) * 12}px` })),
-        { duration: D, easing: 'linear', fill: 'both' },
+        waapi({ easing: 'linear' }),
       )
     },
   },

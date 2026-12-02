@@ -50,8 +50,8 @@ export const SegmentedControl: StoryObj = {
     return (
       <Canvas>
         <div className="stack gap-16">
-          <Segmented id="sb-unit" options={[['kg', 'Kilograms'], ['lb', 'Pounds']]} value={v} onChange={setV} />
-          <Segmented id="sb-prog" options={[['fullbody', 'Full Body'], ['upperlower', 'Upper/Lower'], ['bodypart', 'Body Part']]} value={p} onChange={setP} />
+          <Segmented options={[['kg', 'Kilograms'], ['lb', 'Pounds']]} value={v} onChange={setV} />
+          <Segmented options={[['fullbody', 'Full Body'], ['upperlower', 'Upper/Lower'], ['bodypart', 'Body Part']]} value={p} onChange={setP} />
         </div>
       </Canvas>
     )

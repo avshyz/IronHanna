@@ -41,6 +41,15 @@ if (typeof window !== 'undefined' && !debug.noHaptic) {
   }
 }
 
+/**
+ * Is this click the hidden switch's (not the user's)? Clicking its label makes WebKit click the switch itself
+ * with a *trusted* click, outside whatever sheet the tap was in.
+ */
+export function isHapticSwitch(target: EventTarget | null) {
+  const label = (engine as unknown as { hapticLabel?: HTMLElement | null } | null)?.hapticLabel
+  return !!label && target instanceof Node && label.contains(target)
+}
+
 export function haptic(kind: Kind = 'tap') {
   if (debug.noHaptic) return
   try {

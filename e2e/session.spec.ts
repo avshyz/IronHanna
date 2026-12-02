@@ -1,0 +1,692 @@
+import type { Page } from '@playwright/test'
+import { appRecedes, atHome, DAY, expect, firstDone, lift, LOWER_1, noSheet, open, openWorkout, pinFor, running, saved, savedSession, sessionLog, type Status, test, topSheet, user, workoutRow } from './fixtures'
+
+/**
+ * The in-workout flow: the warm-up, the exercise screen (weight, rest, next), skipping and swapping, the
+ * overview drawer, finishing (and the streak splash), discarding, and a workout surviving a reload.
+ * Editing the workout list (Edit in the overview) has its own spec.
+ */
+
+const N = LOWER_1.length
+
+/** the first exercise skipped, everything else done but the last one (you're on it) */
+const ONE_SKIPPED: Status[] = ['skipped', 'done', 'done', 'done', 'done', 'done', 'pending']
+
+/** every exercise done but the one at `left` (the one you're on) */
+const allDoneBut = (left: number) => ({
+  current: left,
+  status: LOWER_1.map((_, i): Status => (i === left ? 'pending' : 'done')),
+  setsDone: LOWER_1.map((e, i) => (i === left ? 0 : e.sets)),
+})
+
+const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
+const segment = (page: Page, i: number, status: Status) => page.getByRole('listitem', { name: `Exercise ${i}: ${status}` })
+const progress = (page: Page) => page.getByRole('list', { name: 'Workout progress' })
+/** Home's lime resume card (on top of the list, where the workout's row is): it says how far you are and what you're on */
+const resumeCard = (page: Page) => page.getByRole('button', { name: /Lower Body #1.*\d+\/\d+ done/ })
+const nextBtn = (page: Page) => page.getByRole('button', { name: 'Next', exact: true })
+const finishBtn = (page: Page) => page.getByRole('button', { name: 'Finish', exact: true })
+const restBtn = (page: Page) => page.getByRole('button', { name: /^(Start rest|End rest early|Rest over)/ })
+const weightBtn = (page: Page) => page.locator('button.stepper-value')
+/** the "Next up" card showing `name` (the card it replaces may still be fading out next to it) */
+const nextUp = (page: Page, name: string) => page.locator('.next-up', { hasText: 'Next up' }).filter({ hasText: name })
+
+/** seconds left on a running "m:ss" countdown, read from an accessible label */
+function secondsIn(label: string | null, what: RegExp) {
+  const m = what.exec(label ?? '')
+  if (!m) return NaN
+  return Number(m[1]) * 60 + Number(m[2])
+}
+const warmLeft = async (page: Page) => secondsIn(await page.getByRole('timer').getAttribute('aria-label'), /^(\d+):(\d\d) of warm-up left/)
+const restLeft = async (page: Page) => secondsIn(await restBtn(page).getAttribute('aria-label'), /^End rest early, (\d+):(\d\d) left/)
+
+/* ------------------------------------------------------------------ starting + the warm-up */
+
+test.describe('starting a workout', () => {
+  test('tapping a workout on Home starts it on the warm-up', async ({ page }) => {
+    await open(page, user())
+    await page.getByText('Lower Body #1', { exact: true }).first().click()
+
+    await expect(heading(page, 'Warm up')).toBeVisible()
+    await expect(page.getByText('Lower Body #1 · Week 1')).toBeVisible()
+    await expect(page.getByRole('timer')).toHaveAttribute('aria-label', /^(5:00|4:5\d) of warm-up left$/)
+    // what's first, so you can warm up on it
+    await expect(nextUp(page, 'Back Squat')).toContainText('3 × 6 reps')
+    // the per-exercise progress and the exercise toolbar wait until the warm-up is over
+    await expect(progress(page)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Swap or skip this exercise' })).toHaveCount(0)
+    for (const b of ['Add a minute to the warm-up', 'Pause the warm-up', 'Skip the warm-up']) await expect(page.getByRole('button', { name: b })).toBeVisible()
+
+    const s = await savedSession(page)
+    expect(s).toMatchObject({ program: 'upperlower', week: 1, day: 0, current: 0, warmupTotal: 300 })
+    expect(s?.status).toEqual(Array(N).fill('pending'))
+  })
+
+  test('starting another workout while one is running offers to resume it', async ({ page }) => {
+    await open(page, user({ session: running(firstDone()) }))
+    await page.getByText('Upper Body #1', { exact: true }).first().click()
+
+    const ask = topSheet(page)
+    await expect(ask).toContainText('You have a workout in progress')
+    await ask.getByRole('button', { name: 'Resume Current Workout' }).click()
+    await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
+    expect(await savedSession(page)).toMatchObject({ day: 0, current: 1 })
+  })
+})
+
+test.describe('warm-up', () => {
+  test('+1 min adds a minute; Pause holds the time, +1 min still works, Resume carries on', async ({ page }) => {
+    await page.clock.install()
+    await open(page, user())
+    await page.getByText('Lower Body #1', { exact: true }).first().click()
+    await expect(page.getByRole('timer')).toHaveAttribute('aria-label', /^(5:00|4:5\d) of warm-up left$/)
+
+    await page.getByRole('button', { name: 'Add a minute to the warm-up' }).click()
+    await expect.poll(() => warmLeft(page)).toBeGreaterThan(330)
+    expect(await warmLeft(page)).toBeLessThanOrEqual(360)
+    expect(await savedSession(page)).toMatchObject({ warmupTotal: 360 })
+
+    // a minute goes by
+    await page.clock.fastForward(60_000)
+    await expect.poll(() => warmLeft(page)).toBeLessThanOrEqual(300)
+
+    await page.getByRole('button', { name: 'Pause the warm-up' }).click()
+    await expect(page.getByRole('timer')).toHaveAttribute('aria-label', /, paused$/)
+    const held = await warmLeft(page)
+    expect(held).toBeGreaterThan(270)
+    await expect(page.getByRole('button', { name: 'Resume the warm-up' })).toBeVisible()
+
+    // paused: time passing changes nothing
+    await page.clock.fastForward(90_000)
+    await expect(page.getByRole('timer')).toHaveAttribute('aria-label', new RegExp(`^${Math.floor(held / 60)}:${String(held % 60).padStart(2, '0')} of warm-up left, paused$`))
+
+    // +1 min while paused: exactly a minute more, still paused
+    await page.getByRole('button', { name: 'Add a minute to the warm-up' }).click()
+    await expect.poll(() => warmLeft(page)).toBe(held + 60)
+    await expect(page.getByRole('timer')).toHaveAttribute('aria-label', /, paused$/)
+    expect(await savedSession(page)).toMatchObject({ warmupTotal: 420 })
+
+    // resume: it counts down again from there
+    await page.getByRole('button', { name: 'Resume the warm-up' }).click()
+    await expect(page.getByRole('timer')).not.toHaveAttribute('aria-label', /paused/)
+    await page.clock.fastForward(30_000)
+    await expect.poll(() => warmLeft(page)).toBeLessThanOrEqual(held + 60 - 29)
+    expect(await warmLeft(page)).toBeGreaterThanOrEqual(held + 60 - 36)
+    expect(await savedSession(page)).toMatchObject({ warmupPausedLeft: null })
+  })
+
+  test('Skip goes to the first exercise and shows the progress segments', async ({ page }) => {
+    await open(page, user())
+    await page.getByText('Lower Body #1', { exact: true }).first().click()
+    await expect(heading(page, 'Warm up')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Skip the warm-up' }).click()
+    await expect(heading(page, 'Back Squat')).toBeVisible()
+    await expect(heading(page, 'Warm up')).toHaveCount(0)
+    await expect(progress(page)).toBeVisible()
+    await expect(progress(page).getByRole('listitem')).toHaveCount(N)
+    await expect(page.getByRole('button', { name: 'Swap or skip this exercise' })).toBeVisible()
+    await expect(nextUp(page, 'Romanian Deadlift')).toBeVisible()
+    await expect.poll(async () => (await savedSession(page))?.warmupEndsAt).toBeNull()
+  })
+
+  test('when the warm-up runs out it says Go! and the first exercise comes in', async ({ page }) => {
+    await page.clock.install()
+    await open(page, user())
+    await page.getByText('Lower Body #1', { exact: true }).first().click()
+    await expect(heading(page, 'Warm up')).toBeVisible()
+
+    await page.clock.fastForward(5 * 60_000)
+    await expect(page.getByRole('timer')).toHaveAttribute('aria-label', 'Warm-up done')
+    await expect(page.getByText('Go!', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Pause the warm-up' })).toBeDisabled()
+
+    // a short "Go!" beat, then the first exercise
+    await page.clock.fastForward(2_500)
+    await expect(heading(page, 'Back Squat')).toBeVisible()
+    await expect(progress(page)).toBeVisible()
+    await expect.poll(async () => (await savedSession(page))?.warmupEndsAt).toBeNull()
+  })
+})
+
+/* ------------------------------------------------------------------ the exercise screen */
+
+test.describe('exercise screen', () => {
+  test('shows the sets, reps and rest of the exercise', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    await expect(heading(page, 'Back Squat')).toBeVisible()
+    await expect(page.getByText('Quads · Glutes')).toBeVisible()
+    const stats = page.locator('.stats-cell')
+    await expect(stats.filter({ hasText: 'Sets' })).toContainText('3')
+    await expect(stats.filter({ hasText: 'Reps' })).toContainText('6')
+    await expect(stats.filter({ hasText: 'Rest' })).toContainText('3–4min')
+    await expect(segment(page, 1, 'pending')).toBeVisible()
+  })
+
+  test('the weight stepper steps by 2.5 kg and never goes below zero', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    await expect(weightBtn(page)).toHaveAccessibleName('Tap to type a weight')
+    await expect(weightBtn(page)).toContainText('Tap to set (kg)')
+
+    const plus = page.getByRole('button', { name: 'Increase by 2.5' })
+    const minus = page.getByRole('button', { name: 'Decrease by 2.5 kg' })
+    await plus.click()
+    await expect(weightBtn(page)).toHaveAccessibleName('Weight 2.5 kg, tap to type')
+    await plus.click()
+    await plus.click()
+    await expect(weightBtn(page)).toHaveAccessibleName('Weight 7.5 kg, tap to type')
+    await minus.click()
+    await expect(weightBtn(page)).toHaveAccessibleName('Weight 5 kg, tap to type')
+    expect((await saved(page)).weights).toEqual({ 'BACK SQUAT': 5 })
+
+    await minus.click()
+    await minus.click()
+    await minus.click()
+    await expect(weightBtn(page)).toHaveAccessibleName('Tap to type a weight')
+    expect((await saved(page)).weights).toEqual({ 'BACK SQUAT': 0 })
+  })
+
+  test('tapping the weight lets you type one (a decimal comma works too)', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    await weightBtn(page).click()
+    const field = page.getByRole('textbox', { name: 'Weight in kg' })
+    await expect(field).toBeFocused()
+    await field.fill('100')
+    await field.press('Enter')
+    await expect(weightBtn(page)).toHaveAccessibleName('Weight 100 kg, tap to type')
+    await expect(field).toHaveCount(0)
+
+    await weightBtn(page).click()
+    await expect(field).toHaveValue('100')
+    await field.fill('102,5')
+    await field.press('Enter')
+    await expect(weightBtn(page)).toHaveAccessibleName('Weight 102.5 kg, tap to type')
+    expect((await saved(page)).weights).toEqual({ 'BACK SQUAT': 102.5 })
+  })
+
+  test('the kg ⇄ lb toggle shows (and takes) the weight in the other unit, saving it in yours', async ({ page }) => {
+    await openWorkout(page, user({ session: running(), weights: { 'BACK SQUAT': 60 } }))
+    const toggle = page.getByRole('button', { name: 'Show this weight in the other unit' })
+    await expect(weightBtn(page)).toHaveAccessibleName('Weight 60 kg, tap to type')
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await expect(weightBtn(page)).toHaveAccessibleName('Weight 132.5 lb, tap to type')
+    // + still steps in your own unit
+    await page.getByRole('button', { name: 'Increase by 2.5' }).click()
+    await expect(weightBtn(page)).toHaveAccessibleName('Weight 138 lb, tap to type')
+    expect((await saved(page)).weights).toEqual({ 'BACK SQUAT': 62.5 })
+
+    // typed in lb, stored in kg
+    await weightBtn(page).click()
+    const field = page.getByRole('textbox', { name: 'Weight in lb' })
+    await field.fill('100')
+    await field.press('Enter')
+    await expect(weightBtn(page)).toHaveAccessibleName('Weight 100 lb, tap to type')
+    const s = await saved(page)
+    expect(s.unit).toBe('kg')
+    expect(s.weights['BACK SQUAT']).toBeCloseTo(45.36, 2)
+
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await expect(weightBtn(page)).toHaveAccessibleName('Weight 45.36 kg, tap to type')
+  })
+
+  test('"Last …" shows only while today’s weight differs from the last one logged', async ({ page }) => {
+    await openWorkout(page, user({ session: running(), weights: { 'BACK SQUAT': 60 }, history: [lift('BACK SQUAT', Date.now() - 2 * DAY, 60)] }))
+    await expect(weightBtn(page)).toHaveAccessibleName('Weight 60 kg, tap to type')
+    await expect(page.getByText(/^Last /)).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Increase by 2.5' }).click()
+    await expect(page.getByText('Last 60 kg', { exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Decrease by 2.5 kg' }).click()
+    await expect(weightBtn(page)).toHaveAccessibleName('Weight 60 kg, tap to type')
+    await expect(page.getByText(/^Last /)).toHaveCount(0)
+  })
+
+  test('with no weight set yet, the last one logged is the hint', async ({ page }) => {
+    await openWorkout(page, user({ session: running(), history: [lift('BACK SQUAT', Date.now() - 3 * DAY, 80), lift('BACK SQUAT', Date.now() - DAY, 75)] }))
+    // last is 75; the best (80) shows next to it since it's different
+    await expect(page.getByText('Last 75 · Best 80 kg', { exact: true })).toBeVisible()
+  })
+})
+
+test.describe('rest timer', () => {
+  test('Rest counts a set and counts down; tapping it ends the rest early', async ({ page }) => {
+    await page.clock.install()
+    await openWorkout(page, user({ session: running() }))
+    await expect(restBtn(page)).toHaveAccessibleName('Start rest')
+    await expect(restBtn(page)).toContainText('Rest 3:00')
+
+    await restBtn(page).click()
+    await expect(restBtn(page)).toHaveAccessibleName(/^End rest early, (3:00|2:5\d) left$/)
+    await expect.poll(() => savedSession(page)).toMatchObject({ restTotal: 180, setsDone: [1, 0, 0, 0, 0, 0, 0] })
+
+    await page.clock.fastForward(10_000)
+    await expect.poll(() => restLeft(page)).toBeLessThanOrEqual(170)
+    expect(await restLeft(page)).toBeGreaterThanOrEqual(164)
+
+    // end it early: the button is back to Rest, the rest is cleared
+    await restBtn(page).click()
+    await expect(restBtn(page)).toHaveAccessibleName('Start rest')
+    await expect.poll(async () => (await savedSession(page))?.restEndsAt).toBeNull()
+    expect(await savedSession(page)).toMatchObject({ setsDone: [1, 0, 0, 0, 0, 0, 0] })
+  })
+
+  test('a rest that runs out says Go!, then hands the button back', async ({ page }) => {
+    await page.clock.install()
+    await openWorkout(page, user({ session: running() }))
+    await restBtn(page).click()
+    await expect(restBtn(page)).toHaveAccessibleName(/^End rest early/)
+
+    await page.clock.fastForward(3 * 60_000)
+    await expect(restBtn(page)).toHaveAccessibleName('Rest over')
+    await expect(restBtn(page)).toContainText('Go!')
+
+    await page.clock.fastForward(2_500)
+    await expect(restBtn(page)).toHaveAccessibleName('Start rest')
+    await expect.poll(async () => (await savedSession(page))?.restEndsAt).toBeNull()
+  })
+
+  test('the rest keeps running when you move on to the next exercise', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    await restBtn(page).click()
+    await expect(restBtn(page)).toHaveAccessibleName(/^End rest early/)
+    await nextBtn(page).click()
+    await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
+    await expect(restBtn(page)).toHaveAccessibleName(/^End rest early/)
+  })
+})
+
+test.describe('moving through the workout', () => {
+  test('Next marks the exercise done, logs it and moves on', async ({ page }) => {
+    await openWorkout(page, user({ session: running(), weights: { 'BACK SQUAT': 100 } }))
+    await nextBtn(page).click()
+
+    await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
+    await expect(segment(page, 1, 'done')).toBeVisible()
+    await expect(nextUp(page, 'Barbell Hip Thrust')).toBeVisible()
+    const s = await saved(page)
+    expect(s.session).toMatchObject({ current: 1, status: ['done', ...Array(N - 1).fill('pending')] })
+    expect(s.history).toEqual([expect.objectContaining({ ex: 'BACK SQUAT', weight: 100, sets: 3, reps: 6, day: 0, week: 1, program: 'upperlower' })])
+  })
+
+  test('the progress segments jump to an exercise', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    await segment(page, 4, 'pending').click()
+    await expect(heading(page, 'Leg Extension')).toBeVisible()
+    await expect(nextUp(page, 'Lying Leg Curl')).toBeVisible()
+    await expect.poll(async () => (await savedSession(page))?.current).toBe(3)
+
+    // jumping changes nothing about what's done
+    await segment(page, 1, 'pending').click()
+    await expect(heading(page, 'Back Squat')).toBeVisible()
+    expect(await savedSession(page)).toMatchObject({ current: 0, status: Array(N).fill('pending') })
+  })
+
+  test('Skip for Now skips the exercise; the skipped tile brings you back to it', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    await page.getByRole('button', { name: 'Swap or skip this exercise' }).click()
+    await topSheet(page).getByRole('button', { name: 'Skip for Now' }).click()
+
+    await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
+    await expect(segment(page, 1, 'skipped')).toBeVisible()
+    expect(await savedSession(page)).toMatchObject({ current: 1, status: ['skipped', ...Array(N - 1).fill('pending')] })
+
+    const tile = page.getByRole('button', { name: '1 skipped: Back Squat. Revisit' })
+    await expect(tile).toBeVisible()
+    await tile.click()
+    await expect(heading(page, 'Back Squat')).toBeVisible()
+    await expect(page.getByText('· skipped earlier')).toBeVisible()
+    // you're on it: no tile for it
+    await expect(page.getByRole('button', { name: /skipped: .*Revisit/ })).toHaveCount(0)
+
+    // doing it now counts it as done, and carries on with what's left
+    await nextBtn(page).click()
+    await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
+    await expect(segment(page, 1, 'done')).toBeVisible()
+    expect(await savedSession(page)).toMatchObject({ current: 1, status: ['done', ...Array(N - 1).fill('pending')] })
+  })
+
+  test('with two skipped, the tile names both and opens the overview', async ({ page }) => {
+    const status: Status[] = ['skipped', 'skipped', 'pending', 'pending', 'pending', 'pending', 'pending']
+    await openWorkout(page, user({ session: running({ current: 2, status }) }))
+    await expect(heading(page, 'Barbell Hip Thrust')).toBeVisible()
+    await page.getByRole('button', { name: '2 skipped: Back Squat, Romanian Deadlift. Revisit' }).click()
+    await expect(topSheet(page)).toContainText('0 of 7 done · Week 1')
+  })
+
+  test('once only skipped ones are left, Next up says to do the skipped one now', async ({ page }) => {
+    await openWorkout(page, user({ session: running({ current: 6, status: ONE_SKIPPED }) }))
+    await expect(heading(page, 'Crunch')).toBeVisible()
+
+    const doNow = page.getByRole('button', { name: 'Do Back Squat now' })
+    await expect(doNow).toContainText('Skipped earlier · do it now')
+    await doNow.click()
+    await expect(heading(page, 'Back Squat')).toBeVisible()
+  })
+})
+
+/* ------------------------------------------------------------------ swapping */
+
+test.describe('swap sheet', () => {
+  test('lists the planned exercise and the alternatives', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    await page.getByRole('button', { name: 'Swap or skip this exercise' }).click()
+    const sheet = topSheet(page)
+    await expect(sheet).toContainText('Swap Back Squat')
+    await expect(sheet.getByRole('button', { name: /^Back Squat/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(sheet.getByRole('button', { name: /^Back Squat/ })).toContainText('Doing this now')
+    for (const alt of ['Hack Squat', 'Smith Machine Squat', 'Leg Press']) await expect(sheet.getByRole('button', { name: new RegExp(`^${alt}`) })).toHaveAttribute('aria-pressed', 'false')
+    await expect(sheet.getByRole('button', { name: /^Leg Press/ })).toContainText('then add 3 × 15 back extensions')
+  })
+
+  test('picking an alternative swaps it in; Always pins it for this workout', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    await page.getByRole('button', { name: 'Swap or skip this exercise' }).click()
+    await topSheet(page).getByRole('button', { name: /^Hack Squat/ }).click()
+
+    await expect(heading(page, 'Hack Squat')).toBeVisible()
+    await expect(heading(page, 'Back Squat')).toHaveCount(0)
+    // same sets / reps / rest as the planned one
+    await expect(page.locator('.stats-cell').filter({ hasText: 'Reps' })).toContainText('6')
+    const note = page.locator('.swap-note')
+    await expect(note).toContainText('Exercise swapped')
+    await expect(note).toContainText('Use it every time?')
+    await expect.poll(() => savedSession(page)).toMatchObject({ swaps: ['HACK SQUAT', null, null, null, null, null, null] })
+    expect((await saved(page)).pins).toEqual({})
+
+    await note.getByRole('button', { name: 'Always' }).click()
+    await expect(note).toContainText('Always used in this workout')
+    await expect(note.getByRole('button', { name: 'Unpin' })).toBeVisible()
+    expect((await saved(page)).pins).toEqual({ [pinFor('BACK SQUAT')]: 'HACK SQUAT' })
+
+    // the sheet knows it's pinned
+    await page.getByRole('button', { name: 'Swap or skip this exercise' }).click()
+    await expect(topSheet(page).getByRole('button', { name: /^Hack Squat/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(topSheet(page).getByRole('button', { name: /^Hack Squat/ })).toContainText('Doing this now · Always swapped here')
+  })
+
+  test('a swapped exercise is logged as what you did', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    await page.getByRole('button', { name: 'Swap or skip this exercise' }).click()
+    await topSheet(page).getByRole('button', { name: /^Smith Machine Squat/ }).click()
+    await expect(heading(page, 'Smith Machine Squat')).toBeVisible()
+    await nextBtn(page).click()
+    await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
+    expect((await saved(page)).history).toEqual([expect.objectContaining({ ex: 'SMITH MACHINE SQUAT', sets: 3 })])
+  })
+
+  test('tapping the planned exercise switches back to it', async ({ page }) => {
+    await openWorkout(page, user({ session: running({ swaps: ['HACK SQUAT', null, null, null, null, null, null] }) }))
+    await expect(heading(page, 'Hack Squat')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Swap or skip this exercise' }).click()
+    const planned = topSheet(page).getByRole('button', { name: /^Back Squat/ })
+    await expect(planned).toContainText('Tap to switch back')
+    await planned.click()
+    await expect(heading(page, 'Back Squat')).toBeVisible()
+    await expect(heading(page, 'Hack Squat')).toHaveCount(0)
+    await expect.poll(() => savedSession(page)).toMatchObject({ swaps: Array(N).fill(null) })
+  })
+
+  test('going back to the planned one while a swap is pinned offers to drop the pin', async ({ page }) => {
+    const pins = { [pinFor('BACK SQUAT')]: 'HACK SQUAT' }
+    await openWorkout(page, user({ pins, session: running({ swaps: ['HACK SQUAT', null, null, null, null, null, null] }) }))
+    await page.getByRole('button', { name: 'Swap or skip this exercise' }).click()
+    await topSheet(page).getByRole('button', { name: /^Back Squat/ }).click()
+    await expect(heading(page, 'Back Squat')).toBeVisible()
+
+    // today only: the pin stays until you say otherwise
+    const note = page.locator('.swap-note')
+    await expect(note).toContainText('Use it every time?')
+    expect((await saved(page)).pins).toEqual(pins)
+    await note.getByRole('button', { name: 'Always' }).click()
+    await expect.poll(async () => (await saved(page)).pins).toEqual({})
+  })
+})
+
+/* ------------------------------------------------------------------ the overview drawer */
+
+test.describe('workout overview', () => {
+  test('lists the exercises with where you are; tapping one jumps to it', async ({ page }) => {
+    await openWorkout(page, user({ session: running(firstDone()) }))
+    await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Workout overview' }).click()
+    const sheet = topSheet(page)
+    await appRecedes(page)
+    await expect(sheet).toContainText('Lower Body #1')
+    await expect(sheet).toContainText('1 of 7 done · Week 1')
+    const rows = sheet.locator('.reorder-row')
+    await expect(rows).toHaveCount(N)
+    await expect(rows.filter({ hasText: 'Romanian Deadlift' })).toContainText('Current')
+    await expect(rows.filter({ hasText: 'Back Squat' })).not.toContainText('Current')
+    await expect(sheet.getByRole('button', { name: /^Leg Extension/ })).toContainText('3 × 12 reps · 1–2 min rest')
+
+    await sheet.getByRole('button', { name: /^Leg Extension/ }).click()
+    await noSheet(page)
+    await expect(heading(page, 'Leg Extension')).toBeVisible()
+    await expect.poll(async () => (await savedSession(page))?.current).toBe(3)
+  })
+
+  test('rows only jump while viewing, not while editing', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    await page.getByRole('button', { name: 'Workout overview' }).click()
+    const sheet = topSheet(page)
+    await expect(sheet.getByRole('button', { name: /^Leg Extension/ })).toBeVisible()
+
+    await sheet.getByRole('button', { name: 'Edit' }).click()
+    await expect(sheet.getByRole('button', { name: /^Leg Extension/ })).toHaveCount(0)
+    await sheet.getByText('Leg Extension', { exact: true }).click()
+    await expect(sheet).toBeVisible()
+    await sheet.getByRole('button', { name: 'Cancel editing' }).click()
+    await expect(sheet.getByRole('button', { name: /^Leg Extension/ })).toBeVisible()
+    expect(await savedSession(page)).toMatchObject({ current: 0 })
+  })
+})
+
+/* ------------------------------------------------------------------ finishing */
+
+test.describe('finishing', () => {
+  test('finishing every exercise: confirm, the Finish screen (with a record), Done → ticked off on Home', async ({ page }) => {
+    await openWorkout(
+      page,
+      user({ session: running(allDoneBut(0)), weights: { 'BACK SQUAT': 70 }, history: [lift('BACK SQUAT', Date.now() - 2 * DAY, 60)] }),
+    )
+    await expect(heading(page, 'Back Squat')).toBeVisible()
+
+    // the last one: Next reads Finish, and asks once more
+    await finishBtn(page).click()
+    let ask = topSheet(page)
+    await expect(ask).toContainText('Finish workout?')
+    await expect(ask).toContainText('All 7 exercises done.')
+    await ask.getByRole('button', { name: 'Not Yet' }).click()
+    await noSheet(page)
+    expect(await savedSession(page)).not.toBeNull()
+
+    await finishBtn(page).click()
+    ask = topSheet(page)
+    await ask.getByRole('button', { name: 'Finish Workout' }).click()
+
+    await expect(page.getByRole('heading', { name: 'Workout complete' })).toBeVisible()
+    await expect(page.getByText('Lower Body #1', { exact: true })).toBeVisible()
+    await expect(page.getByText('You broke a record!')).toBeVisible()
+    await expect(page.getByText(/Back Squat —\s*70kg!/)).toBeVisible()
+
+    const s = await saved(page)
+    expect(s.session).toBeNull()
+    expect(s.sessions).toEqual([expect.objectContaining({ program: 'upperlower', week: 1, day: 0, done: 7, skipped: 0, prs: [{ ex: 'BACK SQUAT', weight: 70, prev: 60 }] })])
+    expect(s.completed).toEqual({ upperlower: { 1: [0] } })
+
+    await page.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(page.getByText('1/4')).toBeVisible()
+    await expect(workoutRow(page, 'In progress')).toHaveCount(0)
+    // no streak yet (one workout of four this week): straight back, no splash
+    await expect(page.getByRole('status', { name: /week streak/ })).toHaveCount(0)
+  })
+
+  test('Finish Workout Now with exercises left asks first; Finish Anyway logs what was done', async ({ page }) => {
+    await openWorkout(page, user({ session: running(firstDone()) }))
+    await page.getByRole('button', { name: 'Workout overview' }).click()
+    await topSheet(page).getByRole('button', { name: 'Finish Workout Now' }).click()
+
+    let ask = topSheet(page)
+    await expect(ask).toContainText('Are you sure?')
+    await expect(ask).toContainText('You still have exercises left. They won’t count for this workout.')
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    await noSheet(page)
+    await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Workout overview' }).click()
+    await topSheet(page).getByRole('button', { name: 'Finish Workout Now' }).click()
+    ask = topSheet(page)
+    await ask.getByRole('button', { name: 'Finish Anyway' }).click()
+    await expect(page.getByRole('heading', { name: 'Workout complete' })).toBeVisible()
+    const s = await saved(page)
+    expect(s.session).toBeNull()
+    expect(s.sessions).toEqual([expect.objectContaining({ day: 0, done: 1, skipped: 6 })])
+  })
+
+  test('through everything with one skipped: Done for today? offers to go to the skipped one', async ({ page }) => {
+    await openWorkout(page, user({ session: running({ current: 6, status: ONE_SKIPPED }) }))
+    await expect(heading(page, 'Crunch')).toBeVisible()
+    // something is still skipped, so it's Next, not Finish
+    await nextBtn(page).click()
+
+    const sheet = topSheet(page)
+    await expect(sheet).toContainText('Done for today?')
+    await expect(sheet).toContainText('You’ve been through everything, but skipped 1 exercise.')
+    await expect(sheet.locator('.chip-skip')).toHaveText('Back Squat')
+    await sheet.getByRole('button', { name: 'Go to Skipped' }).click()
+    await expect(heading(page, 'Back Squat')).toBeVisible()
+    await noSheet(page)
+    expect(await savedSession(page)).toMatchObject({ current: 0, status: ['skipped', 'done', 'done', 'done', 'done', 'done', 'done'] })
+  })
+
+  test('Done for today? → Finish Workout asks first (Cancel comes back to it); Finish Anyway logs it', async ({ page }) => {
+    await openWorkout(page, user({ session: running({ current: 6, status: ONE_SKIPPED }) }))
+    await nextBtn(page).click()
+    await topSheet(page).getByRole('button', { name: 'Finish Workout' }).click()
+    const ask = topSheet(page)
+    await expect(ask).toContainText('Are you sure?')
+    await expect(ask).toContainText('You still have 1 skipped exercise. They won’t count for this workout.')
+    // Cancel goes back to the "Done for today?" question
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    await expect(topSheet(page)).toContainText('Done for today?')
+    await topSheet(page).getByRole('button', { name: 'Finish Workout' }).click()
+    await topSheet(page).getByRole('button', { name: 'Finish Anyway' }).click()
+
+    await expect(page.getByRole('heading', { name: 'Workout complete' })).toBeVisible()
+    expect((await saved(page)).sessions).toEqual([expect.objectContaining({ done: 6, skipped: 1 })])
+  })
+
+  test('Cancel on Finish Workout Now (one skipped, the rest not started) goes back to the workout', async ({ page }) => {
+    const status: Status[] = ['skipped', 'pending', 'pending', 'pending', 'pending', 'pending', 'pending']
+    await openWorkout(page, user({ session: running({ current: 1, status }) }))
+    await page.getByRole('button', { name: 'Workout overview' }).click()
+    await topSheet(page).getByRole('button', { name: 'Finish Workout Now' }).click()
+    const ask = topSheet(page)
+    await expect(ask).toContainText('You still have 1 skipped exercise and 6 not started')
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByText('Done for today?')).toHaveCount(0)
+    await noSheet(page)
+    await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
+  })
+
+  test('the workout that lights a first weekly streak plays the streak splash; a tap closes it', async ({ page }) => {
+    // three workouts already this calendar week (another routine, so this program week isn't completed)
+    const others = [0, 1, 2].map((d) => sessionLog('fullbody', 1, d))
+    await openWorkout(page, user({ sessions: others, session: running(allDoneBut(6)) }))
+    await finishBtn(page).click()
+    await topSheet(page).getByRole('button', { name: 'Finish Workout' }).click()
+    await expect(page.getByRole('heading', { name: 'Workout complete' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Done', exact: true }).click()
+    const splash = page.getByRole('status', { name: '1 week streak' })
+    await expect(splash).toBeVisible()
+    await splash.click()
+    await expect(splash).toHaveCount(0, { timeout: 1_500 })
+    await atHome(page)
+    await expect(page.getByText('1/4')).toBeVisible()
+  })
+})
+
+/* ------------------------------------------------------------------ leaving, discarding, reloading */
+
+test.describe('leaving a workout', () => {
+  test('X goes back to Home with the workout still running; Discard this workout ends it', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    await nextBtn(page).click()
+    await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Close workout' }).click()
+    await expect(workoutRow(page, 'In progress')).toBeVisible()
+    await expect(resumeCard(page)).toContainText('1/7 done · Romanian Deadlift')
+    expect(await savedSession(page)).not.toBeNull()
+
+    await page.getByRole('button', { name: 'Discard this workout' }).click()
+    const ask = topSheet(page)
+    await expect(ask).toContainText('Discard this workout?')
+    await ask.getByRole('button', { name: 'Discard Workout' }).click()
+
+    await expect(workoutRow(page, 'In progress')).toHaveCount(0)
+    await expect(page.getByText('0/4')).toBeVisible()
+    const s = await saved(page)
+    expect(s.session).toBeNull()
+    expect(s.sessions).toEqual([])
+    expect(s.completed).toEqual({})
+    // the finished exercise stays in the progress history
+    expect(s.history).toEqual([expect.objectContaining({ ex: 'BACK SQUAT' })])
+  })
+
+  test('Home’s resume card names the exercise you’re on as you’re doing it (the swap)', async ({ page }) => {
+    await open(page, user({ session: running({ swaps: ['HACK SQUAT', null, null, null, null, null, null] }) }))
+    await expect(resumeCard(page)).toContainText('0/7 done · Hack Squat')
+  })
+
+  test('Cancel on the discard question keeps the workout', async ({ page }) => {
+    await open(page, user({ session: running() }))
+    await page.getByRole('button', { name: 'Discard this workout' }).click()
+    await topSheet(page).getByRole('button', { name: 'Cancel' }).click()
+    await expect(workoutRow(page, 'In progress')).toBeVisible()
+    expect(await savedSession(page)).not.toBeNull()
+  })
+
+  test('a running workout survives a reload: Home offers to resume it where you were, rest included', async ({ page }) => {
+    await open(page, user())
+    await page.getByText('Lower Body #1', { exact: true }).first().click()
+    await page.getByRole('button', { name: 'Skip the warm-up' }).click()
+    await expect(heading(page, 'Back Squat')).toBeVisible()
+    await page.getByRole('button', { name: 'Increase by 2.5' }).click()
+    await nextBtn(page).click()
+    await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
+    await restBtn(page).click()
+    await expect(restBtn(page)).toHaveAccessibleName(/^End rest early/)
+
+    await page.reload()
+    await expect(resumeCard(page)).toContainText('1/7 done · Romanian Deadlift')
+    await workoutRow(page, 'In progress').click()
+
+    await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
+    await expect(segment(page, 1, 'done')).toBeVisible()
+    await expect(restBtn(page)).toHaveAccessibleName(/^End rest early, (2:00|1:\d\d) left$/)
+    expect((await saved(page)).history).toEqual([expect.objectContaining({ ex: 'BACK SQUAT', weight: 2.5 })])
+  })
+
+  test('a warm-up survives a reload too, still counting down', async ({ page }) => {
+    await page.clock.install()
+    await open(page, user())
+    await page.getByText('Lower Body #1', { exact: true }).first().click()
+    await expect(heading(page, 'Warm up')).toBeVisible()
+    await page.clock.fastForward(60_000)
+
+    await page.reload()
+    await workoutRow(page, 'In progress').click()
+    await expect(heading(page, 'Warm up')).toBeVisible()
+    await expect.poll(() => warmLeft(page)).toBeLessThanOrEqual(240)
+    expect(await warmLeft(page)).toBeGreaterThan(200)
+  })
+})

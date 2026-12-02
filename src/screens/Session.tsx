@@ -1,9 +1,9 @@
 import { AnimatePresence, motion, type Variants } from 'framer-motion'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Nav } from '../App'
-import { metaFor, prettyName, PROGRAMS, type Exercise } from '../data'
+import { metaFor, prettyName, setsReps, type Exercise } from '../data'
 import { SUBS } from '../data/subs'
-import { IconClose, IconConvert, IconFire, IconInfo, IconList, IconNext, IconPauseHi, IconPencil, IconPlayHi, IconRewind, IconSkip, IconSwap } from '../components/Icons'
+import { IconClose, IconConvert, IconFire, IconInfo, IconList, IconNext, IconPause, IconPencil, IconPlayHi, IconRewind, IconSkip, IconSwap } from '../components/Icons'
 import { WorkoutSheet, type WorkoutSource } from '../components/WorkoutSheet'
 import { ConfirmSheet } from '../components/ConfirmSheet'
 import { ExIcon, VideoButton } from '../components/ExerciseBits'
@@ -11,12 +11,12 @@ import { SwapSheet } from '../components/SwapSheet'
 import { useLastDefined } from '../lib/useLastDefined'
 import { RestButton, RestTrack, useRestClock } from '../components/RestTimer'
 import { Btn, Collapse, MorphLabel, RollingNumber, Screen, Sheet } from '../components/UI'
-import { actions, changeSummary, doneAs, getState, pinKey, plannedWorkout, sessionExercises, useStore, weekDoneCount, type ExStatus } from '../store'
+import { actions, changeSummary, doneAs, getState, isNaturalOrder, pinKey, plannedWorkout, programWorkout, sessionExercises, useStore, weekComplete, type ExStatus } from '../store'
 import { fmtWeight, mmss } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { sfx, unlockAudio } from '../lib/sound'
 import { useWakeLock } from '../lib/wakeLock'
-import { easeOut, moveUI } from '../lib/motion'
+import { easeOut, easeOutCSS, moveUI, translateX } from '../lib/motion'
 
 /** what's coming after the current exercise */
 type NextUp = { ex: Exercise; i: number; skipped: boolean; swapped: boolean; added: boolean }
@@ -74,7 +74,7 @@ export function SessionScreen({
   const warmPaused = warm.pausedLeft != null
 
   if (!ses) return null
-  const workout = PROGRAMS[ses.program].weeks[ses.week - 1][ses.day]
+  const workout = programWorkout(ses)
   // the session's own list: the workout with your edits, plus whatever was added or reordered today
   const list = sessionExercises(ses)
   const n = list.length
@@ -83,6 +83,8 @@ export function SessionScreen({
   const exAt = (i: number): Exercise => ({ ...list[i], name: doneAs(ses, list[i].name, i) })
   const addedAt = (i: number) => !!ses.added?.[i]
   const planned = list[idx]
+  // the substitute always done instead of this one in this workout (a pinned swap), if any
+  const pinnedHere = pins[pinKey(ses.program, ses.day, planned.name)]
   const ex = exAt(idx)
   const skippedIdx = ses.status.map((s, i) => (s === 'skipped' ? i : -1)).filter((i) => i >= 0)
   const othersPending = ses.status.some((s, i) => s !== 'done' && i !== idx)
@@ -99,9 +101,7 @@ export function SessionScreen({
     setSheet(null)
     const log = actions.finishSession()
     if (!log) return
-    const s = getState()
-    const weekDone = weekDoneCount(s, log.program, log.week) >= PROGRAMS[log.program].weeks[log.week - 1].length
-    nav.replace({ name: 'finish', log, weekDone })
+    nav.replace({ name: 'finish', log, weekDone: weekComplete(getState(), log.program, log.week) })
   }
 
   // anything not done (skipped, or never reached besides the current one) needs a confirm before finishing
@@ -184,22 +184,16 @@ export function SessionScreen({
     }
   })()
 
-  // added during this session → a picked exercise goes to the end; you can drag it into place
-  const addExercise = (name: string) => {
-    haptic('success')
-    sfx.select()
-    actions.addToSession(name)
-  }
-
   // what's different from the program — exactly what the rows show (added in violet, swapped in blue),
   // whether it came from your routine or from today. Exercises you've done stay as done, so they don't count.
-  const base = PROGRAMS[ses.program].weeks[ses.week - 1][ses.day].exercises.map((e) => e.name)
+  const base = workout.exercises.map((e) => e.name)
   const names = list.map((e) => e.name)
   const open = (i: number) => ses.status[i] !== 'done'
   const today = {
     added: list.filter((e, i) => open(i) && !base.includes(e.name)).length,
     swapped: list.filter((_, i) => open(i) && !!ses.swaps?.[i]).length,
-    reordered: names.filter((nm) => base.includes(nm)).join('|') !== base.filter((nm) => names.includes(nm)).join('|'),
+    // the natural order is the program's, then the additions: anything else is a new order (what saving stores)
+    reordered: !isNaturalOrder(names, base),
   }
   const todaySummary = changeSummary(today, 'new order')
   // does today's workout differ from your routine (its exercises, their order, its swaps)? Only then is there
@@ -215,16 +209,15 @@ export function SessionScreen({
   const overview: WorkoutSource = {
     title: workout.title,
     info: `${ses.status.filter((st) => st === 'done').length} of ${n} done · Week ${ses.week}`,
-    rows: list.map((e, i) => ({ key: e.name, ex: e, name: exAt(i).name, added: addedAt(i), swapped: exAt(i).name !== e.name, status: ses.status[i], current: i === idx })),
+    rows: list.map((e, i) => ({ ex: e, name: exAt(i).name, added: addedAt(i), swapped: exAt(i).name !== e.name, status: ses.status[i], current: i === idx })),
     summary: todaySummary,
-    resetText: `Today’s ${workout.title} goes back to the program${todaySummary ? `: ${todaySummary.replace('new order', 'the order')} undone` : ''}. Exercises you’ve done stay.`,
+    resetText: `Today’s ${workout.title} goes back to the program${todaySummary ? `: ${changeSummary(today, 'the order')} undone` : ''}. Exercises you’ve done stay.`,
     resetAll: actions.resetSession,
     reorder: actions.reorderSession,
-    remove: (i) => actions.removeFromSession(i),
-    canRemove: (i) => ses.status[i] !== 'done',
-    swappedTo: (i) => ses.swaps?.[i] ?? null,
+    remove: actions.removeFromSession,
     swap: actions.swapExercise,
-    add: addExercise,
+    // a picked exercise goes to the end of today's workout; you can drag it into place
+    add: actions.addToSession,
     pickerSubtitle: `Goes to the end of today’s ${workout.title}. Drag it into place after.`,
     snapshot: () => {
       const st = getState()
@@ -246,7 +239,6 @@ export function SessionScreen({
     setSheet(null)
     setDir({ kind: 'swap', back: false })
     // show the note for a fresh swap — and for going back to the planned exercise while a swap is pinned
-    const pinnedHere = pins[pinKey(ses.program, ses.day, planned.name)]
     if (name || pinnedHere) setFreshSwaps((prev) => new Set(prev).add(`${idx}:${name ?? planned.name}`))
     // let the sheet start closing so the swap is visible
     setTimeout(() => actions.swapExercise(idx, name), 160)
@@ -257,7 +249,7 @@ export function SessionScreen({
       modal
       title={`${workout.title} · Week ${ses.week}`}
       scrollKey={idx}
-      // keep the weight card snug above the bar; make room only while the skipped chip floats there
+      // keep the weight card snug above the bar
       bottomGap={88}
       left={
         <button className="icon-btn" style={{ width: 32, height: 32, marginLeft: 8 }} aria-label="Close workout" onClick={() => { haptic('tap'); sfx.back(); nav.back() }}>
@@ -307,7 +299,7 @@ export function SessionScreen({
             }}
             aria-label={warmPaused ? 'Resume the warm-up' : 'Pause the warm-up'}
           >
-            <MorphLabel on={warmPaused} off={{ icon: <IconPauseHi size={18} />, label: 'Pause' }} onState={{ icon: <IconPlayHi size={18} />, label: 'Resume' }} />
+            <MorphLabel on={warmPaused} off={{ icon: <IconPause size={18} />, label: 'Pause' }} onState={{ icon: <IconPlayHi size={18} />, label: 'Resume' }} />
           </Btn>
           <Btn
             className="btn btn-secondary"
@@ -407,8 +399,8 @@ export function SessionScreen({
               onJump={jumpTo}
               swappedFrom={ex.name !== planned.name ? planned.name : undefined}
               added={addedAt(idx)}
-              pinned={pins[pinKey(ses.program, ses.day, planned.name)] === ex.name}
-              pinnedAlt={ex.name === planned.name ? pins[pinKey(ses.program, ses.day, planned.name)] : undefined}
+              pinned={pinnedHere === ex.name}
+              pinnedAlt={ex.name === planned.name ? pinnedHere : undefined}
               onPin={(on) => {
                 haptic(on ? 'success' : 'select')
                 sfx.select()
@@ -487,7 +479,7 @@ export function SessionScreen({
               : 'Tap to switch back'
             : [
                 c.name === ex.name ? 'Doing this now' : '',
-                pins[pinKey(ses.program, ses.day, planned.name)] === c.name ? 'Always swapped here' : '',
+                pinnedHere === c.name ? 'Always swapped here' : '',
                 c.backExt ? `then add ${planned.sets} × 15 back extensions` : '',
               ]
                 .filter(Boolean)
@@ -532,7 +524,8 @@ export function SessionScreen({
           setSheet(null)
           finish()
         }}
-        onCancel={() => setSheet(skippedIdx.length ? 'end' : null)}
+        // back to where you came from: "Done for today?" only if you'd been through everything (just skips left)
+        onCancel={() => setSheet(skippedIdx.length && notStarted === 0 ? 'end' : null)}
       />
     </Screen>
   )
@@ -553,7 +546,7 @@ function Segments({ status, current, onJump }: { status: ExStatus[]; current: nu
           <button key={i} className="segment" role="listitem" aria-label={`Exercise ${i + 1}: ${s}`} onClick={() => onJump(i)} style={{ padding: 0 }}>
             <motion.span
               // colour changes via CSS; the fill itself is a transform string so it runs on the compositor
-              style={{ position: 'absolute', inset: 0, borderRadius: 99, transformOrigin: 'left center', background: color, transition: 'background-color 0.25s cubic-bezier(0.23, 1, 0.32, 1)' }}
+              style={{ position: 'absolute', inset: 0, borderRadius: 99, transformOrigin: 'left center', background: color, transition: 'background-color 0.25s var(--ease-out)' }}
               initial={false}
               animate={{ transform: on ? 'scaleX(1)' : 'scaleX(0)', opacity: on ? 1 : 0 }}
               transition={
@@ -590,7 +583,6 @@ function NextUpCard({
   onDoNow?: () => void
 }) {
   const meta = metaFor(ex.name)
-  const amount = ex.unit === 'sec' ? `${ex.reps}s hold` : `${ex.reps} reps${meta.perSide ? ' / side' : ''}`
   // full width: a round button at the end of the row. Compact: a small one in the top-right corner, on the
   // "Next up" line, where it costs the name no room.
   const video = <VideoButton name={ex.name} iconSize={compact ? 16 : 20} className={compact ? 'next-up-yt' : ''} style={compact ? undefined : { width: 40, height: 40 }} />
@@ -606,7 +598,7 @@ function NextUpCard({
         <div style={{ minWidth: 0, flex: 1 }}>
           <div className={`next-up-name ${compact ? 'two-lines' : ''} ${swapped ? 'swap-name' : added ? 'added-name' : ''}`}>{prettyName(ex.name)}</div>
           <div className="footnote rounded" style={{ marginTop: 2 }}>
-            {ex.sets} × {amount}
+            {setsReps(ex)}
           </div>
         </div>
         {!compact && video}
@@ -962,11 +954,11 @@ function UnitMorph({ unit, color }: { unit: string; color: string }) {
 }
 
 /** how the unit and the ≈ follow the number's edges when it gets wider or narrower — in step with its roll */
-const FOLLOW = { duration: 320, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' } as const
+const FOLLOW = { duration: 320, easing: easeOutCSS } as const
 /** start `el` `from` px away from where layout just put it (plus wherever it was mid-glide) and let it settle */
 function glide(el: HTMLElement | null | undefined, from: number) {
   if (!el) return
-  const at = new DOMMatrixReadOnly(getComputedStyle(el).transform).m41
+  const at = translateX(el)
   el.getAnimations().forEach((a) => a.cancel())
   el.animate([{ transform: `translate3d(${at + from}px, 0, 0)` }, { transform: 'translate3d(0px, 0, 0)' }], FOLLOW)
 }

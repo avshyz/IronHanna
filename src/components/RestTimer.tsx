@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
 import { mmss } from '../lib/format'
 import { haptic } from '../lib/haptics'
-import { easeOut, moveUI, tf } from '../lib/motion'
+import { easeInOutCSS, easeOut, easeOutCSS, moveUI, tf } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { Btn } from './UI'
 import { IconTimer } from './Icons'
@@ -121,7 +121,7 @@ export function RestTrack({ clock }: { clock: RestClock }) {
     const atSweepEnd = Math.max(0, remMs - sweep) / totalMs
     const anim = el.animate(
       [
-        { transform: from.current, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+        { transform: from.current, easing: easeOutCSS },
         { transform: `scaleX(${atSweepEnd})`, offset: sweep / remMs, easing: 'linear' },
         { transform: 'scaleX(0)' },
       ],
@@ -142,7 +142,7 @@ export function RestTrack({ clock }: { clock: RestClock }) {
     el.getAnimations().forEach((a) => a.cancel())
     el.animate([{ transform: from === 'none' ? 'scaleX(1)' : from }, { transform: 'scaleX(0)' }], {
       duration: DRAIN_MS,
-      easing: 'cubic-bezier(0.77, 0, 0.175, 1)',
+      easing: easeInOutCSS,
       fill: 'forwards',
     })
   }, [draining])

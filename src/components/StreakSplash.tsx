@@ -1,11 +1,11 @@
 import { motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import { haptic } from '../lib/haptics'
-import { easeOut, tf } from '../lib/motion'
+import { easeOut, tf, popIn } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { IconFire } from './Icons'
 import { around, Particles, type Particle } from './Particles'
-import { AMBIENT_LAG, Flicker, GLOW_LAG, Light, SplashBackdrop, useSplashTimeline } from './SplashKit'
+import { AMBIENT_LAG, ambientIn, flameIn, Flicker, GLOW_LAG, glowIn, labelIn, Light, num, numberIn, SplashBackdrop, useSplashTimeline } from './SplashKit'
 
 // The beats, in seconds. Each one gets room to land before the next: this is a rare reward, not UI.
 const FIRE_AT = 0.3 // the screen has faded; the flame pops in
@@ -33,9 +33,6 @@ const JUMP_PX = 35
 const HOT = ['#ff9f0a', '#ffd60a', '#ff6b00', '#fff3c4']
 /** the deeper orange a running streak's number dips to on the hit */
 const DEEP = '#d9480f'
-
-/** the number's transform: lift, plus stretch/squash (wider-shorter or thinner-taller) */
-const num = (y: number, sx = 1, sy = 1) => `translate3d(0px, ${y}px, 0) scale(${sx}, ${sy})`
 
 /**
  * The beat you get when a workout lights this calendar week's streak. Everything fades to black, a flame pops
@@ -72,13 +69,13 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
     DONE_AT,
     onDone,
   )
-  const labelIn = from > 0 ? shown : landed
+  const labelShown = from > 0 ? shown : landed
   // no streak yet: the flame starts unlit (grey) and catches fire when it is hit
   const lit = from > 0 || hit
 
   // Sparks: short streaks flying every way, from two places at once — the point of impact (where the number
   // meets the flame) and the flame itself (off its outline, all the way round). They droop a little as they
-  // die. (ox, oy: where a spark starts, relative to the bottom centre of the flame's box; r0: how far out
+  // die. (oy: where a spark starts, measured down from the bottom centre of the flame's box; r0: how far out
   // from there it first appears.)
   const burst = useMemo((): Particle[] => {
     const spark = (i: number, oy: number, r0: number, a: number, d: number): Particle => {
@@ -145,7 +142,7 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
           <Light
             kind="ambient"
             animate={{ opacity: !shown ? 0 : hit ? 1 : lit ? 0.55 : 0 }}
-            transition={!shown ? { duration: 0 } : hit ? { duration: 0.9, ease: easeOut } : { duration: 0.9, ease: easeOut, delay: FIRE_AT }}
+            transition={!shown ? { duration: 0 } : hit ? { duration: 0.9, ease: easeOut } : ambientIn(FIRE_AT)}
             pulse={AMBIENT_LAG}
           />
         {/* glow: none while unlit, flares out on the hit and stays bigger */}
@@ -155,7 +152,7 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
               opacity: !shown ? 0 : hit ? 1 : lit ? 0.6 : 0,
               transform: !shown ? tf(0, 0, 0.5) : hit ? [tf(0, 0, 1), tf(0, 0, 2.1), tf(0, 0, 1.45)] : tf(0, 0, 1),
             }}
-            transition={!shown ? { duration: 0 } : hit ? { duration: 0.9, ease: easeOut } : { duration: 0.7, ease: easeOut, delay: FIRE_AT }}
+            transition={!shown ? { duration: 0 } : hit ? { duration: 0.9, ease: easeOut } : glowIn(FIRE_AT)}
             pulse={GLOW_LAG}
           />
           {/* pops in; the hit knocks it up hard and it staggers back into place, bigger than before */}
@@ -175,7 +172,7 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
                 ? { duration: 0 }
                 : hit
                   ? { duration: 1, ease: 'easeOut', times: [0, 0.15, 0.42, 0.64, 0.83, 1] }
-                  : { duration: 0.7, ease: [0.3, 1.7, 0.5, 1], delay: FIRE_AT }
+                  : flameIn(FIRE_AT)
             }
           >
             {/* …and it never quite holds still */}
@@ -223,7 +220,7 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
               ? { duration: 0 }
               : moving
                 ? { duration: MOVE, times: moveTimes, ease: ['easeOut', 'linear', 'linear', 'easeIn', 'easeOut', 'easeInOut'] }
-                : { duration: 0.5, ease: [0.3, 1.5, 0.5, 1], delay: NUMBER_AT }
+                : numberIn(NUMBER_AT)
           }
         >
           {/* The number wears the flame's colour, and like the flame it comes out of the hit hotter (a brighter
@@ -250,17 +247,17 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
           className={`streak-splash-label ${lit ? 'lit' : ''} ${hit ? 'hot' : ''}`}
           initial={false}
           animate={{
-            opacity: labelIn ? 1 : 0,
-            transform: !labelIn ? tf(0, 12, 0.85) : from > 0 && hit ? [tf(0, 0, 1), tf(0, 0, 1.18), tf(0, 0, 1)] : tf(0, 0, 1),
+            opacity: labelShown ? 1 : 0,
+            transform: !labelShown ? tf(0, 12, 0.85) : from > 0 && hit ? [tf(0, 0, 1), tf(0, 0, 1.18), tf(0, 0, 1)] : tf(0, 0, 1),
           }}
           transition={
-            !labelIn
+            !labelShown
               ? { duration: 0 }
               : from === 0
-                ? { duration: 0.5, ease: [0.3, 1.5, 0.5, 1] }
+                ? popIn
                 : hit
-                  ? { duration: 0.45, ease: easeOut, delay: 0.12 }
-                  : { duration: 0.45, ease: easeOut, delay: NUMBER_AT + 0.12 }
+                  ? labelIn(0)
+                  : labelIn(NUMBER_AT)
           }
         >
           week streak

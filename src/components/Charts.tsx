@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion'
+import { easeInOut } from '../lib/motion'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { haptic } from '../lib/haptics'
 
@@ -117,7 +118,7 @@ export function LineChart({ points, height = 200, unit }: { points: LinePoint[];
               strokeLinecap="round"
               initial={{ pathLength: 0 }}
               animate={{ pathLength: 1 }}
-              transition={{ duration: 0.5, ease: [0.77, 0, 0.175, 1] }}
+              transition={{ duration: 0.5, ease: easeInOut }}
             />
           )}
           {active != null && (

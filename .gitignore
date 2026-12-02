@@ -3,3 +3,7 @@ dist
 .DS_Store
 .claude/*
 !.claude/skills/
+
+# Playwright
+/test-results/
+/playwright-report/

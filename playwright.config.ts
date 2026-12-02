@@ -1,0 +1,35 @@
+import { defineConfig, devices } from '@playwright/test'
+
+/**
+ * End-to-end tests: every user flow, in WebKit on an iPhone-sized touch screen (the engine the app ships to).
+ * Run with `npm run test:e2e`. A Vite dev server on PORT is started for the run (or reused if one is up).
+ * Reduced motion is on (it skips the app's Motion springs and the swipe hint), but sheets and screens still
+ * slide — they animate transform strings, which Motion plays either way — so specs wait for what they need
+ * through expect's polling. Specs about an animation opt back in with
+ * `test.use({ contextOptions: { reducedMotion: 'no-preference' } })`.
+ */
+const PORT = 5199
+
+export default defineConfig({
+  testDir: 'e2e',
+  timeout: 30_000,
+  expect: { timeout: 5_000 },
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: [['list']],
+  use: {
+    baseURL: `http://localhost:${PORT}`,
+    // (Playwright has no top-level reducedMotion option: it goes through contextOptions)
+    contextOptions: { reducedMotion: 'reduce' },
+    trace: 'retain-on-failure',
+  },
+  projects: [{ name: 'iphone-webkit', use: devices['iPhone 14'] }],
+  webServer: {
+    // --bypass-lock: a dev server you already have open for this project may be running alongside
+    command: `npx vite --port ${PORT} --strictPort --bypass-lock`,
+    url: `http://localhost:${PORT}`,
+    reuseExistingServer: true,
+    timeout: 60_000,
+  },
+})

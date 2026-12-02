@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { debug } from '../lib/debug'
-import { easeOut } from '../lib/motion'
+import { easeDrawerCSS, easeOut, easeOutCSS, rowSettle } from '../lib/motion'
 import { haptic } from '../lib/haptics'
 import { IconGrip } from './Icons'
 
@@ -44,13 +44,22 @@ export function Grip({ onPointerDown, label }: GripProps) {
 }
 
 // (stretched by ?debug=slow, like everything else, for checking it frame by frame)
-const SETTLE = `transform ${0.2 * debug.slow}s cubic-bezier(0.23, 1, 0.32, 1)`
+const SETTLE = `transform ${0.2 * debug.slow}s ${easeOutCSS}`
 /** rows moved by something other than your finger (Reset putting the program's order back): slower, so you can
  *  follow each one to its place, starting a beat late so the sheet that caused it is out of the way */
-const MOVE = (i: number): KeyframeAnimationOptions => ({ duration: 500, delay: 120 + 30 * i, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'backwards' })
+const MOVE = (i: number): KeyframeAnimationOptions => ({ duration: 500, delay: 120 + 30 * i, easing: easeDrawerCSS, fill: 'backwards' })
 /** rows closing the gap a removed row left: right away, quick */
-const CLOSE_GAP: KeyframeAnimationOptions = { duration: 320, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'backwards' }
+const CLOSE_GAP: KeyframeAnimationOptions = { ...rowSettle, fill: 'backwards' }
 const DROP_MS = 180
+
+/** take what a drag wrote on the rows off them: the transforms, the transition, the lifted look */
+const clear = (els: (HTMLElement | null)[]) =>
+  els.forEach((el) => {
+    if (!el) return
+    el.style.transition = 'none'
+    el.style.transform = ''
+    el.classList.remove('lifted')
+  })
 
 type Drag = {
   id: number
@@ -118,12 +127,7 @@ export function ReorderList<T>({
     const dragged = fromDrag.current
     fromDrag.current = false
     // after a drag the rows are already where they belong: drop the drag transforms before paint
-    els.forEach((el) => {
-      if (!el) return
-      el.style.transition = 'none'
-      el.style.transform = ''
-      el.classList.remove('lifted')
-    })
+    clear(els)
     if (dragged) return
     // anything else that moved rows: start each at its old place and let it slide to the new one
     // (one native animation per row, from its old place to its new one — compositor, no frame-timing tricks).
@@ -176,11 +180,11 @@ export function ReorderList<T>({
     const top = d.tops[0]
     const bottom = d.tops[n - 1] + d.heights[n - 1]
     // keep the row inside the list
-    const scrolled = (d.scroller?.scrollTop ?? 0) - d.scroll0
-    const dy = Math.max(top - d.tops[d.from], Math.min(bottom - d.tops[d.from] - d.heights[d.from], d.y - d.y0 + scrolled))
-    const centre = d.tops[d.from] + d.heights[d.from] / 2 + dy
     const minDy = top - d.tops[d.from]
     const maxDy = bottom - d.tops[d.from] - d.heights[d.from]
+    const scrolled = (d.scroller?.scrollTop ?? 0) - d.scroll0
+    const dy = Math.max(minDy, Math.min(maxDy, d.y - d.y0 + scrolled))
+    const centre = d.tops[d.from] + d.heights[d.from] / 2 + dy
     let to = d.from
     for (let i = d.from + 1; i < n; i++) if (centre > d.tops[i] + d.heights[i] / 2) to = i
     for (let i = d.from - 1; i >= 0; i--) if (centre < d.tops[i] + d.heights[i] / 2) to = i
@@ -214,17 +218,10 @@ export function ReorderList<T>({
     const lifted = els[from]
     // drop into the slot it was over
     const offset = to > from ? tops[to] + heights[to] - tops[from] - heights[from] : to < from ? tops[to] - tops[from] : 0
-    lifted.style.transition = `transform ${DROP_MS}ms cubic-bezier(0.23, 1, 0.32, 1)`
+    lifted.style.transition = `transform ${DROP_MS}ms ${easeOutCSS}`
     lifted.style.transform = `translate3d(0px, ${offset}px, 0)`
     setTimeout(() => {
-      if (from === to) {
-        els.forEach((el) => {
-          el.style.transition = 'none'
-          el.style.transform = ''
-          el.classList.remove('lifted')
-        })
-        return
-      }
+      if (from === to) return clear(els)
       fromDrag.current = true
       onReorder(from, to)
     }, DROP_MS)
@@ -236,6 +233,7 @@ export function ReorderList<T>({
     const els = rowsNow()
     if (els.some((el) => !el)) return
     const rows = els as HTMLDivElement[]
+    const scroller = listEl.current?.closest<HTMLElement>('.sheet-scroll') ?? null
     drag.current = {
       id: e.pointerId,
       from: i,
@@ -245,8 +243,8 @@ export function ReorderList<T>({
       els: rows,
       tops: rows.map((el) => el.offsetTop),
       heights: rows.map((el) => el.offsetHeight),
-      scroller: listEl.current?.closest<HTMLElement>('.sheet-scroll') ?? null,
-      scroll0: listEl.current?.closest<HTMLElement>('.sheet-scroll')?.scrollTop ?? 0,
+      scroller,
+      scroll0: scroller?.scrollTop ?? 0,
       raf: requestAnimationFrame(autoScroll),
     }
     rows.forEach((el, j) => {
@@ -280,8 +278,8 @@ export function ReorderList<T>({
               className={`cell reorder-row${i === 0 ? ' first' : ''}${i === items.length - 1 ? ' last' : ''}`}
               style={{ padding: 0, gap: 0 }}
               initial={{ opacity: 0 }}
-              animate={{ opacity: 1, transition: { duration: 0.28 * debug.slow, ease: easeOut } }}
-              exit={{ opacity: 0, transition: { duration: 0.2 * debug.slow, ease: easeOut } }}
+              animate={{ opacity: 1, transition: { duration: 0.28, ease: easeOut } }}
+              exit={{ opacity: 0, transition: { duration: 0.2, ease: easeOut } }}
             >
               {renderRow(item, i, { onPointerDown: start(i), label: `Reorder ${labelOf(item)}` })}
             </motion.div>

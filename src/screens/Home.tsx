@@ -5,7 +5,7 @@ import { PROGRAMS, prettyName, TOTAL_WEEKS, type ProgramId, type Workout } from 
 import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay } from '../components/Icons'
 import { Btn, Collapse, Confetti, MorphHeight, NavCtx, Screen, Sheet, SwipeDismiss, Switch } from '../components/UI'
 import { ConfirmSheet, DeleteWorkoutSheet } from '../components/ConfirmSheet'
-import { actions, lastProgram, sessionExercises, useStore, weekDoneCount, type Session, type SessionLog } from '../store'
+import { actions, doneAs, lastProgram, programWorkout, sessionExercises, useStore, weekDoneCount, type Session, type SessionLog } from '../store'
 import { fmtDay, fmtDuration } from '../lib/format'
 
 /** minutes since the running workout started */
@@ -89,6 +89,9 @@ const item = (i: number, base = 0) => ({
   transition: { duration: 0.35, ease: easeOut, delay: base + stagger(i) },
 })
 
+/** the dragged-on-week nudge was dismissed since the app opened */
+let nudgeDismissed = false
+
 /** the swipe hint has played since the app opened (it plays once per launch until you've swiped) */
 let swipePeekShown = false
 
@@ -107,7 +110,6 @@ export function Home({ nav }: { nav: Nav }) {
   useEffect(() => {
     if (peekNow) swipePeekShown = true
   }, [peekNow])
-  const learnSwipe = swipeLearned ? undefined : actions.learnSwipe
   const week = useStore((s) => s.week)!
   const liveSession = useStore((s) => s.session)
   // While Home is sliding away (e.g. you just started a workout), keep showing what was there: swapping the
@@ -127,9 +129,8 @@ export function Home({ nav }: { nav: Nav }) {
   }, [])
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<SessionLog | null>(null)
-  // a workout's drawer: its exercises and Start — or, from the Edit swipe, straight into editing them
+  // a workout's drawer: its exercises and Start (and, behind Edit, the same list to change)
   const [preview, setPreview] = useState<WorkoutTarget | null>(null)
-  useStore((s) => s.routines)
   const { choose, confirmSheet } = useStartWorkout(() => nav.go({ name: 'session' }))
   const previewSource = useRoutineSource(preview, week ?? 1, choose, () => setPreview(null))
 
@@ -144,20 +145,26 @@ export function Home({ nav }: { nav: Nav }) {
   const peekAt = peekNow ? rows.findIndex((r) => !r.log && (r.state === 'todo' || r.state === 'next')) : -1
   // every workout this week counts — doing one twice too
   const doneCount = program ? weekDoneCount({ completed, sessions, cycleStart }, program, week) : 0
-  const weekDone = days.length > 0 && doneCount >= days.length
+  const weekDone = !!program && doneCount >= days.length
   const programDone = weekDone && week >= TOTAL_WEEKS
   // nudge when a week has dragged on: 7+ days since its first workout and still not finished
   const firstThisWeek = cycleSessions.filter((s) => s.program === program && s.week === week).reduce((m, s) => Math.min(m, s.t), Infinity)
   const daysIn = Number.isFinite(firstThisWeek) ? Math.floor((Date.now() - firstThisWeek) / 86_400_000) : 0
   const staleDays = !weekDone && week < TOTAL_WEEKS && daysIn >= 7 ? daysIn : null
-  const sw = session ? PROGRAMS[session.program].weeks[session.week - 1][session.day] : null
+  const sw = session ? programWorkout(session) : null
   const sDone = session ? session.status.filter((x) => x === 'done').length : 0
   const mins = session ? Math.round((Date.now() - session.startedAt) / 60000) : 0
-  const current = session ? sessionExercises(session)[session.current] : null
+  // the exercise you're on, as you're doing it (a swap shows as the swap)
+  const current = session ? doneAs(session, sessionExercises(session)[session.current]?.name ?? '', session.current) : null
   const freezes = useStore((s) => s.freezes ?? [])
   const streak = program ? weeklyStreak(sessions, program, freezes) : null
   const [freezeAsk, setFreezeAsk] = useState(false)
-  const [nudgeClosed, setNudgeClosed] = useState(false)
+  // a dismissed nudge stays away while the app is open (Home remounts on every return); it's back next launch
+  const [nudgeClosed, setNudgeClosedState] = useState(() => nudgeDismissed)
+  const setNudgeClosed = (v: boolean) => {
+    nudgeDismissed = v
+    setNudgeClosedState(v)
+  }
   // "Start Week N": a small pop of confetti from the button (y = where on the screen it was)
   const [burst, setBurst] = useState<{ id: number; y: number } | null>(null)
   useEffect(() => {
@@ -227,7 +234,7 @@ export function Home({ nav }: { nav: Nav }) {
                       {sw.title}
                     </div>
                     <div style={{ fontSize: 14, fontWeight: 500, marginTop: 4, opacity: 0.75, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {sDone}/{session.status.length} done{current ? ` · ${prettyName(current.name)}` : ''}
+                      {sDone}/{session.status.length} done{current ? ` · ${prettyName(current)}` : ''}
                     </div>
                   </div>
                   <span style={{ width: 50, height: 50, borderRadius: 99, background: 'var(--accent-ink)', color: 'var(--accent)', display: 'grid', placeItems: 'center', flex: 'none' }}>
@@ -328,50 +335,28 @@ export function Home({ nav }: { nav: Nav }) {
           <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
             <AnimatePresence initial={false}>
               {rows.map((r, i) => {
-                const swipeHint = { peek: i === peekAt, onOpened: learnSwipe }
                 const open = () => {
                   haptic('select')
                   if (r.state === 'active') nav.go({ name: 'session' })
                   else choose(r.program, r.day)
                 }
-                // done workouts: swipe left to delete a faulty log
+                // Every row: swipe either way for its exercises (editing lives in that drawer) — on a workout not
+                // done yet, to look at them before starting. A left swipe also has Delete on a done one (to remove
+                // a faulty log) and Discard on the one in progress.
                 const peek = { label: 'Exercises', icon: <IconList size={18} />, tone: 'accent' as const, onPress: () => setPreview({ program: r.program, day: r.day, again: !!r.log }) }
-                // done: swipe left for Exercises + Delete, right for Exercises (editing lives in the Exercises drawer)
-                if (r.log)
-                  return (
-                    <SwipeRow
-                      key={r.key}
-                      onTap={open}
-                      leading={peek}
-                      trailing={peek}
-                      onDelete={() => setPendingDelete(r.log!)}
-                      {...swipeHint}
-                    >
-                      <WeekRow row={r} />
-                    </SwipeRow>
-                  )
-                // not done yet: swipe either way to look at its exercises before starting
-                if (r.state === 'todo' || r.state === 'next') {
-                  return (
-                    <SwipeRow key={r.key} onTap={open} leading={peek} trailing={peek} {...swipeHint}>
-                      <WeekRow row={r} />
-                    </SwipeRow>
-                  )
-                }
-                // in progress: Exercises either way, Discard on the left swipe
-                if (r.state === 'active')
-                  return (
-                    <SwipeRow
-                      key={r.key}
-                      onTap={open}
-                      leading={peek}
-                      trailing={[peek, { label: 'Discard', icon: <IconClose size={16} />, tone: 'danger', onPress: () => setConfirmDiscard(true) }]}
-                      {...swipeHint}
-                    >
-                      <WeekRow row={r} />
-                    </SwipeRow>
-                  )
-                return <WeekRow key={r.key} row={r} onClick={open} />
+                return (
+                  <SwipeRow
+                    key={r.key}
+                    onTap={open}
+                    leading={peek}
+                    trailing={r.state === 'active' ? [peek, { label: 'Discard', icon: <IconClose size={16} />, tone: 'danger', onPress: () => setConfirmDiscard(true) }] : peek}
+                    onDelete={r.log ? () => setPendingDelete(r.log!) : undefined}
+                    peek={i === peekAt}
+                    onOpened={actions.learnSwipe}
+                  >
+                    <WeekRow row={r} />
+                  </SwipeRow>
+                )
               })}
             </AnimatePresence>
           </div>
@@ -414,8 +399,7 @@ export function Home({ nav }: { nav: Nav }) {
           </Collapse>
         )}
         {!streak?.inDanger && staleDays != null && !nudgeClosed && (
-          // the slot collapses in height; the card inside can be swiped off sideways to dismiss it
-          // clipped top and bottom only, so the card can still be swiped off sideways
+          // the slot collapses in height, clipped top and bottom only: the card inside can still be swiped off sideways
           <Collapse key="nudge" style={{ overflowX: 'visible', overflowY: 'clip' }}>
           <div style={{ paddingBottom: 12 }}>
             <SwipeDismiss className="nudge" onDismiss={() => setNudgeClosed(true)}>
@@ -536,7 +520,7 @@ export function Home({ nav }: { nav: Nav }) {
           </Btn>
         </div>
       </Sheet>
-      <WorkoutSheet open={!!preview} onClose={() => setPreview(null)} source={previewSource} startInEdit={!!preview?.edit} />
+      <WorkoutSheet open={!!preview} onClose={() => setPreview(null)} source={previewSource} />
 
       {/* delete a logged workout — always confirm */}
       <DeleteWorkoutSheet log={pendingDelete} onClose={() => setPendingDelete(null)} />
@@ -606,7 +590,7 @@ function buildWeekRows(
     }]
   })
   for (const s of extras) {
-    const w = PROGRAMS[s.program].weeks[s.week - 1][s.day]
+    const w = programWorkout(s)
     rows.push({
       key: `extra-${s.t}`,
       program: s.program,
@@ -622,7 +606,7 @@ function buildWeekRows(
   }
   // a running workout that isn't already one of the path rows above (a redo, or another routine)
   if (session && session.week === week && !rows.some((r) => r.state === 'active')) {
-    const w = PROGRAMS[session.program].weeks[session.week - 1][session.day]
+    const w = programWorkout(session)
     rows.push({
       key: 'active',
       program: session.program,
@@ -639,7 +623,7 @@ function buildWeekRows(
 
 
 
-function ActionTile({ icon, title, sub, primary, onClick }: { icon: React.ReactNode; title: string; sub: string; primary?: boolean; onClick: () => void }) {
+function ActionTile({ icon, title, sub, onClick }: { icon: React.ReactNode; title: string; sub: string; onClick: () => void }) {
   return (
     <Btn
       press={0.96}
@@ -651,8 +635,8 @@ function ActionTile({ icon, title, sub, primary, onClick }: { icon: React.ReactN
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
-        background: primary ? 'var(--accent)' : 'var(--surface)',
-        color: primary ? 'var(--accent-ink)' : 'var(--text)',
+        background: 'var(--surface)',
+        color: 'var(--text)',
       }}
       onClick={() => {
         sfx.select()
@@ -666,7 +650,7 @@ function ActionTile({ icon, title, sub, primary, onClick }: { icon: React.ReactN
           borderRadius: 99,
           display: 'grid',
           placeItems: 'center',
-          background: primary ? 'var(--accent-ink)' : 'var(--accent-soft)',
+          background: 'var(--accent-soft)',
           color: 'var(--accent)',
         }}
       >
@@ -730,7 +714,6 @@ function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => v
       <div className="list-header">Units</div>
       <div className="list" style={{ padding: 12 }}>
         <Segmented
-          id="unit"
           options={[
             ['kg', 'Kilograms'],
             ['lb', 'Pounds'],
@@ -814,7 +797,7 @@ function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => v
   )
 }
 
-export function Segmented({ options, value, onChange }: { id: string; options: [string, string][]; value: string; onChange: (v: string) => void }) {
+export function Segmented({ options, value, onChange }: { options: [string, string][]; value: string; onChange: (v: string) => void }) {
   const i = Math.max(0, options.findIndex(([v]) => v === value))
   return (
     <div className="seg-control" role="group">

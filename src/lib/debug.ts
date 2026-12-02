@@ -37,10 +37,13 @@ if (debug.freeze && typeof window !== 'undefined') {
   addEventListener('DOMContentLoaded', () => document.body.appendChild(mark))
   if (document.body) document.body.appendChild(mark)
   let n = 0
+  // the haptics switch's clicks aren't taps (lib/haptics imports this file, so load it lazily)
+  let isHapticSwitch = (_: EventTarget | null) => false
+  import('./haptics').then((m) => (isHapticSwitch = m.isHapticSwitch))
   window.addEventListener(
     'click',
     (e) => {
-      if (!e.isTrusted) return // ignore synthetic clicks (the haptics switch)
+      if (!e.isTrusted || isHapticSwitch(e.target)) return
       const id = ++n
       mark.textContent = `FREEZING #${id}`
       mark.style.background = '#ff375f'

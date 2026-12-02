@@ -1,11 +1,9 @@
 import type { ComponentType, ReactNode } from 'react'
-import { PROGRAMS } from '../data'
 import { fmtDate } from '../lib/format'
 import type { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
-import { useLastDefined } from '../lib/useLastDefined'
-import { actions, type SessionLog } from '../store'
-import { Btn, Sheet } from './UI'
+import { actions, programWorkout, type SessionLog } from '../store'
+import { Btn, Sheet, type SheetProps } from './UI'
 
 /**
  * An iOS-style question in a sheet: a title and a line of explanation, the main button, and a second one
@@ -42,7 +40,7 @@ export function ConfirmSheet({
   small?: boolean
   alt?: { label: ReactNode; onClick: () => void }
   cancelTone?: 'secondary' | 'danger'
-  sheet?: ComponentType<{ open: boolean; onClose: () => void; children: ReactNode }>
+  sheet?: ComponentType<SheetProps>
 }) {
   return (
     <SheetC open={open} onClose={onClose}>
@@ -73,15 +71,13 @@ export function ConfirmSheet({
 
 /** "Delete this workout?" — the same question wherever you delete a logged workout (Home, Progress). */
 export function DeleteWorkoutSheet({ log, onClose }: { log: SessionLog | null; onClose: () => void }) {
-  // keep the text while the sheet slides away
-  const shown = useLastDefined(log)
-  const title = shown ? PROGRAMS[shown.program].weeks[shown.week - 1][shown.day].title : ''
+  // (while it slides away, the sheet keeps showing the text it had)
   return (
     <ConfirmSheet
       open={log != null}
       onClose={onClose}
-      title={`Delete ${title}?`}
-      message={`${shown ? `${fmtDate(shown.t)} · Week ${shown.week}. ` : ''}Its lifts are removed from your graphs and it’s no longer marked done. This can’t be undone.`}
+      title={`Delete ${log ? programWorkout(log).title : ''}?`}
+      message={`${log ? `${fmtDate(log.t)} · Week ${log.week}. ` : ''}Its lifts are removed from your graphs and it’s no longer marked done. This can’t be undone.`}
       confirmLabel="Delete Workout"
       onConfirm={() => {
         sfx.skip()

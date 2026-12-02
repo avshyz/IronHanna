@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { PROGRAMS, type ProgramId } from '../data'
+import type { ProgramId } from '../data'
 import { ConfirmSheet } from '../components/ConfirmSheet'
-import { actions, getState, useStore } from '../store'
+import { actions, getState, programWorkout, useStore } from '../store'
 import { sfx } from './sound'
 
 /**
@@ -30,7 +30,7 @@ export function useStartWorkout(open: () => void) {
   }
 
   const week = getState().week ?? 1
-  const title = (p: { program: ProgramId; day: number } | null) => (p ? PROGRAMS[p.program].weeks[week - 1][p.day].title : '')
+  const title = (p: { program: ProgramId; day: number } | null) => (p ? programWorkout({ ...p, week }).title : '')
 
   const confirmSheet = (
     <>
@@ -51,7 +51,7 @@ export function useStartWorkout(open: () => void) {
       open={pending != null}
       onClose={() => setPending(null)}
       title="You have a workout in progress"
-      message={`${session ? PROGRAMS[session.program].weeks[session.week - 1][session.day].title : ''} isn’t finished. Starting ${title(pending)} discards it — finished exercises stay in your history.`}
+      message={`${session ? programWorkout(session).title : ''} isn’t finished. Starting ${title(pending)} discards it — finished exercises stay in your history.`}
       tone="primary"
       confirmLabel={`Start ${title(pending)}`}
       onConfirm={() => {

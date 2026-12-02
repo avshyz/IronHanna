@@ -99,6 +99,8 @@ const M: Record<string, ExerciseMeta> = {
   'SINGLE-LEG LEG EXTENSION': { equip: 'machine', muscles: ['Quads'], cue: 'One leg at a time, squeeze hard at the top.', perSide: true },
   'SINGLE-LEG LYING LEG CURL': { equip: 'machine', muscles: ['Hamstrings'], cue: 'One leg at a time, hips down, full curl.', perSide: true },
   'STANDING CALF RAISE': { equip: 'machine', muscles: ['Calves'], cue: 'All the way up on your toes, deep stretch at the bottom, no bouncing.' },
+  // not in any routine or the book's substitutes: having meta here is what makes it addable to a workout
+  'ROMAN CHAIR BACK EXTENSION': { equip: 'machine', muscles: ['Lower back', 'Glutes', 'Hamstrings'], cue: 'Hinge at the hips, round down slowly, squeeze your glutes to come up level — not past it.' },
 }
 
 const FALLBACK: ExerciseMeta = { equip: 'machine', muscles: [], cue: '' }
@@ -134,6 +136,13 @@ export function formatRest([lo, hi]: [number, number]): string {
   return `${lo}–${hi} min`
 }
 
+/** "3 × 8 reps", "3 × 30s hold", "3 × 10 reps / side". `name`: the exercise actually done, when it's a swap
+ *  (a swap keeps the sets and reps, but whether they're per side is its own) */
+export function setsReps(ex: Exercise, name = ex.name): string {
+  const amount = ex.unit === 'sec' ? `${ex.reps}s hold` : `${ex.reps} reps${metaFor(name).perSide ? ' / side' : ''}`
+  return `${ex.sets} × ${amount}`
+}
+
 /** rough session length in minutes: ~40s per set of work + average rest */
 export function estimateMinutes(w: Workout): number {
   const secs = w.exercises.reduce((acc, e) => {
@@ -155,6 +164,7 @@ const PART_OF_MUSCLE: Record<string, BodyPart> = {
   Lats: 'Back',
   'Upper back': 'Back',
   'Mid back': 'Back',
+  'Lower back': 'Back',
   Back: 'Back',
   Shoulders: 'Shoulders',
   'Front delts': 'Shoulders',
@@ -176,11 +186,12 @@ export function bodyPartOf(name: string): BodyPart {
   return PART_OF_MUSCLE[metaFor(name).muscles[0] ?? ''] ?? 'Other'
 }
 
-/** every exercise the app knows: all three routines' exercises plus the book's substitutes */
+/** every exercise the app knows: all three routines' exercises, the book's substitutes, and anything with meta */
 export const ALL_EXERCISES: string[] = (() => {
   const names = new Set<string>()
   for (const prog of Object.values(PROGRAMS)) for (const week of prog.weeks) for (const w of week) for (const e of w.exercises) names.add(e.name)
   for (const alts of Object.values(SUBS)) for (const alt of alts) names.add(alt.name)
+  for (const name of Object.keys(M)) names.add(name)
   return [...names].sort((a, b) => prettyName(a).localeCompare(prettyName(b)))
 })()
 

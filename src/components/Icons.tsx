@@ -1,11 +1,11 @@
 import { motion } from 'framer-motion'
+import { easeOut } from '../lib/motion'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import {
   ArrowDataTransferHorizontalIcon,
   DragDropVerticalIcon,
   MinusSignCircleIcon,
   Search01Icon,
-  Undo02Icon,
   BackMuscleBodyIcon,
   BicepsFlexedIcon,
   BodyPartLegIcon,
@@ -20,7 +20,6 @@ import {
   FavouriteIcon,
   FireIcon,
   InformationCircleIcon,
-  IceCubesIcon,
   SnowflakeIcon,
   PulleyIcon,
   ShoulderIcon,
@@ -58,7 +57,7 @@ export function EquipIcon({ type, size = 96, draw = false }: { type: Equipment; 
       style={{ display: 'grid' }}
       initial={{ opacity: 0, transform: 'scale(0.85)' }}
       animate={{ opacity: 1, transform: 'scale(1)' }}
-      transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+      transition={{ duration: 0.2, ease: easeOut }}
     >
       {icon}
     </motion.span>
@@ -108,19 +107,12 @@ export function IconGrip({ size = 20 }: IP) {
 export function IconRemove({ size = 20 }: IP) {
   return <HugeiconsIcon icon={MinusSignCircleIcon} size={size} strokeWidth={1.8} color="currentColor" />
 }
-/** undo a change (put the planned exercise back) */
-export function IconUndo({ size = 18 }: IP) {
-  return <HugeiconsIcon icon={Undo02Icon} size={size} strokeWidth={2} color="currentColor" />
-}
 /** convert between two units (kg ⇄ lb) */
 export function IconConvert({ size = 14 }: IP) {
   return <HugeiconsIcon icon={ArrowDataTransferHorizontalIcon} size={size} strokeWidth={2} color="currentColor" />
 }
 export const IconPencil = ({ size }: IP) => (
   <svg {...s(size)}><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg>
-)
-export const IconPin = ({ size }: IP) => (
-  <svg {...s(size)}><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3-1-5zM12 14v6" /></svg>
 )
 export const IconTrash = ({ size }: IP) => (
   <svg {...s(size)}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
@@ -172,14 +164,11 @@ export const IconGear = ({ size }: IP) => (
     <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
   </svg>
 )
-/** pause / play for the warm-up timer (Hugeicons) */
-export const IconPauseHi = ({ size = 18 }: IP) => <HugeiconsIcon icon={PauseIcon} size={size} strokeWidth={2} color="currentColor" />
+/** pause / play for the warm-up timer (Hugeicons; IconPlay below is the solid one for Start and Resume buttons) */
+export const IconPause = ({ size = 18 }: IP) => <HugeiconsIcon icon={PauseIcon} size={size} strokeWidth={2} color="currentColor" />
 export const IconPlayHi = ({ size = 18 }: IP) => <HugeiconsIcon icon={PlayIcon} size={size} strokeWidth={2} color="currentColor" />
 export const IconPlay = ({ size }: IP) => (
   <svg {...s(size)} fill="currentColor" stroke="none"><path d="M8 5.5v13l11-6.5z" /></svg>
-)
-export const IconPause = ({ size }: IP) => (
-  <svg {...s(size)} fill="currentColor" stroke="none"><rect x="6.5" y="5" width="4" height="14" rx="1.3" /><rect x="13.5" y="5" width="4" height="14" rx="1.3" /></svg>
 )
 export const IconChart = ({ size }: IP) => (
   <svg {...s(size)}><path d="M4 19h16M7 15l4-4 3 3 5-6" /></svg>
@@ -201,10 +190,6 @@ export function IconFire({ size = 16 }: IP) {
 
 export function IconHeart({ size = 16 }: IP) {
   return <HugeiconsIcon icon={FavouriteIcon} size={size} strokeWidth={2} color="currentColor" fill="currentColor" />
-}
-
-export function IconIce({ size = 16 }: IP) {
-  return <HugeiconsIcon icon={IceCubesIcon} size={size} strokeWidth={1.8} color="currentColor" />
 }
 
 export function IconSnowflake({ size = 16 }: IP) {

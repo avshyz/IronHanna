@@ -1,7 +1,9 @@
 import '@silk-hq/components/unlayered-styles.css'
 import { Sheet as Silk, SheetStack } from '@silk-hq/components'
-import { useRef, type ReactNode } from 'react'
+import { useRef, type ComponentType, type ReactNode } from 'react'
 import { debug } from '../lib/debug'
+import { isHapticSwitch } from '../lib/haptics'
+import { ownSheetOpen, Sheet, type SheetProps } from './UI'
 
 /*
  * POC: the workout drawer built on Silk (silkhq.com, free for non-commercial use) instead of our own Sheet,
@@ -14,9 +16,9 @@ import { debug } from '../lib/debug'
  *   `dismissible={false}` keeps it up when you try to close it (swipe it down, tap outside, Escape): it springs
  *   back and calls `onClose`, so the parent can ask first (unsaved edits) — like iOS's modal-in-presentation.
  */
-export const silkOn = !debug.ourSheet
+const silkOn = !debug.ourSheet
 
-type SheetProps = { open: boolean; onClose: () => void; children: ReactNode; page?: boolean; dismissible?: boolean }
+type DrawerProps = SheetProps & { dismissible?: boolean }
 
 // the receded card: Silk's numbers (0.91, nudged below the status bar), corners rounding as it goes back
 const depth = (progress: number) => Math.min(1, progress)
@@ -44,7 +46,7 @@ export function SilkDepth({ children }: { children: ReactNode }) {
 }
 
 /** A Silk bottom sheet with our Sheet's props and look (24px corners, dark). */
-export function SilkSheet({ open, onClose, children, page = false, dismissible = true }: SheetProps) {
+export function SilkSheet({ open, onClose, children, page = false, dismissible = true }: DrawerProps) {
   // A refused swipe (dismissible off) rubber-bands without reporting any travel; it only springs back
   // ('stepping' — nothing else steps here, there's one detent). So an attempt to close is: the sheet sprang
   // back and the finger had pulled a good way down. Silk may report the spring-back before or after the finger
@@ -58,9 +60,17 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
     asked.current = true
     onClose()
   }
+  /** a tap outside or Escape: let it close the sheet — unless it's to be ignored, or the sheet asks first */
+  const outside = (e: { changeDefault: (c: { dismiss: boolean }) => void }, ignore: boolean) => {
+    if (dismissible && !ignore) return
+    e.changeDefault({ dismiss: false })
+    if (!ignore) onClose()
+  }
   return (
     <Silk.Root
       license="non-commercial"
+      // a dialog to assistive tech, like our own Sheet (Silk sets no role unless asked)
+      sheetRole="dialog"
       presented={open}
       onPresentedChange={(p) => {
         if (!p) onClose()
@@ -74,18 +84,11 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
           nativeEdgeSwipePrevention
           onPresentAutoFocus={{ focus: false }}
           swipeDismissal={dismissible}
-          onClickOutside={(e) => {
-            // our haptics click a hidden switch outside the sheet (lib/haptics) — that isn't a tap outside
-            if (e.nativeEvent && !e.nativeEvent.isTrusted) return e.changeDefault({ dismiss: false })
-            if (dismissible) return
-            e.changeDefault({ dismiss: false })
-            onClose()
-          }}
-          onEscapeKeyDown={(e) => {
-            if (dismissible) return
-            e.changeDefault({ dismiss: false })
-            onClose()
-          }}
+          // our haptics click a hidden switch outside the sheet (lib/haptics) — that isn't a tap outside. The label's
+          // click is untrusted, but the switch's own click that it sets off is trusted.
+          onClickOutside={(e) => outside(e, !!e.nativeEvent && (!e.nativeEvent.isTrusted || isHapticSwitch(e.nativeEvent.target)))}
+          // one of our own sheets open over this one (swap, the picker) closes on Escape by itself; this one stays
+          onEscapeKeyDown={(e) => outside(e, ownSheetOpen())}
           onTravelStatusChange={(s) => {
             if (s !== 'stepping') return
             sprangBack.current = true
@@ -97,7 +100,7 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
           <Silk.Content className={`sheet silk-content ${page ? 'silk-page' : ''}`}>
             <Silk.BleedingBackground className="silk-bleed" />
             <div
-              className={`silk-body ${page ? 'page' : ''}`}
+              className={page ? 'sheet-page-body' : undefined}
               onTouchStart={(e) => {
                 touchY.current = e.touches[0]?.clientY ?? null
                 pulled.current = 0
@@ -116,7 +119,7 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
               <div className="silk-grabber">
                 <div className="sheet-handle" />
               </div>
-              {page ? <div className="sheet-page-body">{children}</div> : children}
+              {children}
             </div>
           </Silk.Content>
         </Silk.View>
@@ -124,3 +127,6 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
     </Silk.Root>
   )
 }
+
+/** the workout drawer and its questions: Silk's sheet, or ours with ?debug=oursheet (the POC comparison) */
+export const Drawer: ComponentType<DrawerProps> = silkOn ? SilkSheet : Sheet

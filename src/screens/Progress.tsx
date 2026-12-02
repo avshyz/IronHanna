@@ -9,8 +9,8 @@ import { DeleteWorkoutSheet } from '../components/ConfirmSheet'
 import { ChipTabs } from '../components/ChipTabs'
 import { SwipeRow } from '../components/SwipeRow'
 import { Segmented } from './Home'
-import { getState, lastProgram, pinKey, plannedWorkout, useStore, type SessionLog } from '../store'
-import { moveUI, tf } from '../lib/motion'
+import { getState, lastProgram, pinKey, plannedWorkout, programWorkout, useStore, weekDoneCount, type SessionLog } from '../store'
+import { easeOut, moveUI, tf } from '../lib/motion'
 import { fmtDate, fmtDuration, fmtWeight } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
@@ -41,8 +41,10 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
 
   // one view across routines: the target per week is the routine you're on now
   const perWeekMax = PROGRAMS[path].weeks[0].length
+  // every workout logged that week counts, doing one twice included (like the week ring)
+  const cycleStart = useStore((s) => s.cycleStart ?? {})
   const perWeek = Array.from({ length: TOTAL_WEEKS }, (_, i) =>
-    PROGRAM_IDS.reduce((n, p) => n + (completedAll[p]?.[i + 1]?.length ?? 0), 0),
+    PROGRAM_IDS.reduce((n, p) => n + weekDoneCount({ completed: completedAll, sessions, cycleStart }, p, i + 1), 0),
   )
   const allSessions = useMemo(() => sessions.slice().sort((a, b) => b.t - a.t), [sessions])
 
@@ -75,7 +77,6 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
   return (
     <Screen title="Progress" large back={{ label: 'Back', onClick: nav.back }}>
       <Segmented
-        id="ptab"
         options={[
           ['workouts', 'Workouts'],
           ['exercises', 'Exercises'],
@@ -88,7 +89,7 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
         <motion.div
           key={tab}
           initial={{ opacity: 0 }}
-          animate={{ opacity: 1, transition: { duration: 0.18, ease: [0.23, 1, 0.32, 1] } }}
+          animate={{ opacity: 1, transition: { duration: 0.18, ease: easeOut } }}
           exit={{ opacity: 0, transition: { duration: 0.1 } }}
         >
           {tab === 'workouts' ? (
@@ -125,7 +126,7 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
                   <div className="list">
                     <AnimatePresence initial={false}>
                       {allSessions.map((log) => {
-                        const w = PROGRAMS[log.program].weeks[log.week - 1][log.day]
+                        const w = programWorkout(log)
                         return (
                           <SwipeRow key={`${log.t}-${log.day}`} onDelete={() => setPendingDelete(log)} onTap={() => setPendingDelete(log)}>
                             <div className="cell">

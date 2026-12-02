@@ -2,16 +2,16 @@ import { motion, useMotionValue, useTransform } from 'framer-motion'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
-import { easeOut, rowFling, rowSettle } from '../lib/motion'
+import { easeDrawerCSS, easeOut, easeOutCSS, rowFling, rowSettle, translateX } from '../lib/motion'
 import { IconTrash } from './Icons'
 
 const W = 84
-const TONE_BG = { danger: 'var(--danger)', accent: 'var(--accent)', neutral: 'var(--surface-3)', added: 'var(--added)' } as const
+const TONE_BG = { danger: 'var(--danger)', accent: 'var(--accent)' } as const
 
 export interface SwipeAction {
   label: string
   icon?: ReactNode
-  tone: 'danger' | 'accent' | 'neutral' | 'added'
+  tone: 'danger' | 'accent'
   onPress: () => void
 }
 
@@ -26,8 +26,8 @@ const asList = (a?: SwipeAction | SwipeAction[]) => (a ? (Array.isArray(a) ? a :
 
 /**
  * iOS-style swipe row with one or more actions per side (like Mail): swipe left for `trailing`,
- * right for `leading`. Tracks the finger 1:1, opens on distance OR a flick, settles with a
- * velocity-seeded spring. Tap (without dragging) calls onTap. Wrap rows in
+ * right for `leading`. Tracks the finger 1:1, opens on distance OR a flick, and settles with a native
+ * cubic-bezier animation (one that overshoots a little after a fling). Tap (without dragging) calls onTap. Wrap rows in
  * <AnimatePresence initial={false}> so removed rows collapse out.
  * `onDelete` is shorthand for a trailing red Delete action.
  */
@@ -76,22 +76,29 @@ export function SwipeRow({
     running.current.forEach((a) => a.cancel())
     running.current = []
   }
+  /** these animations are what moves the row now — until they finish, or something else takes over */
+  const track = (anims: Animation[]) => {
+    running.current = anims
+    anims[0].onfinish = () => {
+      if (running.current === anims) running.current = []
+    }
+  }
   /** grabbing the row mid-settle: pick it up from where it visibly is */
   const interrupt = () => {
     const el = content.current
     if (!el || !running.current.length) return
-    const at = new DOMMatrixReadOnly(getComputedStyle(el).transform).m41
+    const at = translateX(el)
     stop()
     x.set(at)
   }
   // bounce only when a finger threw it (drag/fling); taps settle without overshoot
   const settle = (side: Side, velocity?: number) => {
+    interrupt()
+    const from = x.get()
     if (side !== open.current && side) haptic('select')
     open.current = side
     const to = side === 'trailing' ? -trailW : side === 'leading' ? leadW : 0
     const el = content.current
-    const from = el && running.current.length ? new DOMMatrixReadOnly(getComputedStyle(el).transform).m41 : x.get()
-    stop()
     x.set(to)
     if (!el || Math.abs(from - to) < 0.5 || typeof el.animate !== 'function') return
     const opts = velocity === undefined ? rowSettle : rowFling
@@ -99,10 +106,7 @@ export function SwipeRow({
     const { leading: l, trailing: t } = strips.current
     if (t) anims.push(t.animate([{ opacity: stripOpacity(-from, trailW) }, { opacity: stripOpacity(-to, trailW) }], opts))
     if (l) anims.push(l.animate([{ opacity: stripOpacity(from, leadW) }, { opacity: stripOpacity(to, leadW) }], opts))
-    running.current = anims
-    anims[0].onfinish = () => {
-      if (running.current === anims) running.current = []
-    }
+    track(anims)
   }
 
   // the peek: one native animation (compositor) — open to the full action, hold so it reads, settle back.
@@ -119,9 +123,9 @@ export function SwipeRow({
       const anims = [
         el.animate(
           [
-            { ...at(0), easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+            { ...at(0), easing: easeOutCSS },
             { ...at(-trailW), offset: 0.3 },
-            { ...at(-trailW), offset: 0.62, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
+            { ...at(-trailW), offset: 0.62, easing: easeDrawerCSS },
             at(0),
           ],
           opts,
@@ -131,18 +135,15 @@ export function SwipeRow({
         anims.push(
           strip.animate(
             [
-              { opacity: 0, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+              { opacity: 0, easing: easeOutCSS },
               { opacity: 1, offset: 0.3 },
-              { opacity: 1, offset: 0.62, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
+              { opacity: 1, offset: 0.62, easing: easeDrawerCSS },
               { opacity: 0 },
             ],
             opts,
           ),
         )
-      running.current = anims
-      anims[0].onfinish = () => {
-        if (running.current === anims) running.current = []
-      }
+      track(anims)
     }, 1200 * debug.slow)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps

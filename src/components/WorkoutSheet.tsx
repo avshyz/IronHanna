@@ -1,24 +1,24 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { estimateMinutes, metaFor, prettyName, PROGRAMS, type Exercise, type ProgramId } from '../data'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { formatRest, metaFor, prettyName, PROGRAMS, setsReps, type Exercise, type ProgramId } from '../data'
 import { SUBS } from '../data/subs'
 import { haptic } from '../lib/haptics'
-import { easeOut } from '../lib/motion'
+import { easeOut, easeOutCSS } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { useLastDefined } from '../lib/useLastDefined'
-import { actions, getState, pinKey, plannedWorkout, routineChanges, routineKey, useStore, type ExStatus, type RoutineEdit } from '../store'
+import { actions, changeSummary, getState, moveItem, pinKey, plannedWorkout, routineChanges, routineKey, useStore, workoutPins, type ExStatus, type RoutineEdit } from '../store'
 import { ExercisePicker } from './ExercisePicker'
 import { ConfirmSheet } from './ConfirmSheet'
-import { SilkSheet, silkOn } from './SilkSheet'
+import { Drawer } from './SilkSheet'
 import { ExIcon, VideoButton } from './ExerciseBits'
 import { IconPencil, IconPlay, IconPlus, IconRemove, IconSwap } from './Icons'
 import { SwapSheet } from './SwapSheet'
 import { Grip, ReorderList, type GripProps } from './Reorder'
-import { Btn, Collapse, MorphHeight, Sheet } from './UI'
+import { Btn, Collapse, MorphHeight, MorphLabel } from './UI'
+import { workoutSize } from './WeekRow'
 
 /** one exercise in the drawer */
-export interface SheetRow {
-  key: string
+interface SheetRow {
   /** the planned exercise (its sets, reps and rest; name = the planned name) */
   ex: Exercise
   /** the name shown — the alternative when it's swapped */
@@ -45,10 +45,8 @@ export interface WorkoutSource {
   resetText: string
   resetAll: () => void
   reorder: (from: number, to: number) => void
+  /** take out an addition (one not done yet) */
   remove: (i: number) => void
-  canRemove: (i: number) => boolean
-  /** the alternative chosen for row i (null = the planned exercise) */
-  swappedTo: (i: number) => string | null
   swap: (i: number, alt: string | null) => void
   add: (name: string) => void
   pickerSubtitle: string
@@ -64,14 +62,12 @@ export interface WorkoutSource {
 
 const fade = { duration: 0.22, ease: easeOut }
 
-// POC: the drawer and its questions in Silk's sheets (see SilkSheet); ?debug=oursheet for ours
-const Drawer: ComponentType<{ open: boolean; onClose: () => void; children: ReactNode; page?: boolean; dismissible?: boolean }> = silkOn ? SilkSheet : Sheet
-
 /**
  * One drawer for a workout: what's in it (with how-to videos) and its main button — and, behind Edit, the same
  * list to change. Editing morphs it in place: each video button turns into a drag grip, program exercises get a
- * Swap button and additions a remove button, and the main button gives way to
- * Reset All Changes · Add Exercise · Done · Cancel. Additions are violet, swaps blue.
+ * Swap button and additions a remove button, the Edit pill turns into Cancel, and the main button gives way to
+ * Add Exercise | Done (with a Reset All Changes link above them once something has changed). Additions are
+ * violet, swaps blue.
  * Home and All workouts use it for a routine's workout (useRoutineSource); a running workout uses it for its
  * overview, with the exercises' progress on the rows and Finish Workout Now instead of Start.
  */
@@ -161,19 +157,14 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
             <div className="sheet-title" style={{ flex: 1, minWidth: 0 }}>
               {src.title}
             </div>
-            {/* one pill: Edit while viewing, Cancel while editing (the labels cross-fade in place) */}
+            {/* one pill: Edit while viewing, Cancel while editing (the label morphs in place) */}
             <Btn
               className="btn btn-secondary edit-pill"
               hapticKind={null}
               onClick={editing ? cancel : startEditing}
               aria-label={editing ? 'Cancel editing' : 'Edit'}
             >
-              <span className="edit-pill-labels" aria-hidden>
-                <span className={editing ? 'off' : undefined}>
-                  <IconPencil size={14} /> Edit
-                </span>
-                <span className={editing ? undefined : 'off'}>Cancel</span>
-              </span>
+              <MorphLabel on={editing} off={{ icon: <IconPencil size={14} />, label: 'Edit' }} onState={{ label: 'Cancel' }} />
             </Btn>
           </div>
           {/* the line under the title says what you're looking at — and, while editing, what you've changed */}
@@ -202,12 +193,12 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
           {/* only the list scrolls; the title above and the buttons below stay put */}
           <div className="sheet-scroll workout-sheet-list" ref={scroller}>
             <ReorderList
-              items={rows.map((r, i) => ({ r, i }))}
-              keyOf={({ r }) => r.key}
-              labelOf={({ r }) => prettyName(r.name)}
+              items={rows}
+              keyOf={(r) => r.ex.name}
+              labelOf={(r) => prettyName(r.name)}
               style={{ ['--sep-inset' as string]: '58px' }}
               onReorder={src.reorder}
-              renderRow={({ r, i }, _j, grip) => <Row r={r} i={i} src={src} editing={editing} grip={grip} onSwap={() => setSwapAt(i)} />}
+              renderRow={(r, i, grip) => <Row r={r} i={i} src={src} editing={editing} grip={grip} onSwap={() => setSwapAt(i)} />}
             />
           </div>
 
@@ -238,34 +229,27 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
           {/* the main button ⇄ Add Exercise + Done: a quick cross-fade, the drawer's height following */}
           <MorphHeight style={{ marginTop: 12 }}>
             <AnimatePresence mode="wait" initial={false}>
-              {editing ? (
-                <motion.div
-                  key="edit"
-                  className="editor-actions"
-                  style={{ marginTop: 0 }}
-                  initial={{ opacity: 0, transform: 'scale(0.97)' }}
-                  animate={{ opacity: 1, transform: 'scale(1)' }}
-                  exit={{ opacity: 0, transform: 'scale(0.97)', transition: { duration: 0.12 } }}
-                  transition={fade}
-                >
-                  <Btn className="btn btn-secondary" onClick={() => setPicker(true)}>
-                    <IconPlus size={18} /> Add Exercise
-                  </Btn>
-                  <Btn className="btn btn-primary" hapticKind="success" onClick={done}>
-                    Done
-                  </Btn>
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="view"
-                  initial={{ opacity: 0, transform: 'scale(0.97)' }}
-                  animate={{ opacity: 1, transform: 'scale(1)' }}
-                  exit={{ opacity: 0, transform: 'scale(0.97)', transition: { duration: 0.12 } }}
-                  transition={fade}
-                >
-                  {src.viewFooter}
-                </motion.div>
-              )}
+              <motion.div
+                key={editing ? 'edit' : 'view'}
+                className={editing ? 'editor-actions' : undefined}
+                initial={{ opacity: 0, transform: 'scale(0.97)' }}
+                animate={{ opacity: 1, transform: 'scale(1)' }}
+                exit={{ opacity: 0, transform: 'scale(0.97)', transition: { duration: 0.12 } }}
+                transition={fade}
+              >
+                {editing ? (
+                  <>
+                    <Btn className="btn btn-secondary" onClick={() => setPicker(true)}>
+                      <IconPlus size={18} /> Add Exercise
+                    </Btn>
+                    <Btn className="btn btn-primary" hapticKind="success" onClick={done}>
+                      Done
+                    </Btn>
+                  </>
+                ) : (
+                  src.viewFooter
+                )}
+              </motion.div>
             </AnimatePresence>
           </MorphHeight>
         </div>
@@ -287,7 +271,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
       />
 
       {/* swap: the planned exercise, or one of the book's alternatives */}
-      <SwapSheet planned={swapRow?.ex.name ?? null} selected={swapAt != null ? src.swappedTo(swapAt) : null} onPick={pick} onClose={() => setSwapAt(null)} />
+      <SwapSheet planned={swapRow?.ex.name ?? null} selected={swapRow?.swapped ? swapRow.name : null} onPick={pick} onClose={() => setSwapAt(null)} />
 
       {/* resetting everything can't be undone from here (Cancel only covers this edit) — ask first */}
       <ConfirmSheet
@@ -349,10 +333,10 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
 function Row({ r, i, src, editing, grip, onSwap }: { r: SheetRow; i: number; src: WorkoutSource; editing: boolean; grip: GripProps; onSwap: () => void }) {
   const meta = metaFor(r.name)
   const tint = r.swapped ? 'var(--swap)' : r.added ? 'var(--added)' : undefined
-  const amount = r.ex.unit === 'sec' ? `${r.ex.reps}s hold` : `${r.ex.reps} reps${meta.perSide ? ' / side' : ''}`
   const st = r.status
   const canSwap = !r.added && !!SUBS[r.ex.name]?.length
-  const canRemove = r.added && src.canRemove(i)
+  // an addition can come out again, unless you've already done it
+  const canRemove = r.added && st !== 'done'
   const tap = !editing && src.onRowTap ? () => src.onRowTap!(i) : undefined
   const Body = tap ? 'button' : 'div'
   // the exercise changed under this row (a swap, or Reset swapping it back): the old one rolls up and out, the
@@ -367,7 +351,7 @@ function Row({ r, i, src, editing, grip, onSwap }: { r: SheetRow; i: number; src
     flash.current?.animate([{ opacity: 0 }, { opacity: tint ? 0.22 : 0.1, offset: 0.25 }, { opacity: 0 }], {
       duration: 900,
       delay: delay * 1000,
-      easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
+      easing: easeOutCSS,
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r.name])
@@ -389,7 +373,7 @@ function Row({ r, i, src, editing, grip, onSwap }: { r: SheetRow; i: number; src
                 {prettyName(r.name)}
               </span>
               <span className="cell-sub" style={{ display: 'block' }}>
-                {r.ex.sets} × {amount} · {r.ex.rest[0]}–{r.ex.rest[1]} min rest
+                {setsReps(r.ex, r.name)} · {formatRest(r.ex.rest)} rest
               </span>
             </span>
           </motion.span>
@@ -397,7 +381,7 @@ function Row({ r, i, src, editing, grip, onSwap }: { r: SheetRow; i: number; src
       </Body>
       {/* where you are (during a workout) — folds away while editing to make room */}
       {r.current && (
-        <span className="row-chip">
+        <span className="row-chip fold">
           <span>
             <span className="chip" style={{ height: 22, fontSize: 11, background: 'var(--accent-soft)', color: 'var(--accent)' }}>
               Current
@@ -408,7 +392,7 @@ function Row({ r, i, src, editing, grip, onSwap }: { r: SheetRow; i: number; src
       {/* edit mode only: remove an addition, or swap a program exercise for an alternative (blue when it's
           swapped). The slot opens from zero width, so the text makes room smoothly */}
       {(canRemove || canSwap) && (
-        <span className="row-extra" aria-hidden={!editing}>
+        <span className="row-extra fold" aria-hidden={!editing}>
           <span>
             {canRemove ? (
               <button
@@ -455,7 +439,7 @@ function Row({ r, i, src, editing, grip, onSwap }: { r: SheetRow; i: number; src
 
 /* ------------------------------------------------------------------ a workout of a routine */
 
-export type WorkoutTarget = { program: ProgramId; day: number; again?: boolean; edit?: boolean }
+export type WorkoutTarget = { program: ProgramId; day: number; again?: boolean }
 
 /**
  * The drawer's source for a workout of a routine (Home, All workouts): the workout as you'll do it, with your
@@ -471,34 +455,27 @@ export function useRoutineSource(target: WorkoutTarget | null, week: number, onS
   const s = getState()
   const w = plannedWorkout(program, week, day, s)
   const pins = s.pins ?? {}
-  const { summary } = routineChanges(program, day, s)
+  const changes = routineChanges(program, day, s)
+  const { summary } = changes
   return {
     title: w.title,
-    info: `${PROGRAMS[program].name} · Week ${week} · ${w.exercises.length} exercises · ~${estimateMinutes(w)} min`,
+    info: `${PROGRAMS[program].name} · Week ${week} · ${workoutSize(w)}`,
     rows: w.exercises.map((e, i) => {
       const alt = pins[pinKey(program, day, e.name)]
-      return { key: e.name, ex: e, name: alt ?? e.name, added: w.added[i], swapped: !!alt }
+      return { ex: e, name: alt ?? e.name, added: w.added[i], swapped: !!alt }
     }),
     summary,
-    resetText: `${w.title} goes back to the program${summary ? `: ${summary.replace('your order', 'the program’s order')} undone` : ''}.`,
+    resetText: `${w.title} goes back to the program${summary ? `: ${changeSummary(changes, 'the program’s order')} undone` : ''}.`,
     resetAll: () => actions.resetRoutine(program, day),
-    reorder: (from, to) => {
-      const names = w.exercises.map((e) => e.name)
-      const [x] = names.splice(from, 1)
-      names.splice(to, 0, x)
-      actions.setRoutineOrder(program, day, names)
-    },
+    reorder: (from, to) => actions.setRoutineOrder(program, day, moveItem(w.exercises.map((e) => e.name), from, to)),
     remove: (i) => actions.setRoutineAdded(program, day, w.exercises[i].name, false),
-    canRemove: () => true,
-    swappedTo: (i) => pins[pinKey(program, day, w.exercises[i].name)] ?? null,
     swap: (i, alt) => actions.setPin(program, day, w.exercises[i].name, alt),
     add: (name) => actions.setRoutineAdded(program, day, name, true),
     pickerSubtitle: `Added to the end of every ${w.title}. Drag it into place after.`,
     snapshot: () => {
       const st = getState()
       const routine: RoutineEdit | undefined = st.routines?.[routineKey(program, day)]
-      const prefix = `${program}|${day}|`
-      const mine = Object.fromEntries(Object.entries(st.pins ?? {}).filter(([k]) => k.startsWith(prefix)))
+      const mine = workoutPins(st.pins, program, day)
       return () => actions.restoreRoutine(program, day, routine, mine)
     },
     viewFooter: (

@@ -1,11 +1,11 @@
 import { motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import { haptic } from '../lib/haptics'
-import { easeOut, tf } from '../lib/motion'
+import { easeOut, tf, popIn } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { IconFire, IconSnowflake } from './Icons'
 import { around, Particles, type Particle } from './Particles'
-import { AMBIENT_LAG, Flicker, GLOW_LAG, Light, SplashBackdrop, useSplashTimeline } from './SplashKit'
+import { AMBIENT_LAG, ambientIn, flameIn, Flicker, GLOW_LAG, glowIn, labelIn, Light, num, numberIn, SplashBackdrop, useSplashTimeline } from './SplashKit'
 
 // The beats, in seconds.
 const FIRE_AT = 0.25 // the screen has faded; the flame pops in
@@ -96,7 +96,7 @@ export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => v
           <Light
             kind="ambient"
             animate={{ opacity: !shown ? 0 : frozen ? 0 : 0.55 }}
-            transition={!shown ? { duration: 0 } : frozen ? { duration: 0.5, ease: easeOut } : { duration: 0.9, ease: easeOut, delay: FIRE_AT }}
+            transition={!shown ? { duration: 0 } : frozen ? { duration: 0.5, ease: easeOut } : ambientIn(FIRE_AT)}
             pulse={AMBIENT_LAG}
           />
           <Light kind="ambient" cold animate={{ opacity: frozen ? 1 : 0 }} transition={frozen ? { duration: 0.9, ease: easeOut, delay: 0.2 } : { duration: 0 }} pulse={CHILL_AMBIENT} />
@@ -104,7 +104,7 @@ export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => v
           <Light
             kind="glow"
             animate={{ opacity: !shown ? 0 : frozen ? 0 : 0.6, transform: shown ? tf(0, 0, 1) : tf(0, 0, 0.5) }}
-            transition={!shown ? { duration: 0 } : frozen ? { duration: 0.45, ease: easeOut } : { duration: 0.7, ease: easeOut, delay: FIRE_AT }}
+            transition={!shown ? { duration: 0 } : frozen ? { duration: 0.45, ease: easeOut } : glowIn(FIRE_AT)}
             pulse={GLOW_LAG}
           />
           <Light
@@ -122,7 +122,7 @@ export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => v
               opacity: !shown ? 0 : frozen ? [1, 1, 1, 1, 0] : 1,
               transform: !shown ? tf(0, 0, 0.3) : frozen ? [tf(0, 0, 1, 0), tf(-5, 0, 1.03, -5), tf(5, 0, 1.03, 5), tf(-3, 0, 1, -3), tf(0, 0, 0.5, -40)] : tf(0, 0, 1),
             }}
-            transition={!shown ? { duration: 0 } : frozen ? { duration: 0.55, ease: 'easeOut', times: [0, 0.14, 0.28, 0.42, 1] } : { duration: 0.7, ease: [0.3, 1.7, 0.5, 1], delay: FIRE_AT }}
+            transition={!shown ? { duration: 0 } : frozen ? { duration: 0.55, ease: 'easeOut', times: [0, 0.14, 0.28, 0.42, 1] } : flameIn(FIRE_AT)}
           >
             <Flicker>
               <span className="streak-splash-lit">
@@ -167,9 +167,9 @@ export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => v
           initial={false}
           animate={{
             opacity: shown ? 1 : 0,
-            transform: !shown ? 'translate3d(0px, 18px, 0) scale(0.7)' : frozen ? ['translate3d(0px, 0px, 0) scale(1)', 'translate3d(0px, 0px, 0) scale(1.14)', 'translate3d(0px, 0px, 0) scale(1)'] : 'translate3d(0px, 0px, 0) scale(1)',
+            transform: !shown ? num(18, 0.7, 0.7) : frozen ? [num(0), num(0, 1.14, 1.14), num(0)] : num(0),
           }}
-          transition={!shown ? { duration: 0 } : frozen ? { duration: 0.55, ease: easeOut, delay: 0.3 } : { duration: 0.5, ease: [0.3, 1.5, 0.5, 1], delay: NUMBER_AT }}
+          transition={!shown ? { duration: 0 } : frozen ? { duration: 0.55, ease: easeOut, delay: 0.3 } : numberIn(NUMBER_AT)}
         >
           <span className="streak-splash-digits">
             <motion.span style={{ color: 'var(--fire)' }} initial={false} animate={{ opacity: frozen ? 0 : 1 }} transition={{ duration: 0.5, ease: easeOut, delay: frozen ? 0.25 : 0 }}>
@@ -184,7 +184,7 @@ export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => v
           className={`streak-splash-label lit ${frozen ? 'frozen' : ''}`}
           initial={false}
           animate={{ opacity: shown ? 1 : 0, transform: shown ? tf(0, 0) : tf(0, 10) }}
-          transition={shown ? { duration: 0.45, ease: easeOut, delay: NUMBER_AT + 0.12 } : { duration: 0 }}
+          transition={shown ? labelIn(NUMBER_AT) : { duration: 0 }}
         >
           week streak
         </motion.div>
@@ -192,7 +192,7 @@ export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => v
           className="freeze-sub"
           initial={false}
           animate={{ opacity: sub ? 1 : 0, transform: sub ? tf(0, 0, 1) : tf(0, 10, 0.9) }}
-          transition={sub ? { duration: 0.5, ease: [0.3, 1.5, 0.5, 1] } : { duration: 0 }}
+          transition={sub ? popIn : { duration: 0 }}
         >
           frozen this week
         </motion.div>

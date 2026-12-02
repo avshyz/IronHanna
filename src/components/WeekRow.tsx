@@ -1,4 +1,4 @@
-import { estimateMinutes, type ProgramId } from '../data'
+import { estimateMinutes, type ProgramId, type Workout } from '../data'
 import { getState, plannedWorkout, routineChanges, type SessionLog } from '../store'
 import { IconCheck, IconChevron, IconPlay, WorkoutIcon, type BodyFocus } from './Icons'
 
@@ -19,12 +19,11 @@ export type WeekRowData = {
   focus: BodyFocus
 }
 
-export function WeekRow({ row, onClick }: { row: WeekRowData; onClick?: () => void }) {
+/** The row's content; the SwipeRow around it handles taps. */
+export function WeekRow({ row }: { row: WeekRowData }) {
   const { state } = row
-  // inside a SwipeRow the row itself handles taps, so render a plain container
-  const Tag = onClick ? 'button' : 'div'
   return (
-    <Tag className="cell" style={{ minHeight: 58 }} onClick={onClick}>
+    <div className="cell" style={{ minHeight: 58 }}>
       <span
         className="cell-icon"
         style={{
@@ -54,13 +53,16 @@ export function WeekRow({ row, onClick }: { row: WeekRowData; onClick?: () => vo
           <IconChevron size={16} />
         </span>
       )}
-    </Tag>
+    </div>
   )
 }
+
+/** "7 exercises · ~50 min" */
+export const workoutSize = (w: Workout) => `${w.exercises.length} exercises · ~${estimateMinutes(w)} min`
 
 /** "8 exercises · ~55 min", then "· Done" — or "· edited" when you've changed this workout */
 export function plannedSub(program: ProgramId, week: number, day: number, done = false) {
   const w = plannedWorkout(program, week, day, getState())
-  const edited = routineChanges(program, day).edited
-  return `${w.exercises.length} exercises · ~${estimateMinutes(w)} min${done ? ' · Done' : edited ? ' · edited' : ''}`
+  const edited = !!routineChanges(program, day).summary
+  return `${workoutSize(w)}${done ? ' · Done' : edited ? ' · edited' : ''}`
 }

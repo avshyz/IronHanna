@@ -81,7 +81,7 @@ export function ExercisePicker({
   }
 
   return (
-    <Sheet open={open} onClose={close}>
+    <Sheet open={open} onClose={close} tall>
       <div className="picker-head" ref={head}>
         <div className="sheet-title" style={{ marginTop: 0 }}>
           {title}
