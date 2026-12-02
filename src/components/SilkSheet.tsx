@@ -1,6 +1,6 @@
 import '@silk-hq/components/unlayered-styles.css'
 import { Scroll, Sheet as Silk, SheetStack } from '@silk-hq/components'
-import { useEffect, useId, useRef, type ComponentType, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { debug } from '../lib/debug'
 import { cancelHaptics, isHapticSwitch } from '../lib/haptics'
 import { Sheet, type SheetProps } from './UI'
@@ -72,6 +72,40 @@ function restingUp(id: string, up: boolean) {
   tintStrip.hidden = upSheets.size === 0
 }
 
+/*
+ * And at the top: Safari paints the strip behind the status bar in the page's black too — a black band over the grey
+ * the app recedes onto while a page sheet is up. A thin strip fixed along the top edge makes Safari paint it to match:
+ * the grey, coming in with the page sheet's travel, and dimmed as a regular sheet's backdrop comes over it (the strip
+ * lies above every sheet, since Safari takes the topmost). Safari reads a strip's colour once, when the strip appears —
+ * later changes to it are ignored — so every step of colour is a new strip in place of the last.
+ */
+const BACKDROP = 0.5
+const travels = new Map<string, { page: boolean; progress: number }>()
+let statusStrip: HTMLDivElement | null = null
+let statusGrey = 0
+/** a sheet is this far up (`null`: it's gone) */
+function travelled(id: string, page: boolean, progress: number | null) {
+  if (progress == null) travels.delete(id)
+  else travels.set(id, { page, progress: Math.min(1, Math.max(0, progress)) })
+  let receded = 0
+  let dimmed = 0
+  travels.forEach((t) => (t.page ? (receded = Math.max(receded, t.progress)) : (dimmed = Math.max(dimmed, t.progress))))
+  // how much of the grey shows behind the status bar, in % (see .silk-status-tint)
+  const grey = Math.round(receded * (1 - BACKDROP * dimmed) * 100)
+  if (grey === statusGrey) return
+  statusGrey = grey
+  let next: HTMLDivElement | null = null
+  if (grey) {
+    next = document.createElement('div')
+    next.className = 'silk-status-tint'
+    next.setAttribute('aria-hidden', 'true')
+    next.style.setProperty('--grey', `${grey}%`)
+    if (statusStrip) statusStrip.replaceWith(next)
+    else document.body.append(next)
+  } else statusStrip?.remove()
+  statusStrip = next
+}
+
 /** A Silk bottom sheet with our Sheet's props and look (24px corners, dark, the grabber). */
 export function SilkSheet({ open, onClose, children, page = false, dismissible = true, tall = false }: AppSheetProps) {
   // Closing, it keeps showing what it had while it slides away — its owner has often already cleared what it
@@ -84,7 +118,23 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
   useEffect(() => {
     if (!open) restingUp(id, false)
   }, [open, id])
-  useEffect(() => () => restingUp(id, false), [id])
+  useEffect(
+    () => () => {
+      restingUp(id, false)
+      travelled(id, page, null)
+    },
+    [id, page],
+  )
+  // a regular sheet's list fades out at the bottom while there's more of it below (see .silk-fade): a marker at
+  // the end of what it holds, watched against the part that scrolls
+  const [moreBelow, setMoreBelow] = useState(false)
+  const watchEnd = useCallback((el: HTMLDivElement | null) => {
+    const scroller = el?.closest('.silk-scroll-content')?.parentElement
+    if (!el || !scroller || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([e]) => setMoreBelow(!e.isIntersecting), { root: scroller })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
   // A refused swipe (dismissible off) rubber-bands without reporting any travel; it only springs back
   // ('stepping' — nothing else steps here, there's one detent). So an attempt to close is: the sheet sprang
   // back and the finger had pulled a good way down. Silk may report the spring-back before or after the finger
@@ -137,6 +187,7 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
           onTravel={({ progress }) => {
             const up = progress >= 0.999
             restingUp(id, up && open)
+            travelled(id, page, progress)
             // pulling it down puts the keyboard away first (as Silk's own sheet-with-keyboard does)
             const el = document.activeElement
             if (!up && el instanceof HTMLElement && el.matches('input, textarea') && view.current?.contains(el)) el.blur()
@@ -147,6 +198,7 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
             // sheet closes as another opens (Finish Workout Now: the workout drawer out, "Are you sure?" in), Silk
             // can leave the new one marked aria-hidden from the old one's turn — up on screen, but gone for VoiceOver.
             if (s === 'idleInside') view.current?.removeAttribute('aria-hidden')
+            if (s === 'idleOutside') travelled(id, page, null)
             // A haptic pattern still playing from the tap that opened it (a nudge runs ~200ms) clicks its hidden
             // switch on and on; one click landing just as Silk settles the sheet can send it straight back out (seen
             // with reduced motion, where it's up at once — Silk skips 'entering' then). So the pattern ends where
@@ -158,8 +210,8 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
           }}
         >
           {/* a page sheet's backdrop stays clear (the black card shows on the grey behind it); it still catches the tap that closes */}
-          <Silk.Backdrop className="silk-backdrop" travelAnimation={{ opacity: page ? [0, 0] : [0, 0.5] }} />
-          <Silk.Content className={`sheet silk-content ${page ? 'silk-page' : 'silk-regular'} ${tall ? 'tall' : ''}`}>
+          <Silk.Backdrop className="silk-backdrop" travelAnimation={{ opacity: page ? [0, 0] : [0, BACKDROP] }} />
+          <Silk.Content className={`sheet silk-content ${page ? 'silk-page' : 'silk-regular'} ${tall ? 'tall' : ''} ${moreBelow ? 'more-below' : ''}`}>
             <Silk.BleedingBackground className="silk-bleed" />
             <div
               className="silk-body"
@@ -187,11 +239,17 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
                 // the part that scrolls once it's taller than the sheet can be (Silk's Scroll, which the sheet's swipe
                 // knows about). At its bottom edge a swipe up stays in the list (doesn't stretch the sheet); at its top
                 // a pull down moves the sheet. With the keyboard up, the list can scroll its end clear of it.
-                <Scroll.Root asChild>
-                  <Scroll.View className="silk-scroll" scrollGestureTrap={{ yEnd: true }}>
-                    <Scroll.Content className="silk-scroll-content">{content}</Scroll.Content>
-                  </Scroll.View>
-                </Scroll.Root>
+                <>
+                  <Scroll.Root asChild>
+                    <Scroll.View className="silk-scroll" scrollGestureTrap={{ yEnd: true }}>
+                      <Scroll.Content className="silk-scroll-content">
+                        {content}
+                        <div ref={watchEnd} className="silk-scroll-end" aria-hidden />
+                      </Scroll.Content>
+                    </Scroll.View>
+                  </Scroll.Root>
+                  <div className="silk-fade" aria-hidden />
+                </>
               )}
             </div>
           </Silk.Content>

@@ -594,6 +594,37 @@ test.describe('Home: the swipe hint', () => {
 /* ------------------------------------------------------------------ during a workout: the overview */
 
 test.describe('during a workout: the overview drawer', () => {
+  test('Safari’s bars: the strip behind the status bar takes the grey behind the app (dimmed under the picker); a long list fades out above the toolbar', async ({ page }) => {
+    const sheet = await openOverview(page, user({ session: running() }))
+    // the strip Safari colours the status bar from: how much of the grey behind the app it shows
+    const grey = () => page.locator('.silk-status-tint').evaluate((el) => (el as HTMLElement).style.getPropertyValue('--grey'))
+    await expect.poll(grey).toBe('100%')
+    // a short sheet has nothing below to fade into
+    await expect(sheet.locator('.silk-fade')).toHaveCount(0)
+
+    await startEditing(sheet)
+    await sheet.getByRole('button', { name: 'Add Exercise' }).click()
+    const picker = sheetWith(page, /Add exercise/)
+    await settled(picker)
+    // under the picker's backdrop the strip dims with the rest
+    await expect.poll(grey).toBe('50%')
+    // the picker's list runs on below the screen: its last rows fade into the sheet…
+    const fade = picker.locator('.silk-fade')
+    await expect(fade).toHaveCSS('opacity', '1')
+    // …until its end is in view
+    await listScroll(picker, 1e6)
+    await expect(fade).toHaveCSS('opacity', '0')
+
+    await page.keyboard.press('Escape')
+    await expect(picker).toHaveCount(0)
+    await expect.poll(grey).toBe('100%')
+    // and with the drawer gone, so is the strip (the status bar is the app's black again)
+    await sheet.getByRole('button', { name: 'Cancel' }).click()
+    await page.keyboard.press('Escape')
+    await noSheet(page)
+    await expect(page.locator('.silk-status-tint')).toHaveCount(0)
+  })
+
   test('reordering keeps the exercise you’re on current', async ({ page }) => {
     const sheet = await openOverview(page, user({ session: running(firstDone()) }))
     await startEditing(sheet)

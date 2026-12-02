@@ -187,6 +187,8 @@ test.describe('exercise screen', () => {
     await page.getByRole('button', { name: 'Change sets, reps and rest' }).click()
     const sheet = topSheet(page)
     await expect(sheet.getByText('Kept for every Lower Body #1.')).toBeVisible()
+    // (all of it fits: nothing fades out at the bottom)
+    await expect(sheet.locator('.silk-fade')).toHaveCSS('opacity', '0')
     await tapIn(sheet, 'More reps')
     await tapIn(sheet, 'More reps')
     await tapIn(sheet, 'Less sets')
