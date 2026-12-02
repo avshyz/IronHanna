@@ -101,7 +101,6 @@ test.describe('all workouts', () => {
     await expect(prev).toBeDisabled()
 
     await next.click()
-    await expect(page.getByRole('button', { name: 'Move on to week 3' })).toBeVisible()
     await expect.poll(() => week(page)).toBe(2)
     await next.click()
     await expect.poll(() => week(page)).toBe(3)
@@ -117,9 +116,14 @@ test.describe('all workouts', () => {
 
   test('the last week has no week after it', async ({ page }) => {
     await openPicker(page, user({ week: 7 }))
-    await page.getByRole('button', { name: 'Move on to week 8' }).click()
+    await page.getByRole('button', { name: 'Next week' }).click()
     await expect.poll(() => week(page)).toBe(8)
     await expect(page.getByRole('button', { name: 'Next week' })).toBeDisabled()
+  })
+
+  test('the week stepper is the only way to change week here — no week button at the bottom, even once the week is done', async ({ page }) => {
+    await openPicker(page, user({ completed: { upperlower: { 1: [0, 1, 2, 3] } }, sessions: thisWeek(1) }))
+    await expect(page.getByText('4/4 done')).toBeVisible()
     await expect(page.getByRole('button', { name: /move on to week|start week/i })).toHaveCount(0)
   })
 
@@ -181,21 +185,6 @@ test.describe('all workouts', () => {
     await tapIn(topSheet(page), 'Do It Again')
     await expect(page.getByText('Lower Body #1 · Week 1')).toBeVisible()
     await expect.poll(() => savedSession(page)).toMatchObject({ program: 'upperlower', week: 1, day: 0 })
-  })
-
-  test('“Move on to week 2” moves you on', async ({ page }) => {
-    await openPicker(page, user())
-    await page.getByRole('button', { name: 'Move on to week 2' }).click()
-    await expect.poll(() => week(page)).toBe(2)
-    await expect(page.getByRole('button', { name: 'Move on to week 3' })).toBeVisible()
-  })
-
-  test('a finished week offers to start the next one', async ({ page }) => {
-    await openPicker(page, user({ completed: { upperlower: { 1: [0, 1, 2, 3] } }, sessions: thisWeek(1) }))
-    await expect(page.getByText('4/4 done')).toBeVisible()
-    await page.getByRole('button', { name: 'Week 1 done — start week 2' }).click()
-    await expect.poll(() => week(page)).toBe(2)
-    await expect(page.getByRole('button', { name: 'Move on to week 3' })).toBeVisible()
   })
 
   test('back returns Home — the header button and the browser’s back', async ({ page }) => {

@@ -6,8 +6,8 @@ import { bodyFocusFor, IconBack, IconChevron, IconList } from '../components/Ico
 import { SwipeRow } from '../components/SwipeRow'
 import { plannedSub, WeekRow, type WeekRowData } from '../components/WeekRow'
 import { useRoutineSource, WorkoutSheet, type WorkoutTarget } from '../components/WorkoutSheet'
-import { Btn, Collapse, RollingNumber, Screen } from '../components/UI'
-import { actions, getState, lastProgram, useStore, weekComplete, weekDoneCount } from '../store'
+import { Collapse, RollingNumber, Screen } from '../components/UI'
+import { actions, getState, lastProgram, useStore, weekDoneCount } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
 import { useStartWorkout } from '../lib/useStartWorkout'
@@ -29,7 +29,6 @@ export function Picker({ nav }: { nav: Nav }) {
   useStore((s) => s.sessions)
   // every workout counts toward the week, doing one twice too
   const countFor = (p: ProgramId) => weekDoneCount(getState(), p, week)
-  const lastDone = recent ? weekComplete(getState(), recent, week) : false
 
   const { choose, confirmSheet } = useStartWorkout(() => nav.replace({ name: 'session' }))
   const previewSource = useRoutineSource(preview, week, choose, () => setPreview(null))
@@ -42,17 +41,7 @@ export function Picker({ nav }: { nav: Nav }) {
   }
 
   return (
-    <Screen
-      title="All Workouts"
-      back={{ label: 'Home', onClick: nav.back }}
-      bottom={
-        week < TOTAL_WEEKS ? (
-          <Btn hapticKind="heavy" className={`btn ${lastDone ? 'btn-primary' : 'btn-tinted'} btn-block`} onClick={() => changeWeek(1)}>
-            {lastDone ? `Week ${week} done — start week ${week + 1}` : `Move on to week ${week + 1}`}
-          </Btn>
-        ) : undefined
-      }
-    >
+    <Screen title="All Workouts" back={{ label: 'Home', onClick: nav.back }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '4px 0 6px' }}>
         <button
           className="icon-btn lg"
