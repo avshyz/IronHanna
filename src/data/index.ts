@@ -132,8 +132,9 @@ export function youtubeUrl(name: string): string {
   return `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`
 }
 
-export function formatRest([lo, hi]: [number, number]): string {
-  return `${lo}–${hi} min`
+/** the rest between sets, as the timer counts it: the low end of the program's range ("2 min", "30 s") */
+export function formatRest([lo]: [number, number]): string {
+  return lo < 1 ? `${Math.round(lo * 60)} s` : `${lo} min`
 }
 
 /** "3 × 8 reps", "3 × 30s hold", "3 × 10 reps / side". `name`: the exercise actually done, when it's a swap

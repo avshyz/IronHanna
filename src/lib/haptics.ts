@@ -62,3 +62,12 @@ export function haptic(kind: Kind = 'tap') {
     /* no haptics available */
   }
 }
+
+/** Stop a haptic pattern that's still playing (its later pulses). */
+export function cancelHaptics() {
+  try {
+    engine?.cancel()
+  } catch {
+    /* nothing playing */
+  }
+}

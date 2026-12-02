@@ -68,6 +68,8 @@ type Saved = {
   freezes: number[]
   routines: Record<string, { added?: string[]; order?: string[] }>
   swipeLearned?: boolean
+  /** sets / reps changed in a workout, by pinKey: each with the prescription it was changed from */
+  tweaks?: Record<string, Partial<Record<'sets' | 'reps', { plan: number; value: number }>>>
 }
 
 /** A configured user on Upper / Lower, week 1, nothing done yet (sound off so tests stay quiet). */
@@ -220,13 +222,71 @@ export async function openWorkout(page: Page, state: Json) {
 }
 
 /**
- * The sheet (drawer) on top, by its role. Both kinds of sheet are dialogs: the app's own, and Silk's (the workout
- * drawer and its questions). A closed Silk sheet stays in the page for a few seconds, but hidden from the
- * accessibility tree, so it isn't one of these.
+ * The open sheets, by their role: every sheet is a dialog (Silk's, and our own with ?debug=oursheet) — each once it
+ * has come to rest. A Silk sheet is presented a beat after the tap and then slides in; until it rests, its view says
+ * it's travelling, and a tap aimed into it then would make Playwright scroll it "into view" — which scrolls Silk's
+ * sheet away. A closed Silk sheet stays in the page for a few seconds, but hidden from the accessibility tree, so it
+ * isn't one of these.
  */
-export const topSheet = (page: Page) => page.getByRole('dialog').last()
+export const sheets = (page: Page) => page.getByRole('dialog').and(page.locator(':not([data-travelling])'))
+/** The sheet (drawer) on top, once it's at rest. */
+export const topSheet = (page: Page) => sheets(page).last()
 /** No sheet is open (the last one has finished closing). */
 export const noSheet = (page: Page) => expect(page.getByRole('dialog')).toHaveCount(0)
+
+/**
+ * Where a sheet is on screen. A Silk sheet's dialog is a full-screen view the sheet slides in; our own sheet
+ * (?debug=oursheet) is the dialog itself.
+ */
+export const sheetBox = (sheet: Locator) =>
+  sheet.evaluate((el) => {
+    const r = (el.matches('.sheet') ? el : el.querySelector('.sheet') ?? el).getBoundingClientRect()
+    return { x: r.x, y: r.y, width: r.width, height: r.height }
+  })
+
+/**
+ * Wait for a sheet to come to rest: its slide-in (a Silk sheet starts a beat after the tap), and every animation
+ * and transition inside it (rows morphing between view and edit) — then until it has stayed put, all of it on
+ * screen, for a couple of frames. Do this before tapping into a sheet that has just opened or changed size: a
+ * Silk sheet's place on screen is a scroll position, so Playwright scrolling a button "into view" while the
+ * sheet is still moving would move the sheet itself.
+ */
+export async function settled(l: Locator) {
+  await l.evaluate(async (el) => {
+    const sheet = el.matches('.sheet') ? el : el.querySelector('.sheet') ?? el
+    let last = ''
+    for (let same = 0, i = 0; same < 2 && i < 240; i++) {
+      await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null)))
+      await new Promise(requestAnimationFrame)
+      const r = sheet.getBoundingClientRect()
+      const at = `${r.x},${r.y},${r.width},${r.height}`
+      same = at === last && r.top >= 0 && r.bottom <= innerHeight + 1 ? same + 1 : 0
+      last = at
+    }
+  })
+}
+
+/**
+ * Tap a button in a sheet once the sheet is still (once it has slid in, and after a tap that changed it: a stepper's
+ * undo popping in), as a finger would: a tap on its middle. Not Playwright's click, which first scrolls the button
+ * "into view" — and a Silk sheet's place on screen is a scroll, so that scroll now and then swipes the sheet away
+ * (see `settled`). A button that isn't on screen still gets Playwright's click.
+ */
+export async function tapIn(sheet: Locator, name: string | RegExp) {
+  await settled(sheet)
+  const button = sheet.getByRole('button', { name })
+  await expect(button).toBeVisible()
+  const b = (await button.boundingBox())!
+  const view = sheet.page().viewportSize()!
+  if (b.y < 0 || b.y + b.height > view.height) return button.click()
+  await sheet.page().mouse.click(b.x + b.width / 2, b.y + b.height / 2)
+}
+
+/** a real tap outside a sheet: halfway between the top of the screen and the sheet's top edge */
+export async function tapAbove(page: Page, sheet: Locator) {
+  const b = await sheetBox(sheet)
+  await page.mouse.click(b.x + b.width / 2, b.y / 2)
+}
 
 /**
  * While a page sheet (the workout drawer) is up, the app behind it recedes: it scales back into a card. Once the
@@ -236,6 +296,18 @@ export async function appRecedes(page: Page, receded = true) {
   const scale = () => page.locator('.app').evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a)
   if (receded) await expect.poll(scale).toBeLessThan(0.95)
   else await expect.poll(scale).toBe(1)
+}
+
+/** the receded app is a black card, nothing laid over it, on the grey behind the app */
+export async function cardOnGrey(page: Page) {
+  const look = () =>
+    page.locator('.app').evaluate((el) => ({
+      card: getComputedStyle(el).backgroundColor,
+      over: getComputedStyle(el, '::after').content,
+      behind: getComputedStyle(document.getElementById('root')!).backgroundColor,
+      washes: document.querySelectorAll('.silk-wash').length,
+    }))
+  expect(await look()).toEqual({ card: 'rgb(0, 0, 0)', over: 'none', behind: 'rgb(36, 36, 38)', washes: 0 })
 }
 
 /* ------------------------------------------------------------------ gestures */

@@ -94,7 +94,9 @@ browser, not a bug to chase.
 ### 4. Does it look right? — slow motion
 
 `?debug=slow` plays every Web Animations animation 5× slower. Timers that sequence animations must multiply
-by `debug.slow` to stay in step. A screenshot takes about 0.4s, so real-speed animations are over before the
+by `debug.slow` to stay in step. It stretches each animation's duration and delay when it's created; it must
+never set `playbackRate`, because WebKit then runs the animation on the main thread (the `waapi-playback-rate`
+row), and `?debug=freeze,slow` would report every animation as frozen. A screenshot takes about 0.4s, so real-speed animations are over before the
 second frame; slow motion gives 5–10 usable frames.
 
 ## Capturing frames

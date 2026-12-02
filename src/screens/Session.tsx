@@ -1,22 +1,24 @@
 import { AnimatePresence, motion, type Variants } from 'framer-motion'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { metaFor, prettyName, setsReps, type Exercise } from '../data'
 import { SUBS } from '../data/subs'
 import { IconClose, IconConvert, IconFire, IconInfo, IconList, IconNext, IconPause, IconPencil, IconPlayHi, IconRewind, IconSkip, IconSwap } from '../components/Icons'
 import { WorkoutSheet, type WorkoutSource } from '../components/WorkoutSheet'
+import { ExerciseTweakSheet } from '../components/ExerciseTweakSheet'
 import { ConfirmSheet } from '../components/ConfirmSheet'
 import { ExIcon, VideoButton } from '../components/ExerciseBits'
 import { SwapSheet } from '../components/SwapSheet'
 import { useLastDefined } from '../lib/useLastDefined'
 import { RestButton, RestTrack, useRestClock } from '../components/RestTimer'
-import { Btn, Collapse, MorphLabel, RollingNumber, Screen, Sheet } from '../components/UI'
-import { actions, changeSummary, doneAs, getState, isNaturalOrder, pinKey, plannedWorkout, programWorkout, sessionExercises, useStore, weekComplete, type ExStatus } from '../store'
+import { AppSheet } from '../components/SilkSheet'
+import { Btn, Collapse, MorphLabel, MorphText, RollingNumber, Screen, useFollowNumber } from '../components/UI'
+import { actions, changeSummary, doneAs, getState, isNaturalOrder, pinKey, plannedWorkout, programWorkout, ofWorkout, sessionExercises, tweaked, useStore, weekComplete, type ExStatus, type TweakField } from '../store'
 import { fmtWeight, mmss } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { sfx, unlockAudio } from '../lib/sound'
 import { useWakeLock } from '../lib/wakeLock'
-import { easeOut, easeOutCSS, moveUI, translateX } from '../lib/motion'
+import { easeOut, moveUI } from '../lib/motion'
 
 /** what's coming after the current exercise */
 type NextUp = { ex: Exercise; i: number; skipped: boolean; swapped: boolean; added: boolean }
@@ -57,6 +59,7 @@ export function SessionScreen({
   // "Swapped from …" shows only right after you swap by hand — not for pinned swaps applied at start
   const [freshSwaps, setFreshSwaps] = useState<Set<string>>(() => new Set(initialFreshSwaps))
   const pins = useStore((s) => s.pins ?? {})
+  const tweaks = useStore((s) => s.tweaks)
   useWakeLock(!!live)
   // rest keeps running across exercises; it clears itself a moment after hitting zero
   const clock = useRestClock(ses?.restEndsAt ?? null, ses?.restTotal ?? 0, () => actions.patchSession({ restEndsAt: null }))
@@ -79,8 +82,12 @@ export function SessionScreen({
   const list = sessionExercises(ses)
   const n = list.length
   const idx = ses.current
-  // the exercise as actually performed (a swap keeps sets, reps and rest)
-  const exAt = (i: number): Exercise => ({ ...list[i], name: doneAs(ses, list[i].name, i) })
+  // the exercise as actually performed (a swap keeps sets, reps and rest), with the sets and reps you've set for it
+  // in this workout
+  const exAt = (i: number): Exercise => {
+    const name = doneAs(ses, list[i].name, i)
+    return tweaked({ tweaks }, { ...list[i], name }, pinKey(ses.program, ses.day, name))
+  }
   const addedAt = (i: number) => !!ses.added?.[i]
   const planned = list[idx]
   // the substitute always done instead of this one in this workout (a pinned swap), if any
@@ -185,15 +192,18 @@ export function SessionScreen({
   })()
 
   // what's different from the program — exactly what the rows show (added in violet, swapped in blue),
-  // whether it came from your routine or from today. Exercises you've done stay as done, so they don't count.
+  // whether it came from your routine or from today. An addition you've done stays (it's in your history), so it
+  // doesn't count; a swap counts even on a done exercise — Reset puts the program's exercise back there too.
   const base = workout.exercises.map((e) => e.name)
   const names = list.map((e) => e.name)
   const open = (i: number) => ses.status[i] !== 'done'
   const today = {
     added: list.filter((e, i) => open(i) && !base.includes(e.name)).length,
-    swapped: list.filter((_, i) => open(i) && !!ses.swaps?.[i]).length,
+    swapped: list.filter((_, i) => !!ses.swaps?.[i]).length,
     // the natural order is the program's, then the additions: anything else is a new order (what saving stores)
     reordered: !isNaturalOrder(names, base),
+    // sets, reps or rest changed (kept for this workout; Reset puts the program's back too)
+    adjusted: Object.keys(ofWorkout(tweaks, ses.program, ses.day)).length,
   }
   const todaySummary = changeSummary(today, 'new order')
   // does today's workout differ from your routine (its exercises, their order, its swaps)? Only then is there
@@ -209,28 +219,24 @@ export function SessionScreen({
   const overview: WorkoutSource = {
     title: workout.title,
     info: `${ses.status.filter((st) => st === 'done').length} of ${n} done · Week ${ses.week}`,
-    rows: list.map((e, i) => ({ ex: e, name: exAt(i).name, added: addedAt(i), swapped: exAt(i).name !== e.name, status: ses.status[i], current: i === idx })),
+    rows: list.map((e, i) => ({ ex: { ...exAt(i), name: e.name }, plan: e, name: exAt(i).name, added: addedAt(i), swapped: exAt(i).name !== e.name, status: ses.status[i], current: i === idx })),
     summary: todaySummary,
-    resetText: `Today’s ${workout.title} goes back to the program${todaySummary ? `: ${changeSummary(today, 'the order')} undone` : ''}. Exercises you’ve done stay.`,
     resetAll: actions.resetSession,
     reorder: actions.reorderSession,
     remove: actions.removeFromSession,
     swap: actions.swapExercise,
     // a picked exercise goes to the end of today's workout; you can drag it into place
     add: actions.addToSession,
+    tweak: (i, field, plan, value) => actions.tweak(ses.program, ses.day, exAt(i).name, field, plan, value),
     pickerSubtitle: `Goes to the end of today’s ${workout.title}. Drag it into place after.`,
     snapshot: () => {
       const st = getState()
-      const snap = { session: st.session, routines: st.routines, pins: st.pins }
+      const snap = { session: st.session, routines: st.routines, pins: st.pins, tweaks: st.tweaks }
       return () => actions.restoreSessionEdit(snap)
     },
     saveForGood: differsFromRoutine ? actions.saveSessionToRoutine : undefined,
     onRowTap: jumpTo,
-    viewFooter: (
-      <Btn className="btn btn-tinted btn-block" onClick={requestFinish}>
-        Finish Workout Now
-      </Btn>
-    ),
+    main: { label: 'Finish Workout Now', onClick: requestFinish, tinted: true },
   }
 
   const swapTo = (name: string | null) => {
@@ -381,6 +387,9 @@ export function SessionScreen({
           >
             <ExerciseCard
               ex={ex}
+              plan={planned}
+              onTweak={(field, plan, value) => actions.tweak(ses.program, ses.day, ex.name, field, plan, value)}
+              workoutTitle={workout.title}
               wasSkipped={ses.status[idx] === 'skipped'}
               sessionStart={ses.startedAt}
               nextUp={nextUp}
@@ -425,7 +434,7 @@ export function SessionScreen({
       <WorkoutSheet open={sheet === 'overview'} onClose={() => setSheet(null)} source={overview} />
 
       {/* everything done or skipped */}
-      <Sheet open={sheet === 'end'} onClose={() => setSheet(null)}>
+      <AppSheet open={sheet === 'end'} onClose={() => setSheet(null)}>
         <div className="stack gap-16" style={{ alignItems: 'center', textAlign: 'center', padding: '8px 4px 0' }}>
           <motion.div
             initial={{ transform: 'scale(0.9)', opacity: 0 }}
@@ -463,7 +472,7 @@ export function SessionScreen({
             </Btn>
           </div>
         </div>
-      </Sheet>
+      </AppSheet>
 
       {/* machine taken? swap for one of the book's alternatives, or skip */}
       <SwapSheet
@@ -675,6 +684,9 @@ function WarmUp({ sec, finished, paused, first, firstAdded, firstSwapped }: { se
 
 function ExerciseCard({
   ex,
+  plan: plannedEx,
+  onTweak: tweak,
+  workoutTitle,
   wasSkipped,
   sessionStart,
   nextUp,
@@ -693,6 +705,11 @@ function ExerciseCard({
   added?: boolean
 
   ex: Exercise
+  /** the program's prescription for it (what changing sets or reps is measured against) */
+  plan: Exercise
+  onTweak: (field: TweakField, plan: number, value: number) => void
+  /** the workout's title (where a change to sets, reps or rest applies) */
+  workoutTitle: string
   wasSkipped: boolean
   sessionStart: number
   nextUp: NextUp | null
@@ -709,6 +726,7 @@ function ExerciseCard({
 }) {
   const backExt = !!swappedFrom && !!SUBS[swappedFrom]?.find((a) => a.name === ex.name)?.backExt
   const meta = metaFor(ex.name)
+  const [editStats, setEditStats] = useState(false)
   const history = useStore((s) => s.history)
   const unit = useStore((s) => s.unit)
   const past = useMemo(() => history.filter((h) => h.ex === ex.name && h.t < sessionStart && h.weight), [history, ex.name, sessionStart])
@@ -739,26 +757,32 @@ function ExerciseCard({
         <VideoButton name={ex.name} iconSize={24} />
       </div>
 
-      <div className="stats-row">
+      {/* sets, reps and rest: tap to change them for this workout (a changed one shows in lime) */}
+      <Btn className="stats-row stats-edit" press={0.98} hapticKind="tap" onClick={() => setEditStats(true)} aria-label="Change sets, reps and rest">
         <div className="stats-cell">
-          <div className="stats-value">{ex.sets}</div>
+          <div className={`stats-value ${ex.sets !== plannedEx.sets ? 'stat-changed' : ''}`}>{ex.sets}</div>
           <div className="stat-label">Sets</div>
         </div>
         <div className="stats-cell">
-          <div className="stats-value">
+          <div className={`stats-value ${ex.reps !== plannedEx.reps ? 'stat-changed' : ''}`}>
             {ex.reps}
             {ex.unit === 'sec' && <span className="stat-unit">s</span>}
           </div>
           <div className="stat-label">{ex.unit === 'sec' ? 'Hold' : meta.perSide ? 'Reps / side' : 'Reps'}</div>
         </div>
         <div className="stats-cell">
-          <div className="stats-value">
-            {ex.rest[0]}–{ex.rest[1]}
-            <span className="stat-unit">min</span>
+          <div className={`stats-value ${ex.rest[0] !== plannedEx.rest[0] ? 'stat-changed' : ''}`}>
+            {ex.rest[0] < 1 ? ex.rest[0] * 60 : ex.rest[0]}
+            <MorphText text={ex.rest[0] < 1 ? 's' : 'min'} sizer="min" className="stat-unit" />
           </div>
           <div className="stat-label">Rest</div>
         </div>
-      </div>
+        <span className="stats-edit-mark" aria-hidden>
+          <IconPencil size={11} />
+          <span>Edit</span>
+        </span>
+      </Btn>
+      <ExerciseTweakSheet open={editStats} onClose={() => setEditStats(false)} ex={ex} plan={plannedEx} workout={workoutTitle} onTweak={tweak} />
 
       <AnimatePresence initial={false}>
         {showNote && (swappedFrom || pinnedAlt) && (
@@ -921,48 +945,6 @@ const placeholderVariants: Variants = {
   exit: { opacity: 0, transform: FIG_REST, transition: { duration: 0.15, ease: easeOut } },
 }
 
-/** kg ⇄ lb letters: each old letter shrinks, blurs and fades while the new one grows in over it, one after the other */
-const unitLetter: Variants = {
-  from: { opacity: 0, transform: 'scale(0.5)', filter: 'blur(3px)' },
-  to: (i: number) => ({ opacity: 1, transform: 'scale(1)', filter: 'blur(0px)', transition: { duration: 0.3, ease: easeOut, delay: 0.05 + i * 0.04 } }),
-  gone: (i: number) => ({ opacity: 0, transform: 'scale(0.5)', filter: 'blur(3px)', transition: { duration: 0.2, ease: easeOut, delay: i * 0.04 } }),
-}
-
-/**
- * The unit label. Switching units morphs it in place, letter by letter. (Blur is fine here: WebKit runs a
- * cubic-bezier `filter` animation on the compositor — dev-tools/accel-test.html rows 15–16 — and these are two
- * small letters.) Both units share one grid cell with a hidden "kg" sizer, so the label's width never changes
- * and the number next to it never shifts.
- */
-function UnitMorph({ unit, color }: { unit: string; color: string }) {
-  return (
-    <span className="stepper-unit" style={{ display: 'inline-grid' }}>
-      <span aria-hidden style={{ gridArea: '1 / 1', visibility: 'hidden' }}>
-        kg
-      </span>
-      <AnimatePresence initial={false}>
-        <motion.span key={unit} initial="from" animate="to" exit="gone" style={{ gridArea: '1 / 1', display: 'flex', color }}>
-          {[...unit].map((ch, i) => (
-            <motion.span key={i} custom={i} variants={unitLetter} style={{ display: 'inline-block' }}>
-              {ch}
-            </motion.span>
-          ))}
-        </motion.span>
-      </AnimatePresence>
-    </span>
-  )
-}
-
-/** how the unit and the ≈ follow the number's edges when it gets wider or narrower — in step with its roll */
-const FOLLOW = { duration: 320, easing: easeOutCSS } as const
-/** start `el` `from` px away from where layout just put it (plus wherever it was mid-glide) and let it settle */
-function glide(el: HTMLElement | null | undefined, from: number) {
-  if (!el) return
-  const at = translateX(el)
-  el.getAnimations().forEach((a) => a.cancel())
-  el.animate([{ transform: `translate3d(${at + from}px, 0, 0)` }, { transform: 'translate3d(0px, 0, 0)' }], FOLLOW)
-}
-
 /**
  * ≈ number unit, on one baseline, centred in the field.
  * Nothing jumps sideways when the number changes width (97.5 → 100, or 47.5 kg → 104.5 lb): the leaving number
@@ -971,18 +953,7 @@ function glide(el: HTMLElement | null | undefined, from: number) {
  */
 function WeightFigure({ text, unit, alt }: { text: string; unit: string; alt: boolean }) {
   const row = useRef<HTMLSpanElement>(null)
-  const lastWidth = useRef<number | null>(null)
-  useLayoutEffect(() => {
-    const el = row.current
-    const num = el?.querySelector<HTMLElement>('.stepper-number')
-    if (!el || !num) return
-    const w = num.offsetWidth
-    const dw = lastWidth.current == null ? 0 : w - lastWidth.current
-    lastWidth.current = w
-    if (!dw) return
-    glide(el.querySelector<HTMLElement>('.stepper-unit'), -dw / 2)
-    glide(el.querySelector<HTMLElement>('.stepper-approx'), dw / 2)
-  }, [text])
+  useFollowNumber(row, text, { number: '.stepper-number', after: '.stepper-unit', before: '.stepper-approx' })
   return (
     <span ref={row} className="stepper-row">
       {/* ≈ hangs to the left of the number (zero width in the row): it arrives a beat after the number starts
@@ -1002,7 +973,7 @@ function WeightFigure({ text, unit, alt }: { text: string; unit: string; alt: bo
         )}
       </AnimatePresence>
       <RollingNumber value={text} className="stepper-number" clip={false} travel={110} duration={0.32} centerExit />
-      <UnitMorph unit={unit} color={alt ? 'var(--swap)' : 'var(--muted)'} />
+      <MorphText text={unit} sizer="kg" className="stepper-unit" color={alt ? 'var(--swap)' : 'var(--muted)'} />
     </span>
   )
 }

@@ -88,7 +88,18 @@ export interface State {
   routines: Record<string, RoutineEdit>
   /** you've swiped a workout row open at least once — Home stops showing how */
   swipeLearned?: boolean
+  /** sets and reps you've changed in a workout: pinKey(program, day, exercise as done — a swap is its own) */
+  tweaks?: Record<string, Tweaks>
 }
+
+/**
+ * Sets or reps changed for an exercise in one workout (Lower Body #1, every week of it — not the exercise
+ * everywhere). Each keeps the prescription it was changed from: it applies while the program still prescribes
+ * that, so when a later week moves the exercise on, the program's new numbers win.
+ */
+export type Tweaks = Partial<Record<TweakField, { plan: number; value: number }>>
+/** what can be changed: sets, reps, and rest (by its lower bound — the range keeps its width) */
+export type TweakField = 'sets' | 'reps' | 'rest'
 
 /** How you've changed one workout of a routine. Swaps are kept separately, in `pins`. */
 export interface RoutineEdit {
@@ -213,10 +224,7 @@ export function isNaturalOrder(names: string[], programNames: string[]) {
 }
 
 /** the pinned swaps of one workout — or, with `mine = false`, those of every other workout */
-export function workoutPins(pins: Record<string, string> | undefined, program: ProgramId, day: number, mine = true) {
-  const prefix = pinKey(program, day, '')
-  return Object.fromEntries(Object.entries(pins ?? {}).filter(([k]) => k.startsWith(prefix) === mine))
-}
+export const workoutPins = (pins: Record<string, string> | undefined, program: ProgramId, day: number, mine = true) => ofWorkout(pins, program, day, mine)
 
 /**
  * A workout as you'll do it: the program's exercises for that week plus your additions, in your order.
@@ -272,15 +280,37 @@ function putKey<T>(rec: Record<string, T> | undefined, key: string, value?: T) {
   return next
 }
 
+/** the exercise with the sets and reps you've changed for it in this workout (`key`: its pinKey, as done) */
+export function tweaked<E extends Exercise>(s: Pick<State, 'tweaks'>, ex: E, key: string): E {
+  const t = s.tweaks?.[key]
+  if (!t) return ex
+  const pick = (k: TweakField, plan: number) => (t[k] && t[k]!.plan === plan ? t[k]!.value : plan)
+  const rest = pick('rest', ex.rest[0])
+  return { ...ex, sets: pick('sets', ex.sets), reps: pick('reps', ex.reps), rest: [rest, rest + ex.rest[1] - ex.rest[0]] }
+}
+
+/** a workout's entries in a record keyed by pinKey (its pinned swaps, its tweaks) — or, with `mine` false, the others */
+export function ofWorkout<T>(rec: Record<string, T> | undefined, program: ProgramId, day: number, mine = true): Record<string, T> {
+  const prefix = pinKey(program, day, '')
+  return Object.fromEntries(Object.entries(rec ?? {}).filter(([k]) => k.startsWith(prefix) === mine))
+}
+
 /** "2 added · 1 swapped · your order" — what's been changed, for the line under a workout's title */
-export function changeSummary(c: { added: number; swapped: number; reordered: boolean }, orderLabel = 'your order') {
-  return [c.added ? `${c.added} added` : '', c.swapped ? `${c.swapped} swapped` : '', c.reordered ? orderLabel : ''].filter(Boolean).join(' · ')
+export function changeSummary(c: { added: number; swapped: number; reordered: boolean; adjusted?: number }, orderLabel = 'your order') {
+  return [c.added ? `${c.added} added` : '', c.swapped ? `${c.swapped} swapped` : '', c.adjusted ? `${c.adjusted} adjusted` : '', c.reordered ? orderLabel : '']
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** has this workout been changed from the program (added, reordered or swapped)? */
 export function routineChanges(program: ProgramId, day: number, s: State = state) {
   const edit = s.routines?.[routineKey(program, day)]
-  const c = { added: edit?.added?.length ?? 0, reordered: !!edit?.order?.length, swapped: Object.keys(workoutPins(s.pins, program, day)).length }
+  const c = {
+    added: edit?.added?.length ?? 0,
+    reordered: !!edit?.order?.length,
+    swapped: Object.keys(workoutPins(s.pins, program, day)).length,
+    adjusted: Object.keys(ofWorkout(s.tweaks, program, day)).length,
+  }
   return { ...c, summary: changeSummary(c) }
 }
 
@@ -298,6 +328,15 @@ export const actions = {
   },
   learnSwipe() {
     if (!getState().swipeLearned) setState({ swipeLearned: true })
+  },
+  /** change an exercise's sets or reps in a workout from the program's `plan` (back to `plan` drops the change) */
+  tweak(program: ProgramId, day: number, name: string, field: TweakField, plan: number, value: number) {
+    setState((s) => {
+      const key = pinKey(program, day, name)
+      const t: Tweaks = { ...s.tweaks?.[key], [field]: value === plan ? undefined : { plan, value } }
+      for (const k of Object.keys(t) as TweakField[]) if (!t[k]) delete t[k]
+      return { tweaks: putKey(s.tweaks, key, Object.keys(t).length ? t : undefined) }
+    })
   },
   setWeight(name: string, w: number) {
     setState((s) => ({ weights: { ...s.weights, [name]: Math.max(0, Math.round(w * 100) / 100) } }))
@@ -353,8 +392,9 @@ export const actions = {
       const ses = s.session
       if (!ses) return {}
       const planned = sessionExercises(ses)[idx]
-      // log under the exercise actually performed (a swap keeps sets/reps/rest)
-      const ex = { ...planned, name: doneAs(ses, planned.name, idx) }
+      // log under the exercise actually performed (a swap keeps sets/reps/rest), with your sets and reps
+      const name = doneAs(ses, planned.name, idx)
+      const ex = tweaked(s, { ...planned, name }, pinKey(ses.program, ses.day, name))
       const status = ses.status.slice()
       const wasDone = status[idx] === 'done'
       status[idx] = 'done'
@@ -496,9 +536,10 @@ export const actions = {
   },
 
   /**
-   * Today's workout back to the program: its own exercises in its order, no swaps and no additions — except
-   * what you've already done, which stays as done (additions at the end). Progress on each exercise moves with
-   * it. (The routine isn't touched; Done then asks whether this is for every workout or just today's.)
+   * Today's workout back to the program: its own exercises in its order, no swaps (done ones included), no additions
+   * and the program's sets, reps and rest (for this workout) — except additions you've already done, which stay
+   * (at the end). Done exercises stay done, and progress on each exercise moves with it; the history keeps what
+   * you actually did. (The routine isn't touched; Done then asks whether this is for every workout or just today's.)
    */
   resetSession() {
     setState((s) => {
@@ -511,13 +552,15 @@ export const actions = {
       const curName = list[ses.current]?.name
       const current = Math.max(0, keep.findIndex((k) => k.e.name === curName))
       return {
+        // the program's sets, reps and rest too
+        tweaks: ofWorkout(s.tweaks, ses.program, ses.day, false),
         session: {
           ...ses,
           exercises: keep.map((k) => (k.i != null ? list[k.i] : k.e)),
           added: keep.map((k) => k.added),
           status: keep.map((k) => (k.i != null ? ses.status[k.i] : 'pending')),
           setsDone: keep.map((k) => (k.i != null ? ses.setsDone[k.i] : 0)),
-          swaps: keep.map((k) => (k.i != null && ses.status[k.i] === 'done' ? (ses.swaps?.[k.i] ?? null) : null)),
+          swaps: keep.map(() => null),
           current,
         },
       }
@@ -546,7 +589,7 @@ export const actions = {
   },
 
   /** put the running workout, the routine edits and the pins back as they were (Cancel in edit mode) */
-  restoreSessionEdit(snap: { session: Session | null; routines: State['routines']; pins: State['pins'] }) {
+  restoreSessionEdit(snap: { session: Session | null; routines: State['routines']; pins: State['pins']; tweaks: State['tweaks'] }) {
     setState(snap)
   },
 
@@ -572,14 +615,15 @@ export const actions = {
   },
 
   /** put this workout's edits and pinned swaps back to an earlier snapshot */
-  restoreRoutine(program: ProgramId, day: number, routine: RoutineEdit | undefined, pins: Record<string, string>) {
+  restoreRoutine(program: ProgramId, day: number, routine: RoutineEdit | undefined, pins: Record<string, string>, tweaks: Record<string, Tweaks> = {}) {
     setState((s) => ({
       routines: putKey(s.routines, routineKey(program, day), routine),
       pins: { ...workoutPins(s.pins, program, day, false), ...pins },
+      tweaks: { ...ofWorkout(s.tweaks, program, day, false), ...tweaks },
     }))
   },
 
-  /** back to the program: no additions, the book's order, no pinned swaps in this workout */
+  /** back to the program: no additions, the book's order, no pinned swaps or changed sets/reps/rest in this workout */
   resetRoutine(program: ProgramId, day: number) {
     actions.restoreRoutine(program, day, undefined, {})
   },

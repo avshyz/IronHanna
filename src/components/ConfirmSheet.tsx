@@ -1,15 +1,15 @@
-import type { ComponentType, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { fmtDate } from '../lib/format'
 import type { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
 import { actions, programWorkout, type SessionLog } from '../store'
-import { Btn, Sheet, type SheetProps } from './UI'
+import { AppSheet } from './SilkSheet'
+import { Btn } from './UI'
 
 /**
  * An iOS-style question in a sheet: a title and a line of explanation, the main button, and a second one
  * (Cancel unless you say otherwise). `small` is the quieter action-sheet header (Discard). `alt` adds a third
- * choice between the two; `cancelTone="danger"` makes the last one destructive (Discard Changes). `sheet` swaps the
- * drawer it opens in (the Silk POC).
+ * choice between the two; `cancelTone="danger"` makes the last one destructive (Discard Changes).
  */
 export function ConfirmSheet({
   open,
@@ -25,7 +25,6 @@ export function ConfirmSheet({
   small = false,
   alt,
   cancelTone = 'secondary',
-  sheet: SheetC = Sheet,
 }: {
   open: boolean
   onClose: () => void
@@ -40,10 +39,9 @@ export function ConfirmSheet({
   small?: boolean
   alt?: { label: ReactNode; onClick: () => void }
   cancelTone?: 'secondary' | 'danger'
-  sheet?: ComponentType<SheetProps>
 }) {
   return (
-    <SheetC open={open} onClose={onClose}>
+    <AppSheet open={open} onClose={onClose}>
       <div className="stack gap-8">
         <div className="list center" style={{ padding: small ? '14px 16px' : 16 }}>
           <div style={small ? { fontSize: 13, fontWeight: 600, color: 'var(--muted)' } : { fontSize: 17, fontWeight: 600 }}>{title}</div>
@@ -65,7 +63,7 @@ export function ConfirmSheet({
           {cancelLabel}
         </Btn>
       </div>
-    </SheetC>
+    </AppSheet>
   )
 }
 

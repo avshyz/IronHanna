@@ -1,24 +1,34 @@
 import '@silk-hq/components/unlayered-styles.css'
-import { Sheet as Silk, SheetStack } from '@silk-hq/components'
-import { useRef, type ComponentType, type ReactNode } from 'react'
+import { Scroll, Sheet as Silk, SheetStack } from '@silk-hq/components'
+import { useEffect, useId, useRef, type ComponentType, type ReactNode } from 'react'
 import { debug } from '../lib/debug'
-import { isHapticSwitch } from '../lib/haptics'
-import { ownSheetOpen, Sheet, type SheetProps } from './UI'
+import { cancelHaptics, isHapticSwitch } from '../lib/haptics'
+import { Sheet, type SheetProps } from './UI'
 
 /*
- * POC: the workout drawer built on Silk (silkhq.com, free for non-commercial use) instead of our own Sheet,
- * to compare the two. Everything Silk-specific lives in this file; `?debug=oursheet` switches back to ours.
+ * Every bottom sheet in the app is Silk's (silkhq.com, free for non-commercial use): use `AppSheet`. Everything
+ * Silk-specific lives in this file; `?debug=oursheet` switches every sheet back to our own hand-built one (UI's
+ * Sheet), to compare the two.
  *
- * - SilkDepth wraps the app. While a page sheet is up, Silk scales the app back into a rounded, grey-washed
- *   card behind it, driven by the sheet's travel — the swipe as well as the open/close springs.
- * - SilkSheet has our Sheet's props: `page` is the nearly full-height sheet with depth, otherwise it's a
- *   regular bottom sheet over whatever is open (it doesn't push the app further back).
+ * - SilkDepth wraps the app. While a page sheet is up, Silk scales the app back into a rounded card behind it
+ *   (black, on the grey behind the app), driven by the sheet's travel — the swipe as well as the open/close springs.
+ * - SilkSheet has our Sheet's props: `page` is the nearly full-height sheet with depth (its content lays itself
+ *   out and scrolls its own `.sheet-scroll` part); otherwise it's a regular bottom sheet that grows with what it
+ *   holds, up to 64px below the top, and scrolls inside past that (Silk's Scroll, so the list scrolls and a pull
+ *   down from its top swipes the sheet away). `tall` keeps it at that full height whatever it holds.
+ *   A regular sheet opens over whatever is open, a page sheet included, and doesn't push the app further back.
+ *   Silk keeps Escape and a tap outside to the sheet on top.
  *   `dismissible={false}` keeps it up when you try to close it (swipe it down, tap outside, Escape): it springs
  *   back and calls `onClose`, so the parent can ask first (unsaved edits) — like iOS's modal-in-presentation.
  */
 const silkOn = !debug.ourSheet
 
-type DrawerProps = SheetProps & { dismissible?: boolean }
+export type AppSheetProps = SheetProps & {
+  /** false: trying to close it only asks (it springs back and calls `onClose`) */
+  dismissible?: boolean
+  /** as tall as a sheet gets, however little it holds (a list you filter doesn't make it shrink) */
+  tall?: boolean
+}
 
 // the receded card: Silk's numbers (0.91, nudged below the status bar), corners rounding as it goes back
 const depth = (progress: number) => Math.min(1, progress)
@@ -27,8 +37,6 @@ const sceneryAnimation = {
   scale: ({ progress }: { progress: number }) => 1 - 0.09 * depth(progress),
   borderRadius: ({ progress }: { progress: number }) => `${28 * depth(progress)}px`,
 }
-// our app is black, so a dark backdrop would hide the card in the black around it: wash the card toward grey
-const washAnimation = { opacity: ({ progress }: { progress: number }) => depth(progress) }
 
 /** The app's frame. With Silk on, it recedes behind a page sheet; otherwise it's the plain `.app`. */
 export function SilkDepth({ children }: { children: ReactNode }) {
@@ -37,16 +45,46 @@ export function SilkDepth({ children }: { children: ReactNode }) {
     <SheetStack.Root className="silk-stack">
       <SheetStack.Outlet className="app silk-scenery" stackingAnimation={sceneryAnimation}>
         {children}
-        <SheetStack.Outlet asChild stackingAnimation={washAnimation}>
-          <div className="silk-wash" />
-        </SheetStack.Outlet>
       </SheetStack.Outlet>
     </SheetStack.Root>
   )
 }
 
-/** A Silk bottom sheet with our Sheet's props and look (24px corners, dark). */
-export function SilkSheet({ open, onClose, children, page = false, dismissible = true }: DrawerProps) {
+/*
+ * Behind its floating toolbar, iOS Safari paints the colour of the topmost fixed element along the viewport's bottom
+ * edge — otherwise the page's black, a dark band under a sheet. So while any sheet rests fully up, a strip in the sheet
+ * colour lies along that edge, over the sheet's own bottom padding (unseen), above every sheet: Safari takes the topmost,
+ * and a sheet that has just closed stays in the page (transparent) for a few seconds. Not while one is moving: the
+ * strip doesn't travel with it.
+ */
+const upSheets = new Set<string>()
+let tintStrip: HTMLDivElement | null = null
+function restingUp(id: string, up: boolean) {
+  if (up === upSheets.has(id)) return
+  if (up) upSheets.add(id)
+  else upSheets.delete(id)
+  if (!tintStrip) {
+    tintStrip = document.createElement('div')
+    tintStrip.className = 'silk-toolbar-tint'
+    tintStrip.setAttribute('aria-hidden', 'true')
+    document.body.append(tintStrip)
+  }
+  tintStrip.hidden = upSheets.size === 0
+}
+
+/** A Silk bottom sheet with our Sheet's props and look (24px corners, dark, the grabber). */
+export function SilkSheet({ open, onClose, children, page = false, dismissible = true, tall = false }: AppSheetProps) {
+  // Closing, it keeps showing what it had while it slides away — its owner has often already cleared what it
+  // shows (as our Sheet's exit animation keeps its last frame)
+  const shown = useRef(children)
+  if (open) shown.current = children
+  const view = useRef<HTMLDivElement>(null)
+  const id = useId()
+  // (closing: no longer up; and gone, it can't be)
+  useEffect(() => {
+    if (!open) restingUp(id, false)
+  }, [open, id])
+  useEffect(() => () => restingUp(id, false), [id])
   // A refused swipe (dismissible off) rubber-bands without reporting any travel; it only springs back
   // ('stepping' — nothing else steps here, there's one detent). So an attempt to close is: the sheet sprang
   // back and the finger had pulled a good way down. Silk may report the spring-back before or after the finger
@@ -66,6 +104,7 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
     e.changeDefault({ dismiss: false })
     if (!ignore) onClose()
   }
+  const content = open ? children : shown.current
   return (
     <Silk.Root
       license="non-commercial"
@@ -80,27 +119,50 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
     >
       <Silk.Portal>
         <Silk.View
-          className={`silk-view ${page ? 'page' : ''}`}
+          ref={view}
+          // closing, it lets taps through to what it uncovers (see .silk-view.closing)
+          className={`silk-view ${page ? 'page' : ''} ${open ? '' : 'closing'}`}
           nativeEdgeSwipePrevention
           onPresentAutoFocus={{ focus: false }}
+          // (and none on the way out either: Silk would focus what opened it, ringed after typing in the picker)
+          onDismissAutoFocus={{ focus: false }}
           swipeDismissal={dismissible}
           // our haptics click a hidden switch outside the sheet (lib/haptics) — that isn't a tap outside. The label's
           // click is untrusted, but the switch's own click that it sets off is trusted.
           onClickOutside={(e) => outside(e, !!e.nativeEvent && (!e.nativeEvent.isTrusted || isHapticSwitch(e.nativeEvent.target)))}
-          // one of our own sheets open over this one (swap, the picker) closes on Escape by itself; this one stays
-          onEscapeKeyDown={(e) => outside(e, ownSheetOpen())}
+          onEscapeKeyDown={(e) => outside(e, false)}
+          // Until it rests fully up, the view says it's travelling (from the start: Silk presents it a beat after
+          // `open`). The e2e tests wait for that before tapping in a sheet.
+          data-travelling=""
+          onTravel={({ progress }) => {
+            const up = progress >= 0.999
+            restingUp(id, up && open)
+            // pulling it down puts the keyboard away first (as Silk's own sheet-with-keyboard does)
+            const el = document.activeElement
+            if (!up && el instanceof HTMLElement && el.matches('input, textarea') && view.current?.contains(el)) el.blur()
+          }}
           onTravelStatusChange={(s) => {
+            view.current?.toggleAttribute('data-travelling', s !== 'idleInside')
+            // A sheet that has come to rest is the one on top, so nothing should hide it from assistive tech. When one
+            // sheet closes as another opens (Finish Workout Now: the workout drawer out, "Are you sure?" in), Silk
+            // can leave the new one marked aria-hidden from the old one's turn — up on screen, but gone for VoiceOver.
+            if (s === 'idleInside') view.current?.removeAttribute('aria-hidden')
+            // A haptic pattern still playing from the tap that opened it (a nudge runs ~200ms) clicks its hidden
+            // switch on and on; one click landing just as Silk settles the sheet can send it straight back out (seen
+            // with reduced motion, where it's up at once — Silk skips 'entering' then). So the pattern ends where
+            // the sheet comes in.
+            if (s === 'entering' || s === 'idleInside') cancelHaptics()
             if (s !== 'stepping') return
             sprangBack.current = true
             attempt()
           }}
         >
-          {/* a page sheet's backdrop stays clear (the card itself is washed); it still catches the tap that closes */}
+          {/* a page sheet's backdrop stays clear (the black card shows on the grey behind it); it still catches the tap that closes */}
           <Silk.Backdrop className="silk-backdrop" travelAnimation={{ opacity: page ? [0, 0] : [0, 0.5] }} />
-          <Silk.Content className={`sheet silk-content ${page ? 'silk-page' : ''}`}>
+          <Silk.Content className={`sheet silk-content ${page ? 'silk-page' : 'silk-regular'} ${tall ? 'tall' : ''}`}>
             <Silk.BleedingBackground className="silk-bleed" />
             <div
-              className={page ? 'sheet-page-body' : undefined}
+              className="silk-body"
               onTouchStart={(e) => {
                 touchY.current = e.touches[0]?.clientY ?? null
                 pulled.current = 0
@@ -119,7 +181,18 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
               <div className="silk-grabber">
                 <div className="sheet-handle" />
               </div>
-              {children}
+              {page ? (
+                content
+              ) : (
+                // the part that scrolls once it's taller than the sheet can be (Silk's Scroll, which the sheet's swipe
+                // knows about). At its bottom edge a swipe up stays in the list (doesn't stretch the sheet); at its top
+                // a pull down moves the sheet. With the keyboard up, the list can scroll its end clear of it.
+                <Scroll.Root asChild>
+                  <Scroll.View className="silk-scroll" scrollGestureTrap={{ yEnd: true }}>
+                    <Scroll.Content className="silk-scroll-content">{content}</Scroll.Content>
+                  </Scroll.View>
+                </Scroll.Root>
+              )}
             </div>
           </Silk.Content>
         </Silk.View>
@@ -128,5 +201,15 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
   )
 }
 
-/** the workout drawer and its questions: Silk's sheet, or ours with ?debug=oursheet (the POC comparison) */
-export const Drawer: ComponentType<DrawerProps> = silkOn ? SilkSheet : Sheet
+/** Every bottom sheet in the app: Silk's, or our own hand-built one with ?debug=oursheet (to compare) */
+export const AppSheet: ComponentType<AppSheetProps> = silkOn ? SilkSheet : Sheet
+
+/**
+ * Scroll a sheet's content back to its top, from anything inside it. A Silk sheet's content scrolls in the element
+ * its Scroll.View keeps around its Scroll.Content (the class we give the View lands on an outer wrapper); our own
+ * sheet scrolls itself.
+ */
+export function scrollSheetToTop(el: Element | null) {
+  const scroller = el?.closest('.silk-scroll-content')?.parentElement ?? el?.closest('.sheet')
+  scroller?.scrollTo({ top: 0 })
+}

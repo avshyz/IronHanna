@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { IconNext, IconRewind, IconSkip, IconTimer } from '../../components/Icons'
-import { Btn, RollingNumber, Sheet, Switch } from '../../components/UI'
+import { AppSheet } from '../../components/SilkSheet'
+import { Btn, RollingNumber, Switch } from '../../components/UI'
 import { Segmented } from '../../screens/Home'
 import { Canvas } from '../helpers'
 
@@ -93,7 +94,7 @@ export const RollingNumbers: StoryObj = {
   },
 }
 
-/** iOS-style sheet: drag the grabber down (a flick is enough) to dismiss; the scrim tracks the drag. */
+/** The app's bottom sheet (Silk's): swipe it down (a flick is enough), tap outside or press Escape to dismiss. */
 export const BottomSheet: StoryObj = {
   render: () => {
     const [open, setOpen] = useState(true)
@@ -102,7 +103,7 @@ export const BottomSheet: StoryObj = {
         <Btn className="btn btn-secondary btn-block" onClick={() => setOpen(true)}>
           Open sheet
         </Btn>
-        <Sheet open={open} onClose={() => setOpen(false)}>
+        <AppSheet open={open} onClose={() => setOpen(false)}>
           <div className="stack gap-8">
             <div className="list center" style={{ padding: 16 }}>
               <div style={{ fontSize: 17, fontWeight: 600 }}>Are you sure?</div>
@@ -117,7 +118,7 @@ export const BottomSheet: StoryObj = {
               Cancel
             </Btn>
           </div>
-        </Sheet>
+        </AppSheet>
       </Canvas>
     )
   },

@@ -13,6 +13,8 @@ import {
   screenSettled,
   sessionLog,
   settingsButton,
+  settled,
+  tapIn,
   swipe,
   test,
   tile,
@@ -170,12 +172,13 @@ test.describe('all workouts', () => {
     const sheet = topSheet(page)
     await expect(sheet.getByText('You already did Lower Body #1 this week')).toBeVisible()
     await expect(sheet.getByText('Are you sure you want to do it again?')).toBeVisible()
-    await sheet.getByRole('button', { name: 'Cancel' }).click()
+    await tapIn(sheet, 'Cancel')
     await noSheet(page)
     expect(await savedSession(page)).toBeNull()
 
     await page.getByText('Lower Body #1', { exact: true }).click()
-    await topSheet(page).getByRole('button', { name: 'Do It Again' }).click()
+    await expect(topSheet(page).getByText('You already did Lower Body #1 this week')).toBeVisible()
+    await tapIn(topSheet(page), 'Do It Again')
     await expect(page.getByText('Lower Body #1 · Week 1')).toBeVisible()
     await expect.poll(() => savedSession(page)).toMatchObject({ program: 'upperlower', week: 1, day: 0 })
   })
@@ -277,7 +280,7 @@ test.describe('progress', () => {
     // Cancel keeps it
     await row.click()
     await expect(topSheet(page).getByText('Delete Lower Body #2?')).toBeVisible()
-    await topSheet(page).getByRole('button', { name: 'Cancel' }).click()
+    await tapIn(topSheet(page), 'Cancel')
     await noSheet(page)
     await expect(row).toHaveCount(1)
 
@@ -417,6 +420,7 @@ test.describe('settings', () => {
     await openAt(page, WED, state)
     await settingsButton(page).click()
     await expect(topSheet(page).getByText('Settings', { exact: true })).toBeVisible()
+    await settled(topSheet(page))
     return topSheet(page)
   }
 
@@ -459,7 +463,7 @@ test.describe('settings', () => {
 
     // and back: weights round to the nearest 2.5 kg
     await settingsButton(page).click()
-    await topSheet(page).getByRole('button', { name: 'Kilograms' }).click()
+    await tapIn(topSheet(page), 'Kilograms')
     await expect(topSheet(page).getByRole('button', { name: 'Kilograms' })).toHaveAttribute('aria-pressed', 'true')
     s = await saved(page)
     expect(s.unit).toBe('kg')
@@ -503,7 +507,7 @@ test.describe('settings', () => {
     await expect(page.getByText('Week 1', { exact: true })).toBeVisible()
 
     await settingsButton(page).click()
-    await topSheet(page).getByRole('button', { name: /Change week/ }).click()
+    await tapIn(topSheet(page), /Change week/)
     await screenSettled(page)
     await page.getByRole('button', { name: '6', exact: true }).click()
     await page.goBack()
@@ -548,12 +552,13 @@ test.describe('settings', () => {
     const sheet = await openSettings(page, user({ week: 2, sessions: [sessionLog('upperlower', 2, 0, MON + 10 * HOUR)] }))
     await sheet.getByRole('button', { name: 'Reset All Data' }).click()
     await expect(sheet.getByText('Deletes weights, history and progress on this device.', { exact: false })).toBeVisible()
-    await sheet.getByRole('button', { name: 'Cancel' }).click()
+    // (the sheet grows to fit the question: each tap waits until it has)
+    await tapIn(sheet, 'Cancel')
     await expect(sheet.getByRole('button', { name: 'Reset All Data' })).toBeVisible()
     expect(await week(page)).toBe(2)
 
-    await sheet.getByRole('button', { name: 'Reset All Data' }).click()
-    await sheet.getByRole('button', { name: 'Delete' }).click()
+    await tapIn(sheet, 'Reset All Data')
+    await tapIn(sheet, 'Delete')
     await expect(settingsButton(page)).toHaveCount(0)
     const s = await saved(page)
     expect(s.program).toBeNull()
@@ -629,13 +634,13 @@ test.describe('streak on home', () => {
     await expect(sheet.getByText('To use a streak freeze:')).toBeVisible()
     // the steps tick off (and back)
     const call = sheet.getByRole('button', { name: /Call Avishay/ })
-    await call.click()
+    await tapIn(sheet, /Call Avishay/)
     await expect(call).toHaveAttribute('aria-pressed', 'true')
-    await call.click()
+    await tapIn(sheet, /Call Avishay/)
     await expect(call).toHaveAttribute('aria-pressed', 'false')
-    for (const step of [/Call Avishay/, /I fucking love/, /Can I use a streak freeze/]) await sheet.getByRole('button', { name: step }).click()
+    for (const step of [/Call Avishay/, /I fucking love/, /Can I use a streak freeze/]) await tapIn(sheet, step)
 
-    await sheet.getByRole('button', { name: 'He approved' }).click()
+    await tapIn(sheet, 'He approved')
     const splash = page.getByRole('status', { name: '2 week streak, frozen this week' })
     await expect(splash).toBeVisible()
     expect((await saved(page)).freezes).toEqual([MON])
@@ -655,7 +660,7 @@ test.describe('streak on home', () => {
   test('“I’ll do that later” keeps the nudge and freezes nothing', async ({ page }) => {
     await openAt(page, SAT, inDanger())
     await page.getByRole('button', { name: 'Freeze it' }).click()
-    await topSheet(page).getByRole('button', { name: /do that later/ }).click()
+    await tapIn(topSheet(page), /do that later/)
     await noSheet(page)
     await expect(page.getByText('Streak in danger')).toBeVisible()
     expect((await saved(page)).freezes).toEqual([])

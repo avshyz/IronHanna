@@ -3,7 +3,7 @@ import { metaFor, prettyName } from '../data'
 import { SUBS, type Alt } from '../data/subs'
 import { VideoButton } from './ExerciseBits'
 import { EquipIcon, IconCheck } from './Icons'
-import { Sheet } from './UI'
+import { AppSheet } from './SilkSheet'
 
 /** what a choice in the list is, for its note */
 type SwapChoiceInfo = { name: string; planned: boolean; backExt?: boolean }
@@ -33,7 +33,7 @@ export function SwapSheet({
 }) {
   return (
     // closing, the sheet keeps showing the list it had while it slides away
-    <Sheet open={planned != null} onClose={onClose}>
+    <AppSheet open={planned != null} onClose={onClose}>
       {planned && (
         <>
           <div className="sheet-title">Swap {prettyName(planned)}</div>
@@ -53,7 +53,7 @@ export function SwapSheet({
           {footer}
         </>
       )}
-    </Sheet>
+    </AppSheet>
   )
 }
 

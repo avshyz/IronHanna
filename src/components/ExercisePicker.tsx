@@ -5,7 +5,7 @@ import { haptic } from '../lib/haptics'
 import { easeOut } from '../lib/motion'
 import { ChipTabs } from './ChipTabs'
 import { EquipIcon, IconCheck, IconClose, IconPlus, IconSearch } from './Icons'
-import { Sheet } from './UI'
+import { AppSheet, scrollSheetToTop } from './SilkSheet'
 
 const ALL = 'All'
 
@@ -68,7 +68,7 @@ export function ExercisePicker({
     setDir(ids.indexOf(id) > ids.indexOf(part) ? 1 : -1)
     setPart(id)
     // back to the top of the list, under the pills
-    head.current?.closest('.sheet')?.scrollTo({ top: 0 })
+    scrollSheetToTop(head.current)
   }
 
   const close = () => {
@@ -81,7 +81,7 @@ export function ExercisePicker({
   }
 
   return (
-    <Sheet open={open} onClose={close} tall>
+    <AppSheet open={open} onClose={close} tall>
       <div className="picker-head" ref={head}>
         <div className="sheet-title" style={{ marginTop: 0 }}>
           {title}
@@ -171,6 +171,6 @@ export function ExercisePicker({
       )}
       </motion.div>
       </AnimatePresence>
-    </Sheet>
+    </AppSheet>
   )
 }

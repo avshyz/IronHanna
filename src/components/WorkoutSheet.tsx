@@ -6,21 +6,24 @@ import { haptic } from '../lib/haptics'
 import { easeOut, easeOutCSS } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { useLastDefined } from '../lib/useLastDefined'
-import { actions, changeSummary, getState, moveItem, pinKey, plannedWorkout, routineChanges, routineKey, useStore, workoutPins, type ExStatus, type RoutineEdit } from '../store'
+import { actions, getState, moveItem, pinKey, tweaked, plannedWorkout, routineChanges, routineKey, useStore, workoutPins, ofWorkout, type ExStatus, type RoutineEdit, type TweakField } from '../store'
 import { ExercisePicker } from './ExercisePicker'
 import { ConfirmSheet } from './ConfirmSheet'
-import { Drawer } from './SilkSheet'
+import { AppSheet } from './SilkSheet'
 import { ExIcon, VideoButton } from './ExerciseBits'
+import { ExerciseTweakSheet } from './ExerciseTweakSheet'
 import { IconPencil, IconPlay, IconPlus, IconRemove, IconSwap } from './Icons'
 import { SwapSheet } from './SwapSheet'
 import { Grip, ReorderList, type GripProps } from './Reorder'
-import { Btn, Collapse, MorphHeight, MorphLabel } from './UI'
+import { Btn, Collapse, MorphLabel } from './UI'
 import { workoutSize } from './WeekRow'
 
 /** one exercise in the drawer */
 interface SheetRow {
-  /** the planned exercise (its sets, reps and rest; name = the planned name) */
+  /** the planned exercise, with the sets, reps and rest you've set for it (name = the planned name) */
   ex: Exercise
+  /** the program's prescription for it (what a change to sets, reps or rest is measured against) */
+  plan: Exercise
   /** the name shown — the alternative when it's swapped */
   name: string
   added: boolean
@@ -39,26 +42,29 @@ export interface WorkoutSource {
   /** the line under the title while viewing */
   info: ReactNode
   rows: SheetRow[]
-  /** what you've changed, for the line under the title and the reset question; empty = nothing */
+  /** what you've changed, for the line under the title; empty = nothing */
   summary: string
-  /** the "Are you sure?" text for Reset All Changes */
-  resetText: string
   resetAll: () => void
   reorder: (from: number, to: number) => void
   /** take out an addition (one not done yet) */
   remove: (i: number) => void
   swap: (i: number, alt: string | null) => void
   add: (name: string) => void
+  /** change a row's sets, reps or rest (kept for this workout) */
+  tweak: (i: number, field: TweakField, plan: number, value: number) => void
   pickerSubtitle: string
   /** remember things as they are now; the returned function puts them back (Cancel) */
   snapshot: () => () => void
   /** tapping a row while viewing (jump to it, during a workout) */
   onRowTap?: (i: number) => void
-  /** the buttons while viewing (Start, or Finish Workout Now) */
-  viewFooter: ReactNode
+  /** the main button while viewing (Start, or Finish Workout Now): it turns into Done while editing */
+  main: MainAction
   /** during a workout: Done asks "just this time, or every time?" — every time keeps today's changes for good */
   saveForGood?: () => void
 }
+
+/** the drawer's main button while viewing: its label, what it does, and `tinted` for the softer lime one */
+export type MainAction = { label: ReactNode; onClick: () => void; tinted?: boolean }
 
 const fade = { duration: 0.22, ease: easeOut }
 
@@ -76,6 +82,8 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
   const [picker, setPicker] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
   const [swapAt, setSwapAt] = useState<number | null>(null)
+  // the row whose sets, reps and rest are being changed
+  const [tweakAt, setTweakAt] = useState<number | null>(null)
   const [askKeep, setAskKeep] = useState(false)
   const [askClose, setAskClose] = useState(false)
   // what things were like when you tapped Edit, for Cancel — and whether you've changed anything since
@@ -105,6 +113,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
     remove: touch(source.remove),
     swap: touch(source.swap),
     add: touch(source.add),
+    tweak: touch(source.tweak),
   }
   const { rows } = src
   const changed = !!src.summary
@@ -148,10 +157,11 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
     setSwapAt(null)
   }
   const swapRow = swapAt != null ? rows[swapAt] : null
+  const tweakRow = tweakAt != null ? rows[tweakAt] : null
 
   return (
     <>
-      <Drawer open={open} onClose={requestClose} page dismissible={!dirty}>
+      <AppSheet open={open} onClose={requestClose} page dismissible={!dirty}>
         <div className={`workout-sheet ${editing ? 'editing' : ''}`}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <div className="sheet-title" style={{ flex: 1, minWidth: 0 }}>
@@ -198,7 +208,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
               labelOf={(r) => prettyName(r.name)}
               style={{ ['--sep-inset' as string]: '58px' }}
               onReorder={src.reorder}
-              renderRow={(r, i, grip) => <Row r={r} i={i} src={src} editing={editing} grip={grip} onSwap={() => setSwapAt(i)} />}
+              renderRow={(r, i, grip) => <Row r={r} i={i} src={src} editing={editing} grip={grip} onSwap={() => setSwapAt(i)} onTweak={() => setTweakAt(i)} />}
             />
           </div>
 
@@ -226,34 +236,30 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
             )}
           </AnimatePresence>
 
-          {/* the main button ⇄ Add Exercise + Done: a quick cross-fade, the drawer's height following */}
-          <MorphHeight style={{ marginTop: 12 }}>
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={editing ? 'edit' : 'view'}
-                className={editing ? 'editor-actions' : undefined}
-                initial={{ opacity: 0, transform: 'scale(0.97)' }}
-                animate={{ opacity: 1, transform: 'scale(1)' }}
-                exit={{ opacity: 0, transform: 'scale(0.97)', transition: { duration: 0.12 } }}
-                transition={fade}
-              >
-                {editing ? (
-                  <>
-                    <Btn className="btn btn-secondary" onClick={() => setPicker(true)}>
-                      <IconPlus size={18} /> Add Exercise
-                    </Btn>
-                    <Btn className="btn btn-primary" hapticKind="success" onClick={done}>
-                      Done
-                    </Btn>
-                  </>
-                ) : (
-                  src.viewFooter
-                )}
-              </motion.div>
-            </AnimatePresence>
-          </MorphHeight>
+          {/* the main button (Start …, Finish Workout Now) morphs into Done: one button, whose pill draws back into
+              the Done half as Add Exercise comes in beside it, its label sliding along and turning into Done.
+              Transform and opacity only (CSS transitions, see .drawer-actions) */}
+          <div className={`drawer-actions ${editing ? 'editing' : ''} ${src.main.tinted ? 'tinted' : ''}`}>
+            <Btn className="btn btn-secondary drawer-add" onClick={() => setPicker(true)}>
+              <IconPlus size={18} /> Add Exercise
+            </Btn>
+            <Btn className="btn drawer-main" hapticKind={editing ? 'success' : undefined} onClick={editing ? done : src.main.onClick}>
+              {/* the pill: its own half, and a piece reaching across the other half that slides in under it */}
+              <span className="drawer-main-fill" aria-hidden />
+              <span className="drawer-main-fill reach" aria-hidden />
+              {/* both labels, over the whole row: centred on it, then on the Done half */}
+              <span className="drawer-main-labels">
+                <span className="drawer-main-label view" aria-hidden={editing}>
+                  {src.main.label}
+                </span>
+                <span className="drawer-main-label edit" aria-hidden={!editing}>
+                  Done
+                </span>
+              </span>
+            </Btn>
+          </div>
         </div>
-      </Drawer>
+      </AppSheet>
 
       <ExercisePicker
         open={picker}
@@ -273,13 +279,22 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
       {/* swap: the planned exercise, or one of the book's alternatives */}
       <SwapSheet planned={swapRow?.ex.name ?? null} selected={swapRow?.swapped ? swapRow.name : null} onPick={pick} onClose={() => setSwapAt(null)} />
 
+      {/* a row's sets, reps and rest (tap a row while editing) */}
+      <ExerciseTweakSheet
+        open={tweakRow != null}
+        onClose={() => setTweakAt(null)}
+        ex={tweakRow ? { ...tweakRow.ex, name: tweakRow.name } : null}
+        plan={tweakRow?.plan ?? null}
+        workout={src.title}
+        onTweak={(field, plan, value) => tweakAt != null && src.tweak(tweakAt, field, plan, value)}
+      />
+
       {/* resetting everything can't be undone from here (Cancel only covers this edit) — ask first */}
       <ConfirmSheet
-        sheet={Drawer}
         open={confirmReset}
         onClose={() => setConfirmReset(false)}
         title="Are you sure?"
-        message={src.resetText}
+        message="You’re going to revert changes made to this program."
         confirmLabel="Reset All Changes"
         onConfirm={() => {
           setConfirmReset(false)
@@ -290,7 +305,6 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
 
       {/* during a workout: today only, or from now on? */}
       <ConfirmSheet
-        sheet={Drawer}
         open={askKeep}
         onClose={() => setAskKeep(false)}
         title="Keep these changes?"
@@ -312,7 +326,6 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
 
       {/* closing mid-edit: keep the changes (during a workout: every time, or just today) or throw them away */}
       <ConfirmSheet
-        sheet={Drawer}
         open={askClose}
         onClose={() => setAskClose(false)}
         title="Keep your changes?"
@@ -330,13 +343,14 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
   )
 }
 
-function Row({ r, i, src, editing, grip, onSwap }: { r: SheetRow; i: number; src: WorkoutSource; editing: boolean; grip: GripProps; onSwap: () => void }) {
+function Row({ r, i, src, editing, grip, onSwap, onTweak }: { r: SheetRow; i: number; src: WorkoutSource; editing: boolean; grip: GripProps; onSwap: () => void; onTweak: () => void }) {
   const meta = metaFor(r.name)
   const tint = r.swapped ? 'var(--swap)' : r.added ? 'var(--added)' : undefined
   const st = r.status
   const canSwap = !r.added && !!SUBS[r.ex.name]?.length
   // an addition can come out again, unless you've already done it
   const canRemove = r.added && st !== 'done'
+  // while viewing (during a workout), a tap jumps to it
   const tap = !editing && src.onRowTap ? () => src.onRowTap!(i) : undefined
   const Body = tap ? 'button' : 'div'
   // the exercise changed under this row (a swap, or Reset swapping it back): the old one rolls up and out, the
@@ -358,7 +372,11 @@ function Row({ r, i, src, editing, grip, onSwap }: { r: SheetRow; i: number; src
   return (
     <>
       <span ref={flash} className="row-flash" style={{ background: tint ?? 'var(--text)' }} />
-      <Body className="cell" style={{ flex: 1, minWidth: 0, background: 'transparent', paddingRight: 4 }} onClick={tap}>
+      <Body
+        className="cell"
+        style={{ flex: 1, minWidth: 0, background: 'transparent', paddingRight: 4 }}
+        onClick={tap}
+      >
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.span
             key={r.name}
@@ -389,12 +407,23 @@ function Row({ r, i, src, editing, grip, onSwap }: { r: SheetRow; i: number; src
           </span>
         </span>
       )}
-      {/* edit mode only: remove an addition, or swap a program exercise for an alternative (blue when it's
-          swapped). The slot opens from zero width, so the text makes room smoothly */}
-      {(canRemove || canSwap) && (
-        <span className="row-extra fold" aria-hidden={!editing}>
-          <span>
-            {canRemove ? (
+      {/* edit mode only: change its sets, reps and rest; then remove an addition, or swap a program exercise */}
+      <span className="row-extra fold" aria-hidden={!editing}>
+        <span>
+          <button
+            className={`row-action edit ${r.ex.sets !== r.plan.sets || r.ex.reps !== r.plan.reps || r.ex.rest[0] !== r.plan.rest[0] ? 'on' : ''}`}
+            tabIndex={editing ? 0 : -1}
+            aria-label={`Change sets, reps and rest of ${prettyName(r.name)}`}
+            onClick={() => {
+              haptic('tap')
+              sfx.select()
+              onTweak()
+            }}
+          >
+            <IconPencil size={16} />
+          </button>
+          {(canRemove || canSwap) &&
+            (canRemove ? (
               <button
                 className="row-action remove"
                 tabIndex={editing ? 0 : -1}
@@ -420,10 +449,9 @@ function Row({ r, i, src, editing, grip, onSwap }: { r: SheetRow; i: number; src
               >
                 <IconSwap size={17} />
               </button>
-            )}
-          </span>
+            ))}
         </span>
-      )}
+      </span>
       {/* the video button and the drag grip share one slot and morph into each other */}
       <span className="row-swap-slot">
         <span className="row-yt">
@@ -449,6 +477,7 @@ export function useRoutineSource(target: WorkoutTarget | null, week: number, onS
   // re-render on any change to the edits or the pinned swaps
   useStore((s) => s.routines)
   useStore((s) => s.pins)
+  useStore((s) => s.tweaks)
   const shown = useLastDefined(target)
   if (!shown) return null
   const { program, day } = shown
@@ -462,32 +491,37 @@ export function useRoutineSource(target: WorkoutTarget | null, week: number, onS
     info: `${PROGRAMS[program].name} · Week ${week} · ${workoutSize(w)}`,
     rows: w.exercises.map((e, i) => {
       const alt = pins[pinKey(program, day, e.name)]
-      return { ex: e, name: alt ?? e.name, added: w.added[i], swapped: !!alt }
+      // with the sets and reps you've set for it in this workout
+      return { ex: tweaked(s, e, pinKey(program, day, alt ?? e.name)), plan: e, name: alt ?? e.name, added: w.added[i], swapped: !!alt }
     }),
     summary,
-    resetText: `${w.title} goes back to the program${summary ? `: ${changeSummary(changes, 'the program’s order')} undone` : ''}.`,
     resetAll: () => actions.resetRoutine(program, day),
     reorder: (from, to) => actions.setRoutineOrder(program, day, moveItem(w.exercises.map((e) => e.name), from, to)),
     remove: (i) => actions.setRoutineAdded(program, day, w.exercises[i].name, false),
     swap: (i, alt) => actions.setPin(program, day, w.exercises[i].name, alt),
     add: (name) => actions.setRoutineAdded(program, day, name, true),
+    tweak: (i, field, plan, value) => {
+      const e = w.exercises[i]
+      actions.tweak(program, day, pins[pinKey(program, day, e.name)] ?? e.name, field, plan, value)
+    },
     pickerSubtitle: `Added to the end of every ${w.title}. Drag it into place after.`,
     snapshot: () => {
       const st = getState()
       const routine: RoutineEdit | undefined = st.routines?.[routineKey(program, day)]
       const mine = workoutPins(st.pins, program, day)
-      return () => actions.restoreRoutine(program, day, routine, mine)
+      const tweaks = ofWorkout(st.tweaks, program, day)
+      return () => actions.restoreRoutine(program, day, routine, mine, tweaks)
     },
-    viewFooter: (
-      <Btn
-        className="btn btn-primary btn-block"
-        onClick={() => {
-          onClose()
-          onStart(program, day, !!shown.again)
-        }}
-      >
-        <IconPlay size={14} /> {shown.again ? 'Do it again' : `Start ${w.title}`}
-      </Btn>
-    ),
+    main: {
+      label: (
+        <>
+          <IconPlay size={14} /> {shown.again ? 'Do it again' : `Start ${w.title}`}
+        </>
+      ),
+      onClick: () => {
+        onClose()
+        onStart(program, day, !!shown.again)
+      },
+    },
   }
 }

@@ -3,8 +3,11 @@ import { easeOut } from '../lib/motion'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import {
   ArrowDataTransferHorizontalIcon,
+  Undo02Icon,
   DragDropVerticalIcon,
   MinusSignCircleIcon,
+  MinusSignIcon,
+  PlusSignIcon,
   Search01Icon,
   BackMuscleBodyIcon,
   BicepsFlexedIcon,
@@ -107,6 +110,13 @@ export function IconGrip({ size = 20 }: IP) {
 export function IconRemove({ size = 20 }: IP) {
   return <HugeiconsIcon icon={MinusSignCircleIcon} size={size} strokeWidth={1.8} color="currentColor" />
 }
+/** back to how it was (a changed number → the program's) */
+export function IconUndo({ size = 14 }: IP) {
+  return <HugeiconsIcon icon={Undo02Icon} size={size} strokeWidth={2.2} color="currentColor" />
+}
+/** a stepper's − and + */
+export const IconMinus = ({ size = 14 }: IP) => <HugeiconsIcon icon={MinusSignIcon} size={size} strokeWidth={2.6} color="currentColor" />
+export const IconAdd = ({ size = 14 }: IP) => <HugeiconsIcon icon={PlusSignIcon} size={size} strokeWidth={2.6} color="currentColor" />
 /** convert between two units (kg ⇄ lb) */
 export function IconConvert({ size = 14 }: IP) {
   return <HugeiconsIcon icon={ArrowDataTransferHorizontalIcon} size={size} strokeWidth={2} color="currentColor" />

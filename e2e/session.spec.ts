@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { appRecedes, atHome, DAY, expect, firstDone, lift, LOWER_1, noSheet, open, openWorkout, pinFor, running, saved, savedSession, sessionLog, type Status, test, topSheet, user, workoutRow } from './fixtures'
+import { appRecedes, atHome, DAY, expect, firstDone, lift, LOWER_1, noSheet, open, openWorkout, pinFor, running, saved, savedSession, sessionLog, settled, type Status, tapAbove, tapIn, test, topSheet, user, workoutRow } from './fixtures'
 
 /**
  * The in-workout flow: the warm-up, the exercise screen (weight, rest, next), skipping and swapping, the
@@ -159,8 +159,115 @@ test.describe('exercise screen', () => {
     const stats = page.locator('.stats-cell')
     await expect(stats.filter({ hasText: 'Sets' })).toContainText('3')
     await expect(stats.filter({ hasText: 'Reps' })).toContainText('6')
-    await expect(stats.filter({ hasText: 'Rest' })).toContainText('3–4min')
+    await expect(stats.filter({ hasText: 'Rest' })).toContainText('3min')
     await expect(segment(page, 1, 'pending')).toBeVisible()
+  })
+
+  test('the stats card opens a drawer to change sets, reps and rest: kept for this workout on Done, logged with the exercise', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    const stats = page.locator('.stats-cell')
+    await page.getByRole('button', { name: 'Change sets, reps and rest' }).click()
+    const sheet = topSheet(page)
+    await expect(sheet.getByText('Kept for every Lower Body #1.')).toBeVisible()
+    await tapIn(sheet, 'More reps')
+    await tapIn(sheet, 'More reps')
+    await tapIn(sheet, 'Less sets')
+    await tapIn(sheet, 'More rest')
+    // a changed one gets an undo by its label
+    await expect(sheet.getByRole('button', { name: 'Reset reps to 6' })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Reset sets to 3' })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Reset rest to 3 min' })).toBeVisible()
+    // a draft: nothing is kept (or shown on the card) until Done
+    expect((await saved(page)).tweaks ?? {}).toEqual({})
+    await expect(stats.filter({ hasText: 'Reps' })).toContainText('6')
+    await tapIn(sheet, 'Done')
+    await noSheet(page)
+    // kept for Lower Body #1, against the prescription it was changed from
+    await expect.poll(async () => (await saved(page)).tweaks).toEqual({ [pinFor('BACK SQUAT')]: { sets: { plan: 3, value: 2 }, reps: { plan: 6, value: 8 }, rest: { plan: 3, value: 4 } } })
+    await expect(stats.filter({ hasText: 'Reps' })).toContainText('8')
+    await expect(stats.filter({ hasText: 'Sets' })).toContainText('2')
+    await expect(stats.filter({ hasText: 'Rest' })).toContainText('4min')
+
+    // still there after a reload, and logged with the exercise
+    await page.reload()
+    await workoutRow(page, 'In progress').click()
+    await expect(stats.filter({ hasText: 'Reps' })).toContainText('8')
+    await nextBtn(page).click()
+    await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
+    expect((await saved(page)).history).toEqual([expect.objectContaining({ ex: 'BACK SQUAT', sets: 2, reps: 8 })])
+  })
+
+  test('closing the drawer without Done (Escape, a tap above it) throws the changes away', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    const stats = page.locator('.stats-cell')
+    const change = page.getByRole('button', { name: 'Change sets, reps and rest' })
+    await change.click()
+    const sheet = topSheet(page)
+    await tapIn(sheet, 'More reps')
+    await tapIn(sheet, 'Less sets')
+    await expect(sheet.getByRole('button', { name: 'Reset reps to 6' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await noSheet(page)
+    expect((await saved(page)).tweaks ?? {}).toEqual({})
+    await expect(stats.filter({ hasText: 'Reps' })).toContainText('6')
+    await expect(stats.filter({ hasText: 'Sets' })).toContainText('3')
+
+    // it opens again on the exercise as it is, not on what was thrown away
+    await change.click()
+    await expect(sheet.getByText('Kept for every Lower Body #1.')).toBeVisible()
+    await expect(sheet.getByLabel('6 reps', { exact: true })).toBeVisible()
+    await expect(sheet.getByLabel('3 sets', { exact: true })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Reset reps to 6' })).toHaveCount(0)
+    await tapIn(sheet, 'More rest')
+    await expect(sheet.getByRole('button', { name: 'Reset rest to 3 min' })).toBeVisible()
+    await tapAbove(page, sheet)
+    await noSheet(page)
+    expect((await saved(page)).tweaks ?? {}).toEqual({})
+    await expect(stats.filter({ hasText: 'Rest' })).toContainText('3min')
+  })
+
+  test('in the drawer, the undo or stepping back to the plan drops the change on Done; the steppers stop at their limits', async ({ page }) => {
+    const tweaks = { [pinFor('BACK SQUAT')]: { sets: { plan: 3, value: 2 }, reps: { plan: 6, value: 9 } } }
+    await openWorkout(page, user({ session: running(), tweaks }))
+    const change = page.getByRole('button', { name: 'Change sets, reps and rest' })
+    await change.click()
+    const sheet = topSheet(page)
+    // the undo puts the program's number back
+    await tapIn(sheet, 'Reset reps to 6')
+    await expect(sheet.getByRole('button', { name: 'Reset reps to 6' })).toHaveCount(0)
+    // so does stepping back to it
+    await tapIn(sheet, 'More sets')
+    await expect(sheet.getByRole('button', { name: 'Reset sets to 3' })).toHaveCount(0)
+    // (still a draft) — Done drops both changes
+    expect((await saved(page)).tweaks).toEqual(tweaks)
+    await tapIn(sheet, 'Done')
+    await noSheet(page)
+    await expect.poll(async () => (await saved(page)).tweaks ?? {}).toEqual({})
+
+    // one set at least
+    await change.click()
+    await expect(sheet.getByText('Kept for every Lower Body #1.')).toBeVisible()
+    for (let i = 0; i < 2; i++) await tapIn(sheet, 'Less sets')
+    await expect(sheet.getByRole('button', { name: 'Less sets' })).toBeDisabled()
+  })
+
+  test('a change applies to this workout only, and only while the program still prescribes what it changed', async ({ page }) => {
+    await openWorkout(
+      page,
+      user({
+        session: running(),
+        tweaks: {
+          // another workout's Back Squat
+          'upperlower|2|BACK SQUAT': { reps: { plan: 6, value: 12 } },
+          // changed from a prescription this week no longer has (6 reps now)
+          [pinFor('BACK SQUAT')]: { sets: { plan: 4, value: 5 } },
+        },
+      }),
+    )
+    const stats = page.locator('.stats-cell')
+    await expect(stats.filter({ hasText: 'Reps' })).toContainText('6')
+    await expect(stats.filter({ hasText: 'Sets' })).toContainText('3')
+    await expect(page.locator('.stat-changed')).toHaveCount(0)
   })
 
   test('the weight stepper steps by 2.5 kg and never goes below zero', async ({ page }) => {
@@ -329,7 +436,7 @@ test.describe('moving through the workout', () => {
   test('Skip for Now skips the exercise; the skipped tile brings you back to it', async ({ page }) => {
     await openWorkout(page, user({ session: running() }))
     await page.getByRole('button', { name: 'Swap or skip this exercise' }).click()
-    await topSheet(page).getByRole('button', { name: 'Skip for Now' }).click()
+    await tapIn(topSheet(page), 'Skip for Now')
 
     await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
     await expect(segment(page, 1, 'skipped')).toBeVisible()
@@ -386,7 +493,7 @@ test.describe('swap sheet', () => {
   test('picking an alternative swaps it in; Always pins it for this workout', async ({ page }) => {
     await openWorkout(page, user({ session: running() }))
     await page.getByRole('button', { name: 'Swap or skip this exercise' }).click()
-    await topSheet(page).getByRole('button', { name: /^Hack Squat/ }).click()
+    await tapIn(topSheet(page), /^Hack Squat/)
 
     await expect(heading(page, 'Hack Squat')).toBeVisible()
     await expect(heading(page, 'Back Squat')).toHaveCount(0)
@@ -412,7 +519,7 @@ test.describe('swap sheet', () => {
   test('a swapped exercise is logged as what you did', async ({ page }) => {
     await openWorkout(page, user({ session: running() }))
     await page.getByRole('button', { name: 'Swap or skip this exercise' }).click()
-    await topSheet(page).getByRole('button', { name: /^Smith Machine Squat/ }).click()
+    await tapIn(topSheet(page), /^Smith Machine Squat/)
     await expect(heading(page, 'Smith Machine Squat')).toBeVisible()
     await nextBtn(page).click()
     await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
@@ -436,7 +543,7 @@ test.describe('swap sheet', () => {
     const pins = { [pinFor('BACK SQUAT')]: 'HACK SQUAT' }
     await openWorkout(page, user({ pins, session: running({ swaps: ['HACK SQUAT', null, null, null, null, null, null] }) }))
     await page.getByRole('button', { name: 'Swap or skip this exercise' }).click()
-    await topSheet(page).getByRole('button', { name: /^Back Squat/ }).click()
+    await tapIn(topSheet(page), /^Back Squat/)
     await expect(heading(page, 'Back Squat')).toBeVisible()
 
     // today only: the pin stays until you say otherwise
@@ -464,7 +571,7 @@ test.describe('workout overview', () => {
     await expect(rows).toHaveCount(N)
     await expect(rows.filter({ hasText: 'Romanian Deadlift' })).toContainText('Current')
     await expect(rows.filter({ hasText: 'Back Squat' })).not.toContainText('Current')
-    await expect(sheet.getByRole('button', { name: /^Leg Extension/ })).toContainText('3 × 12 reps · 1–2 min rest')
+    await expect(sheet.getByRole('button', { name: /^Leg Extension/ })).toContainText('3 × 12 reps · 1 min rest')
 
     await sheet.getByRole('button', { name: /^Leg Extension/ }).click()
     await noSheet(page)
@@ -489,6 +596,32 @@ test.describe('workout overview', () => {
 })
 
 /* ------------------------------------------------------------------ finishing */
+
+test.describe('a sheet sliding away', () => {
+  // (with reduced motion a sheet is gone at once: there's no slide to tap during)
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } })
+
+  test('lets a tap through to the screen it uncovers, before it is all the way down', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    await page.getByRole('button', { name: 'Change sets, reps and rest' }).click()
+    await settled(topSheet(page))
+    // (measured now that the screen has finished sliding in; the sheet hides it from getByRole)
+    const overview = (await page.locator('[aria-label="Workout overview"]').boundingBox())!
+    // where the closing sheet is when the tap lands
+    const sheetTopAtTap = page.evaluate(
+      () =>
+        new Promise<number>((done) =>
+          addEventListener('pointerdown', () => done(document.querySelector('.silk-view .silk-content')?.getBoundingClientRect().top ?? NaN), { capture: true, once: true }),
+        ),
+    )
+    await page.keyboard.press('Escape')
+    await page.mouse.click(overview.x + overview.width / 2, overview.y + overview.height / 2)
+    // the sheet was still on screen…
+    expect(await sheetTopAtTap).toBeLessThan(page.viewportSize()!.height)
+    // …and the tap opened the overview behind it
+    await expect(topSheet(page)).toContainText('Finish Workout Now')
+  })
+})
 
 test.describe('finishing', () => {
   test('finishing every exercise: confirm, the Finish screen (with a record), Done → ticked off on Home', async ({ page }) => {
@@ -531,19 +664,18 @@ test.describe('finishing', () => {
   test('Finish Workout Now with exercises left asks first; Finish Anyway logs what was done', async ({ page }) => {
     await openWorkout(page, user({ session: running(firstDone()) }))
     await page.getByRole('button', { name: 'Workout overview' }).click()
-    await topSheet(page).getByRole('button', { name: 'Finish Workout Now' }).click()
+    await tapIn(topSheet(page), 'Finish Workout Now')
 
-    let ask = topSheet(page)
+    const ask = topSheet(page)
     await expect(ask).toContainText('Are you sure?')
     await expect(ask).toContainText('You still have exercises left. They won’t count for this workout.')
-    await ask.getByRole('button', { name: 'Cancel' }).click()
+    await tapIn(ask, 'Cancel')
     await noSheet(page)
     await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
 
     await page.getByRole('button', { name: 'Workout overview' }).click()
-    await topSheet(page).getByRole('button', { name: 'Finish Workout Now' }).click()
-    ask = topSheet(page)
-    await ask.getByRole('button', { name: 'Finish Anyway' }).click()
+    await tapIn(topSheet(page), 'Finish Workout Now')
+    await tapIn(topSheet(page), 'Finish Anyway')
     await expect(page.getByRole('heading', { name: 'Workout complete' })).toBeVisible()
     const s = await saved(page)
     expect(s.session).toBeNull()
@@ -569,15 +701,15 @@ test.describe('finishing', () => {
   test('Done for today? → Finish Workout asks first (Cancel comes back to it); Finish Anyway logs it', async ({ page }) => {
     await openWorkout(page, user({ session: running({ current: 6, status: ONE_SKIPPED }) }))
     await nextBtn(page).click()
-    await topSheet(page).getByRole('button', { name: 'Finish Workout' }).click()
+    await tapIn(topSheet(page), 'Finish Workout')
     const ask = topSheet(page)
     await expect(ask).toContainText('Are you sure?')
     await expect(ask).toContainText('You still have 1 skipped exercise. They won’t count for this workout.')
     // Cancel goes back to the "Done for today?" question
     await ask.getByRole('button', { name: 'Cancel' }).click()
     await expect(topSheet(page)).toContainText('Done for today?')
-    await topSheet(page).getByRole('button', { name: 'Finish Workout' }).click()
-    await topSheet(page).getByRole('button', { name: 'Finish Anyway' }).click()
+    await tapIn(topSheet(page), 'Finish Workout')
+    await tapIn(topSheet(page), 'Finish Anyway')
 
     await expect(page.getByRole('heading', { name: 'Workout complete' })).toBeVisible()
     expect((await saved(page)).sessions).toEqual([expect.objectContaining({ done: 6, skipped: 1 })])
@@ -587,7 +719,7 @@ test.describe('finishing', () => {
     const status: Status[] = ['skipped', 'pending', 'pending', 'pending', 'pending', 'pending', 'pending']
     await openWorkout(page, user({ session: running({ current: 1, status }) }))
     await page.getByRole('button', { name: 'Workout overview' }).click()
-    await topSheet(page).getByRole('button', { name: 'Finish Workout Now' }).click()
+    await tapIn(topSheet(page), 'Finish Workout Now')
     const ask = topSheet(page)
     await expect(ask).toContainText('You still have 1 skipped exercise and 6 not started')
     await ask.getByRole('button', { name: 'Cancel' }).click()
@@ -601,7 +733,7 @@ test.describe('finishing', () => {
     const others = [0, 1, 2].map((d) => sessionLog('fullbody', 1, d))
     await openWorkout(page, user({ sessions: others, session: running(allDoneBut(6)) }))
     await finishBtn(page).click()
-    await topSheet(page).getByRole('button', { name: 'Finish Workout' }).click()
+    await tapIn(topSheet(page), 'Finish Workout')
     await expect(page.getByRole('heading', { name: 'Workout complete' })).toBeVisible()
 
     await page.getByRole('button', { name: 'Done', exact: true }).click()
@@ -650,7 +782,7 @@ test.describe('leaving a workout', () => {
   test('Cancel on the discard question keeps the workout', async ({ page }) => {
     await open(page, user({ session: running() }))
     await page.getByRole('button', { name: 'Discard this workout' }).click()
-    await topSheet(page).getByRole('button', { name: 'Cancel' }).click()
+    await tapIn(topSheet(page), 'Cancel')
     await expect(workoutRow(page, 'In progress')).toBeVisible()
     expect(await savedSession(page)).not.toBeNull()
   })

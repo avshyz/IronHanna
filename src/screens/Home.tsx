@@ -3,7 +3,8 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { PROGRAMS, prettyName, TOTAL_WEEKS, type ProgramId, type Workout } from '../data'
 import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay } from '../components/Icons'
-import { Btn, Collapse, Confetti, MorphHeight, NavCtx, Screen, Sheet, SwipeDismiss, Switch } from '../components/UI'
+import { AppSheet } from '../components/SilkSheet'
+import { Btn, Collapse, Confetti, MorphHeight, NavCtx, Screen, SwipeDismiss, Switch } from '../components/UI'
 import { ConfirmSheet, DeleteWorkoutSheet } from '../components/ConfirmSheet'
 import { actions, doneAs, lastProgram, programWorkout, sessionExercises, useStore, weekDoneCount, type Session, type SessionLog } from '../store'
 import { fmtDay, fmtDuration } from '../lib/format'
@@ -448,7 +449,7 @@ export function Home({ nav }: { nav: Nav }) {
 
       {confirmSheet}
       {/* streak freeze: needs sign-off */}
-      <Sheet open={freezeAsk} onClose={() => setFreezeAsk(false)}>
+      <AppSheet open={freezeAsk} onClose={() => setFreezeAsk(false)}>
         <div style={{ color: 'var(--swap)', marginTop: 8, display: 'grid', placeItems: 'center' }}>
           <IconFire size={40} />
         </div>
@@ -519,7 +520,7 @@ export function Home({ nav }: { nav: Nav }) {
             I’ll do that later
           </Btn>
         </div>
-      </Sheet>
+      </AppSheet>
       <WorkoutSheet open={!!preview} onClose={() => setPreview(null)} source={previewSource} />
 
       {/* delete a logged workout — always confirm */}
@@ -702,7 +703,7 @@ function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => v
   const week = useStore((s) => s.week)
   const [confirmReset, setConfirmReset] = useState(false)
   return (
-    <Sheet
+    <AppSheet
       open={open}
       onClose={() => {
         setConfirmReset(false)
@@ -793,7 +794,7 @@ function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => v
         )}
         </AnimatePresence>
       </MorphHeight>
-    </Sheet>
+    </AppSheet>
   )
 }
 

@@ -19,7 +19,7 @@ export const debug = {
   freeze: flags.has('freeze'),
   /** ?debug=peek — Home's swipe hint plays every time, even after you've learned the swipe */
   peek: flags.has('peek'),
-  /** ?debug=oursheet — the workout drawer uses our hand-built page sheet instead of Silk's (POC comparison) */
+  /** ?debug=oursheet — every sheet is our own hand-built one (UI's Sheet) instead of Silk's, to compare the two */
   ourSheet: flags.has('oursheet'),
   /** time stretch for animations: 5 with ?debug=slow, otherwise 1 */
   slow: flags.has('slow') ? 5 : 1,
@@ -62,11 +62,18 @@ if (debug.freeze && typeof window !== 'undefined') {
 
 // ?debug=slow — every native (Web Animations) animation plays 5x slower, for reviewing motion frame by
 // frame. Timers that sequence animations should multiply by `debug.slow` to stay in step.
+// It stretches the duration and delay it's created with — not `playbackRate`: WebKit runs an animation whose
+// playbackRate changes on the main thread (see the acceleration test), which would make ?debug=freeze lie.
 if (debug.slow > 1 && typeof Element !== 'undefined') {
   const orig = Element.prototype.animate
-  Element.prototype.animate = function (this: Element, ...args: Parameters<typeof orig>) {
-    const a = orig.apply(this, args)
-    a.playbackRate = 1 / debug.slow
-    return a
+  Element.prototype.animate = function (this: Element, keyframes: Parameters<typeof orig>[0], options?: Parameters<typeof orig>[1]) {
+    const k = debug.slow
+    const o = typeof options === 'number' ? { duration: options * k } : { ...options }
+    if (typeof options === 'object') {
+      if (typeof o.duration === 'number') o.duration *= k
+      if (o.delay) o.delay *= k
+      if (o.endDelay) o.endDelay *= k
+    }
+    return orig.call(this, keyframes, o)
   }
 }

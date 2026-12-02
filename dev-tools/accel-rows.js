@@ -58,6 +58,16 @@ export const rows = [
 
   // --- what gets animated
   { id: 'css-transition', label: 'CSS transition, cubic-bezier', expect: 'gpu', run: (box) => { box.style.transition = `transform ${D}ms ${cubic}`; box.getBoundingClientRect(); box.style.transform = to } },
+  {
+    id: 'css-transition-calc',
+    label: 'CSS transition, translate calc(% − px) (the drawer’s main button turning into Done)',
+    expect: 'gpu',
+    run: (box) => {
+      box.style.transition = `transform ${D}ms ${cubic}`
+      box.getBoundingClientRect()
+      box.style.transform = `translate3d(calc(${(DIST / 12) * 100 + 100}% - 12px), 0, 0)`
+    },
+  },
   { id: 'waapi-percent', label: 'WAAPI translate in %', expect: 'gpu', run: (box) => box.animate({ transform: ['translate3d(0%, 0, 0)', `translate3d(${(DIST / 12) * 100}%, 0, 0)`] }, waapi()) },
   { id: 'waapi-em', label: 'WAAPI translate in em', expect: 'gpu', run: (box) => box.animate({ transform: ['translate3d(0em, 0, 0)', `translate3d(${DIST / 10}em, 0, 0)`] }, waapi()) },
   { id: 'waapi-tsr', label: 'WAAPI translate3d + scale + rotate in one string', expect: 'gpu', run: (box) => box.animate({ transform: [at(0, ' scale(1) rotate(0deg)'), at(DIST, ' scale(1) rotate(0deg)')] }, waapi()) },
@@ -107,6 +117,15 @@ export const rows = [
       box.style.width = `${DIST}px`
     },
   },
+  {
+    id: 'waapi-playback-rate',
+    label: 'WAAPI with playbackRate changed after it starts (so ?debug=slow stretches durations instead)',
+    expect: 'main',
+    run: (box) => {
+      const a = box.animate({ transform: [from, to] }, waapi({ duration: D / 5 }))
+      a.playbackRate = 0.2
+    },
+  },
   { id: 'waapi-blur-same', label: 'WAAPI transform + filter blur in one animation', expect: 'gpu', run: (box) => box.animate({ transform: [from, to], filter: ['blur(0px)', 'blur(3px)'] }, waapi()) },
   {
     id: 'waapi-blur-separate',
@@ -137,6 +156,13 @@ export const rows = [
 
   // --- Motion (what our components actually call)
   { id: 'motion-tween', motion: true, label: 'Motion tween (cubic-bezier), transform string', expect: 'gpu', run: (box, fm) => fm.animate(box, { transform: [from, to] }, { duration: D / 1000, ease: [0.4, 0, 0.6, 1] }) },
+  {
+    id: 'motion-em-opacity',
+    motion: true,
+    label: 'Motion tween, translate in em + opacity together (the rolling numbers)',
+    expect: 'gpu',
+    run: (box, fm) => fm.animate(box, { transform: ['translate3d(0em, 0, 0)', `translate3d(${DIST / 10}em, 0, 0)`], opacity: [1, 0.4] }, { duration: D / 1000, ease: [0.23, 1, 0.32, 1] }),
+  },
   { id: 'motion-spring', motion: true, label: 'Motion spring, transform string', expect: 'main', run: (box, fm) => fm.animate(box, { transform: [from, to] }, { type: 'spring', duration: D / 1000, bounce: 0 }) },
   { id: 'motion-x-tween', motion: true, label: 'Motion independent x, tween', expect: 'gpu', run: (box, fm) => fm.animate(box, { x: DIST }, { duration: D / 1000, ease: [0.4, 0, 0.6, 1] }) },
   { id: 'motion-x-spring', motion: true, label: 'Motion independent x, spring', expect: 'main', run: (box, fm) => fm.animate(box, { x: DIST }, { type: 'spring', duration: D / 1000, bounce: 0 }) },

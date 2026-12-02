@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { appRecedes, centre, drag, expect, firstDone, type Json, LOWER_1, noSheet, open, openWorkout, pinFor, ROUTINE, running, saved, savedSession, sessionLog, swipe, test, toAllWorkouts, user, workoutRow } from './fixtures'
+import { appRecedes, cardOnGrey, centre, drag, expect, firstDone, type Json, LOWER_1, noSheet, open, openWorkout, pinFor, ROUTINE, running, saved, savedSession, sessionLog, settled, sheetBox, sheets, swipe, tapAbove, tapIn, test, toAllWorkouts, user, workoutRow } from './fixtures'
 
 /*
  * The workout drawer (a page sheet): looking at a workout's exercises, editing a routine's workout from Home,
@@ -14,52 +14,16 @@ const PLAN = LOWER_1.map((e) => e.name)
 const pretty = (n: string) => n.toLowerCase().replace(/(^|[\s-])([a-z])/g, (_, p: string, c: string) => p + c.toUpperCase())
 
 /**
- * The workout drawer (a Silk sheet), by its Edit / Cancel pill. (Not "the last dialog": a sheet that just closed is
- * still sliding away on top of it for a moment, and the app's own sheets — swap, the picker — open over it. While a
- * question in a Silk sheet covers it, it's hidden from the accessibility tree.)
+ * The workout drawer (a Silk page sheet), at rest, by its Edit / Cancel pill. (Not "the last dialog": the other
+ * sheets — swap, the picker, the questions — open over it. While a question covers it, it's hidden from the
+ * accessibility tree.)
  */
-const drawer = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('button', { name: /^(Edit|Cancel editing)$/ }) })
+const drawer = (page: Page) => sheets(page).filter({ has: page.getByRole('button', { name: /^(Edit|Cancel editing)$/ }) })
 /** another sheet, by something it says */
-const sheetWith = (page: Page, text: string | RegExp) => page.getByRole('dialog').filter({ hasText: text })
+const sheetWith = (page: Page, text: string | RegExp) => sheets(page).filter({ hasText: text })
 
 /** a swipe action under one side of a row: `trailing` shows on a left swipe, `leading` on a right one */
 const swipeAction = (row: Locator, side: 'leading' | 'trailing', label: string) => row.locator(`.swipe-actions.${side}`).getByRole('button', { name: label, exact: true })
-
-/**
- * Where a sheet is on screen. A Silk sheet's dialog is a full-screen view the sheet slides in; the app's own
- * sheet is the dialog itself.
- */
-const sheetBox = (sheet: Locator) =>
-  sheet.evaluate((el) => {
-    const r = (el.matches('.sheet') ? el : el.querySelector('.sheet') ?? el).getBoundingClientRect()
-    return { x: r.x, y: r.y, width: r.width, height: r.height }
-  })
-
-/**
- * Wait for a sheet to come to rest: its slide-in (a Silk sheet starts a beat after the tap), and every animation
- * and transition inside it (rows morphing between view and edit) — then until it has stayed put, all of it on
- * screen, for a couple of frames.
- */
-async function settled(l: Locator) {
-  await l.evaluate(async (el) => {
-    const sheet = el.matches('.sheet') ? el : el.querySelector('.sheet') ?? el
-    let last = ''
-    for (let same = 0, i = 0; same < 2 && i < 240; i++) {
-      await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null)))
-      await new Promise(requestAnimationFrame)
-      const r = sheet.getBoundingClientRect()
-      const at = `${r.x},${r.y},${r.width},${r.height}`
-      same = at === last && r.top >= 0 && r.bottom <= innerHeight + 1 ? same + 1 : 0
-      last = at
-    }
-  })
-}
-
-/** a real tap outside a sheet: halfway between the top of the screen and the sheet's top edge */
-async function tapAbove(page: Page, sheet: Locator) {
-  const b = await sheetBox(sheet)
-  await page.mouse.click(b.x + b.width / 2, b.y / 2)
-}
 
 /** swipe a workout row open (by default the one showing `title`) and tap its Exercises action; resolves to the drawer */
 async function openExercises(page: Page, title: string, side: 'leading' | 'trailing' = 'trailing', row = workoutRow(page, title).first()) {
@@ -126,6 +90,19 @@ async function swapIn(page: Page, sheet: Locator, planned: string, alt: string) 
   await expect(sheetRow(sheet, pretty(alt))).toBeVisible()
 }
 
+/**
+ * How far the picker's list is scrolled — after scrolling it to `to`, if given. It scrolls in the first element above
+ * its search that scrolls (Silk's scroll view; our own sheet with ?debug=oursheet).
+ */
+const listScroll = (picker: Locator, to?: number) =>
+  picker.locator('.picker-head').evaluate((el, to) => {
+    let p = el.parentElement
+    while (p && !(p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement
+    if (!p) return -1
+    if (to != null) p.scrollTop = to
+    return p.scrollTop
+  }, to)
+
 /** Add Exercise → search → pick */
 async function addFromPicker(page: Page, query: string, name: string) {
   await drawer(page).getByRole('button', { name: 'Add Exercise' }).click()
@@ -133,6 +110,8 @@ async function addFromPicker(page: Page, query: string, name: string) {
   await expect(picker.getByText('Add exercise', { exact: true })).toBeVisible()
   await picker.getByRole('searchbox', { name: 'Search exercises' }).fill(query)
   await picker.getByRole('button', { name: `Add ${name}`, exact: true }).click()
+  // the picker closes (a key pressed while it's still going belongs to it)
+  await expect(picker).toHaveCount(0)
 }
 
 /** open the app with this workout running, go into it and open its overview; resolves to the drawer */
@@ -157,6 +136,7 @@ test.describe('Home: a workout’s drawer', () => {
 
     const sheet = await openExercises(page, 'Lower Body #1')
     await appRecedes(page)
+    await cardOnGrey(page)
     await expect(subLine(sheet)).toContainText('Week 1 · 7 exercises')
     expect(await rowNames(sheet)).toEqual(PLAN.map(pretty))
     await expect(sheet.getByRole('link', { name: 'Watch how to do Back Squat on YouTube' })).toBeVisible()
@@ -170,22 +150,65 @@ test.describe('Home: a workout’s drawer', () => {
     expect([s.program, s.week, s.day]).toEqual(['upperlower', 1, 0])
   })
 
-  test('?debug=oursheet: our own page sheet — the app recedes into a grey-washed card, Edit and Escape work', async ({ page }) => {
+  test('Start turns into Done while editing — the same button — with Add Exercise beside it, and back on Cancel', async ({ page }) => {
+    await open(page, user())
+    const sheet = await openExercises(page, 'Lower Body #1')
+    const addExercise = sheet.getByRole('button', { name: 'Add Exercise' })
+    const start = sheet.getByRole('button', { name: 'Start Lower Body #1' })
+    await expect(addExercise).toBeHidden()
+    const main = await start.elementHandle()
+
+    await startEditing(sheet)
+    const done = sheet.getByRole('button', { name: 'Done', exact: true })
+    expect(await done.evaluate((el, was) => el === was, main)).toBe(true)
+    await expect(start).toHaveCount(0)
+    await expect(addExercise).toBeVisible()
+    // side by side, the same size
+    const [a, d] = [(await addExercise.boundingBox())!, (await done.boundingBox())!]
+    expect(Math.abs(a.width - d.width)).toBeLessThan(1)
+    expect(d.x).toBeGreaterThan(a.x + a.width)
+
+    await cancelPill(sheet).click()
+    await expect(start).toBeVisible()
+    expect(await start.evaluate((el, was) => el === was, main)).toBe(true)
+    await expect(addExercise).toBeHidden()
+  })
+
+  test('?debug=oursheet: our own page sheet — the app recedes into a black card on grey, Edit and Escape work', async ({ page }) => {
     await open(page, user(), '/?debug=oursheet')
     const sheet = await openExercises(page, 'Lower Body #1')
     await appRecedes(page)
-    // the receded card is washed grey (so it shows on black), with a hairline edge
-    const wash = () => page.locator('.app').evaluate((el) => {
-      const cs = getComputedStyle(el, '::after')
-      return { position: cs.position, opacity: cs.opacity, background: cs.backgroundColor }
-    })
-    await expect.poll(async () => (await wash()).opacity).toBe('1')
-    expect(await wash()).toMatchObject({ position: 'absolute', background: 'rgba(58, 58, 62, 0.8)' })
+    await cardOnGrey(page)
 
     await startEditing(sheet)
     await page.keyboard.press('Escape')
     await noSheet(page)
     await appRecedes(page, false)
+  })
+
+  test('the drawer lists the sets and reps you set for this workout', async ({ page }) => {
+    await open(page, user({ tweaks: { [pinFor('BACK SQUAT')]: { sets: { plan: 3, value: 4 }, reps: { plan: 6, value: 5 } } } }))
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await expect(sheetRow(sheet, 'Back Squat')).toContainText('4 × 5 reps')
+    await expect(sheetRow(sheet, 'Romanian Deadlift')).toContainText('3 × 10 reps')
+  })
+
+  test('while editing, a row’s edit button changes its sets, reps and rest for every Lower Body #1', async ({ page }) => {
+    await open(page, user())
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await startEditing(sheet)
+    await sheet.getByRole('button', { name: 'Change sets, reps and rest of Back Squat' }).click()
+    const tweakSheet = sheetWith(page, 'Kept for every Lower Body #1.')
+    await tapIn(tweakSheet, 'More sets')
+    await tapIn(tweakSheet, 'Done')
+    await expect(sheetRow(sheet, 'Back Squat')).toContainText('4 × 6 reps')
+    await expect(subLine(sheet)).toContainText('1 adjusted')
+    expect((await saved(page)).tweaks).toEqual({ [pinFor('BACK SQUAT')]: { sets: { plan: 3, value: 4 } } })
+
+    // Cancel takes it back with the rest of the edit
+    await cancelPill(sheet).click()
+    await expect(sheetRow(sheet, 'Back Squat')).toContainText('3 × 6 reps')
+    await expect.poll(async () => (await saved(page)).tweaks ?? {}).toEqual({})
   })
 
   test('a not-done row has Exercises on both sides, and nothing else', async ({ page }) => {
@@ -284,14 +307,17 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     await startEditing(sheet)
     await sheet.getByRole('button', { name: 'Add Exercise' }).click()
     const picker = sheetWith(page, /Add exercise/)
-    await expect.poll(async () => (await picker.boundingBox())?.y).toBeLessThan(200)
-    const tall = (await picker.boundingBox())!
+    await expect.poll(async () => (await sheetBox(picker)).y).toBeLessThan(200)
+    await settled(picker)
+    const tall = await sheetBox(picker)
     await picker.getByRole('tab', { name: 'Back' }).click()
     await expect(picker.getByRole('button', { name: 'Add Roman Chair Back Extension', exact: true })).toBeVisible()
     await picker.getByRole('searchbox', { name: 'Search exercises' }).fill('roman chair')
     // a short list doesn't make the picker shrink
     await expect(picker.getByRole('button', { name: /^Add / })).toHaveCount(1)
-    expect((await picker.boundingBox())!.height).toBeCloseTo(tall.height, 0)
+    await settled(picker)
+    expect((await sheetBox(picker)).height).toBeCloseTo(tall.height, 0)
+    expect((await sheetBox(picker)).y).toBeCloseTo(tall.y, 0)
     await picker.getByRole('button', { name: 'Add Roman Chair Back Extension', exact: true }).click()
     await expect.poll(async () => (await saved(page)).routines[ROUTINE]?.added).toEqual(['ROMAN CHAIR BACK EXTENSION'])
     await expect.poll(async () => (await rowNames(sheet)).at(-1)).toBe('Roman Chair Back Extension')
@@ -306,9 +332,11 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     const picker = sheetWith(page, /Add exercise/)
     await expect(picker.getByText('Add exercise', { exact: true })).toBeVisible()
     await expect(picker.getByText('Added to the end of every Lower Body #1. Drag it into place after.')).toBeVisible()
-    // a body-part chip narrows the list to that part
+    // the list scrolls under the search and the chips; a body-part chip narrows it to that part, from its top
+    expect(await listScroll(picker, 1500)).toBeGreaterThan(0)
     await picker.getByRole('tab', { name: 'Arms' }).click()
     await expect(picker.getByRole('tab', { name: 'Arms' })).toHaveAttribute('aria-selected', 'true')
+    await expect.poll(() => listScroll(picker)).toBe(0)
     await expect(picker.getByRole('button', { name: 'Add Cable Curl', exact: true })).toBeVisible()
     await expect(picker.getByRole('button', { name: 'Add Back Squat', exact: true })).toHaveCount(0)
     // back to everything, then search: exercises already in the workout can't be added twice
@@ -351,7 +379,7 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     await sheet.getByRole('button', { name: 'Reset All Changes' }).click()
     const ask = sheetWith(page, 'Are you sure?')
     await expect(ask.getByText('Are you sure?')).toBeVisible()
-    await expect(ask.getByText('Lower Body #1 goes back to the program: 1 added · 1 swapped · the program’s order undone.')).toBeVisible()
+    await expect(ask.getByText('You’re going to revert changes made to this program.')).toBeVisible()
     await ask.getByRole('button', { name: 'Keep My Changes' }).click()
     await expect(ask).toHaveCount(0)
     expect((await saved(page)).routines[ROUTINE]).toEqual({ added: ['CABLE CURL'], order })
@@ -586,7 +614,7 @@ test.describe('during a workout: the overview drawer', () => {
     await expect.poll(() => sessionNames(page)).toEqual([...PLAN, 'CABLE CURL'])
 
     await sheet.getByRole('button', { name: 'Done', exact: true }).click()
-    await sheetWith(page, 'Keep these changes?').getByRole('button', { name: 'Just Today' }).click()
+    await tapIn(sheetWith(page, 'Keep these changes?'), 'Just Today')
     await expect(editPill(sheet)).toBeVisible()
     const s = await saved(page)
     expect(s.routines).toEqual({})
@@ -616,7 +644,7 @@ test.describe('during a workout: the overview drawer', () => {
     await expect(sheetRow(sheet, 'Romanian Deadlift').getByText('Current')).toBeVisible()
   })
 
-  test('Reset All Changes puts the program back: swaps and additions undone, done exercises stay', async ({ page }) => {
+  test('Reset All Changes puts the program back: swaps undone (a done one too), additions undone, done exercises stay done', async ({ page }) => {
     // today: Back Squat done as Hack Squat, an addition done, Leg Extension moved up (and current),
     // Romanian Deadlift swapped, and an addition still to do
     const names = ['BACK SQUAT', 'CABLE CURL', 'LEG EXTENSION', 'ROMANIAN DEADLIFT', 'BARBELL HIP THRUST', 'LYING LEG CURL', 'MACHINE SEATED HIP ABDUCTION', 'CRUNCH', 'PLANK']
@@ -629,21 +657,22 @@ test.describe('during a workout: the overview drawer', () => {
     )
     const sheet = await openOverview(page, user({ session: ses }))
     await startEditing(sheet)
-    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added · 1 swapped · new order')
+    // the done exercise's swap counts too
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added · 2 swapped · new order')
 
     await sheet.getByRole('button', { name: 'Reset All Changes' }).click()
     const ask = sheetWith(page, 'Are you sure?')
     await expect(ask).toBeVisible()
-    await expect(ask.getByText('Today’s Lower Body #1 goes back to the program: 1 added · 1 swapped · the order undone. Exercises you’ve done stay.')).toBeVisible()
+    await expect(ask.getByText('You’re going to revert changes made to this program.')).toBeVisible()
     await ask.getByRole('button', { name: 'Reset All Changes' }).click()
 
     await expect.poll(() => sessionNames(page)).toEqual([...PLAN, 'CABLE CURL'])
     const s = (await savedSession(page))!
     expect(s.status).toEqual(['done', 'pending', 'pending', 'pending', 'pending', 'pending', 'pending', 'done'])
-    expect(s.swaps).toEqual(['HACK SQUAT', null, null, null, null, null, null, null])
+    expect(s.swaps).toEqual([null, null, null, null, null, null, null, null])
     expect(s.added).toEqual([false, false, false, false, false, false, false, true])
     expect(s.exercises[s.current].name).toBe('LEG EXTENSION')
-    await expect.poll(() => rowNames(sheet)).toEqual(['Hack Squat', ...PLAN.slice(1).map(pretty), 'Cable Curl'])
+    await expect.poll(() => rowNames(sheet)).toEqual([...PLAN.map(pretty), 'Cable Curl'])
     await expect(sheet.getByRole('button', { name: 'Reset All Changes' })).toHaveCount(0)
 
     // today is the routine again: nothing to keep, so Done doesn't ask
@@ -651,6 +680,17 @@ test.describe('during a workout: the overview drawer', () => {
     await expect(editPill(sheet)).toBeVisible()
     await expect(page.getByText('Keep these changes?')).toHaveCount(0)
     expect((await saved(page)).routines).toEqual({})
+  })
+
+  test('a swap on an exercise already done still counts: Reset is there, and puts the program’s exercise back', async ({ page }) => {
+    const sheet = await openOverview(page, user({ session: running({ ...firstDone(), swaps: ['HACK SQUAT', null, null, null, null, null, null] }) }))
+    await startEditing(sheet)
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 swapped')
+    await sheet.getByRole('button', { name: 'Reset All Changes' }).click()
+    await sheetWith(page, 'Are you sure?').getByRole('button', { name: 'Reset All Changes' }).click()
+    await expect.poll(async () => (await savedSession(page))!.swaps[0]).toBeNull()
+    expect((await savedSession(page))!.status[0]).toBe('done')
+    await expect.poll(async () => (await rowNames(sheet))[0]).toBe('Back Squat')
   })
 
   test('Done doesn’t ask when a reorder is put back', async ({ page }) => {
@@ -675,7 +715,7 @@ test.describe('during a workout: the overview drawer', () => {
     await expect.poll(async () => (await savedSession(page))?.swaps[1]).toBe('GLUTE HAM RAISE')
 
     await sheet.getByRole('button', { name: 'Reset All Changes' }).click()
-    await sheetWith(page, 'Are you sure?').getByRole('button', { name: 'Reset All Changes' }).click()
+    await tapIn(sheetWith(page, 'Are you sure?'), 'Reset All Changes')
     await expect.poll(async () => (await savedSession(page))?.swaps[1]).toBeNull()
 
     await sheet.getByRole('button', { name: 'Done', exact: true }).click()
@@ -772,7 +812,7 @@ test.describe('closing the drawer mid-edit', () => {
     expect((await saved(page)).routines).toEqual({ [ROUTINE]: { order: moved } })
 
     await page.keyboard.press('Escape')
-    await closeQuestion(page).getByRole('button', { name: 'Save Changes' }).click()
+    await tapIn(closeQuestion(page), 'Save Changes')
     await noSheet(page)
     expect((await saved(page)).routines).toEqual({ [ROUTINE]: { order: moved } })
     await expect(workoutRow(page, 'Lower Body #1')).toContainText('· edited')
@@ -786,7 +826,7 @@ test.describe('closing the drawer mid-edit', () => {
     await expect.poll(async () => Object.keys((await saved(page)).pins).length).toBe(2)
 
     await page.keyboard.press('Escape')
-    await closeQuestion(page).getByRole('button', { name: 'Discard Changes' }).click()
+    await tapIn(closeQuestion(page), 'Discard Changes')
     await noSheet(page)
     const s = await saved(page)
     expect(s.pins).toEqual({ [pinFor('LEG PRESS')]: 'WALKING LUNGE' })
@@ -833,7 +873,7 @@ test.describe('closing the drawer mid-edit', () => {
     await swapIn(page, sheet, 'BACK SQUAT', 'HACK SQUAT')
 
     await page.keyboard.press('Escape')
-    await closeQuestion(page).getByRole('button', { name: 'Just Today' }).click()
+    await tapIn(closeQuestion(page), 'Just Today')
     await noSheet(page)
     expect((await saved(page)).pins).toEqual({})
     expect((await savedSession(page))!.swaps[0]).toBe('HACK SQUAT')
@@ -848,7 +888,7 @@ test.describe('closing the drawer mid-edit', () => {
     await expect.poll(() => sessionNames(page)).toEqual([...PLAN, 'CABLE CURL'])
 
     await page.keyboard.press('Escape')
-    await closeQuestion(page).getByRole('button', { name: 'Discard Changes' }).click()
+    await tapIn(closeQuestion(page), 'Discard Changes')
     await noSheet(page)
     expect(await savedSession(page)).toEqual(before)
     expect((await saved(page)).pins).toEqual({})

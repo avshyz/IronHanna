@@ -10,13 +10,13 @@ import {
   type HTMLMotionProps,
   type Variants,
 } from 'framer-motion'
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { around, Particles, type Particle } from './Particles'
 import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
-import { easeDrawer, easeOut, easeOutCSS, rowSettle, tf, translateX, press as pressT, push as iosPush, dragSnap, springGesture, moveUI } from '../lib/motion'
+import { easeDrawer, easeOut, easeOutCSS, glideX, rowSettle, tf, translateX, press as pressT, push as iosPush, dragSnap, springGesture, moveUI } from '../lib/motion'
 import { IconBack } from './Icons'
 
 
@@ -259,8 +259,6 @@ const subscribeStack = (l: () => void) => {
   stackListeners.add(l)
   return () => stackListeners.delete(l)
 }
-/** is one of these sheets open? (they open over Silk's — the workout drawer's swap and picker — so Escape is theirs) */
-export const ownSheetOpen = () => sheetStack.length > 0
 
 /** page sheets open right now — the app stays receded while any is up */
 let pageSheets = 0
@@ -361,8 +359,8 @@ export function Sheet({ open, onClose, children, page = false, tall = false }: S
             // a closing sheet's scrim must not swallow the next tap while it fades
             exit={{ opacity: 0, pointerEvents: 'none', transition: SHEET_OUT }}
           >
-            {/* a page sheet dims the receded app card itself (see .app::after), so the gap around the card stays
-                black and the card shows; its backdrop just catches the tap that closes it */}
+            {/* a page sheet leaves the receded app card as it is (black, on the grey behind the app — #root), so
+                its backdrop stays clear and just catches the tap that closes it */}
             <motion.div className={`backdrop ${page ? 'clear' : ''}`} style={{ opacity: scrim }} onClick={onClose} />
           </motion.div>
           <motion.div
@@ -509,6 +507,7 @@ export function RollingNumber({
   travel = 55,
   duration = 0.2,
   centerExit = false,
+  order,
 }: {
   value: string | number
   className?: string
@@ -516,13 +515,15 @@ export function RollingNumber({
   travel?: number
   duration?: number
   centerExit?: boolean
+  /** what the value amounts to, when its text doesn't say ("30" s is less than "1" min): sets the roll's direction */
+  order?: number
 }) {
   // direction is decided when the value changes and kept until the next change
-  const [state, setState] = useState({ value, dir: 1 })
+  const [state, setState] = useState({ value, order, dir: 1 })
   if (state.value !== value) {
-    const a = parseFloat(String(state.value).replace(',', '.'))
-    const b = parseFloat(String(value).replace(',', '.'))
-    setState({ value, dir: Number.isNaN(a) || Number.isNaN(b) || b >= a ? 1 : -1 })
+    const a = state.order ?? parseFloat(String(state.value).replace(',', '.'))
+    const b = order ?? parseFloat(String(value).replace(',', '.'))
+    setState({ value, order, dir: Number.isNaN(a) || Number.isNaN(b) || b >= a ? 1 : -1 })
   }
   const dir = state.dir
   return (
@@ -547,6 +548,27 @@ export function RollingNumber({
       </AnimatePresence>
     </span>
   )
+}
+
+/**
+ * Keeps what sits beside a rolling number from jumping when the number changes width (9 → 10, 1 min → 30 s).
+ * With RollingNumber's `centerExit` the number's box is its new width at once and its centre stays put, so its
+ * neighbours have just been pushed by half the difference: they glide there instead, in step with the roll.
+ * Selectors, inside `row`: the number, what's after it, what's before it.
+ */
+export function useFollowNumber(row: RefObject<HTMLElement | null>, value: unknown, { number, after, before }: { number: string; after?: string; before?: string }) {
+  const last = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const el = row.current
+    const num = el?.querySelector<HTMLElement>(number)
+    if (!el || !num) return
+    const w = num.offsetWidth
+    const dw = last.current == null ? 0 : w - last.current
+    last.current = w
+    if (!dw) return
+    if (after) glideX(el.querySelector<HTMLElement>(after), -dw / 2)
+    if (before) glideX(el.querySelector<HTMLElement>(before), dw / 2)
+  }, [value]) // eslint-disable-line react-hooks/exhaustive-deps -- only when the number changes
 }
 
 const CONFETTI_COLORS = ['#d4ff3a', '#ffffff', '#ff9f0a', '#64d2ff', '#ff375f', '#d4ff3a']
@@ -711,6 +733,44 @@ export function Collapse({ children, gap = 0, className, style }: { children: Re
 }
 
 type MorphState = { icon?: ReactNode; label: string }
+
+// new letters grow in left to right, old ones go right to left — like text deleted, and typed in. The new ones
+// wait for the old ones to start going (`wait`: longer when more letters leave), so the first new letter doesn't
+// grow over an old one still at full size (min → s: the s over the m).
+type MorphLetter = { i: number; n: number; wait: number }
+const morphLetter: Variants = {
+  from: { opacity: 0, transform: 'scale(0.5)', filter: 'blur(3px)' },
+  to: ({ i, wait }: MorphLetter) => ({ opacity: 1, transform: 'scale(1)', filter: 'blur(0px)', transition: { duration: 0.3, ease: easeOut, delay: 0.05 + wait + i * 0.04 } }),
+  gone: ({ i, n }: MorphLetter) => ({ opacity: 0, transform: 'scale(0.5)', filter: 'blur(3px)', transition: { duration: 0.2, ease: easeOut, delay: (n - 1 - i) * 0.04 } }),
+}
+
+/**
+ * A short text that morphs in place when it changes — a unit switching (kg ⇄ lb, s ⇄ min): the old letters shrink
+ * and blur away last to first while the new ones grow in first to last. (Blur is fine here: WebKit runs a cubic-bezier `filter`
+ * animation on the compositor — see the acceleration test — and these are a few small letters.) `sizer`, the
+ * widest text it shows, keeps its width, so whatever sits next to it never shifts.
+ */
+export function MorphText({ text, sizer = text, className, color }: { text: string; sizer?: string; className?: string; color?: string }) {
+  // how long the new letters wait: as long as the old text's last letter takes to start leaving
+  const [was, setWas] = useState({ text, wait: 0 })
+  if (was.text !== text) setWas({ text, wait: (was.text.length - 1) * 0.04 })
+  return (
+    <span className={className} style={{ display: 'inline-grid' }}>
+      <span aria-hidden style={{ gridArea: '1 / 1', visibility: 'hidden' }}>
+        {sizer}
+      </span>
+      <AnimatePresence initial={false}>
+        <motion.span key={text} initial="from" animate="to" exit="gone" style={{ gridArea: '1 / 1', display: 'flex', color }}>
+          {[...text].map((ch, i) => (
+            <motion.span key={i} custom={{ i, n: text.length, wait: was.wait }} variants={morphLetter} style={{ display: 'inline-block' }}>
+              {ch}
+            </motion.span>
+          ))}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  )
+}
 
 /**
  * A button label that morphs between two states (Pause ⇄ Resume, Edit ⇄ Cancel): the icons turn into each other

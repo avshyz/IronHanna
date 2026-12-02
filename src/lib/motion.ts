@@ -14,6 +14,14 @@ export const easeDrawerCSS = cssEase(easeDrawer)
 /** where an element sits sideways right now, in px — mid-animation included (what's on screen, not what's set) */
 export const translateX = (el: Element) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41
 
+/** start `el` `from` px sideways from where layout just put it (plus wherever it was mid-glide) and let it settle */
+export function glideX(el: HTMLElement | null | undefined, from: number, timing: KeyframeAnimationOptions = { duration: 320, easing: easeOutCSS }) {
+  if (!el) return
+  const at = translateX(el)
+  el.getAnimations().forEach((a) => a.cancel())
+  el.animate([{ transform: `translate3d(${at + from}px, 0, 0)` }, { transform: 'translate3d(0px, 0, 0)' }], timing)
+}
+
 // NO SPRINGS on anything the browser can composite. Motion compiles a spring into a `linear(…)` easing,
 // and WebKit (every iPhone browser) refuses to hardware-accelerate `linear()` — the animation then runs on
 // the main thread, where it stutters with every tap. Verified in the iOS simulator with a frozen main
