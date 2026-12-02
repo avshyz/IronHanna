@@ -473,7 +473,7 @@ export type WorkoutTarget = { program: ProgramId; day: number; again?: boolean }
  * The drawer's source for a workout of a routine (Home, All workouts): the workout as you'll do it, with your
  * additions, order and pinned swaps; edits are kept for every week of it. Keeps the last workout while closing.
  */
-export function useRoutineSource(target: WorkoutTarget | null, week: number, onStart: (program: ProgramId, day: number, confirmed?: boolean) => void, onClose: () => void): WorkoutSource | null {
+export function useRoutineSource(target: WorkoutTarget | null, week: number, onStart: (program: ProgramId, day: number, confirmed?: boolean) => void): WorkoutSource | null {
   // re-render on any change to the edits or the pinned swaps
   useStore((s) => s.routines)
   useStore((s) => s.pins)
@@ -518,10 +518,9 @@ export function useRoutineSource(target: WorkoutTarget | null, week: number, onS
           <IconPlay size={14} /> {shown.again ? 'Do it again' : `Start ${w.title}`}
         </>
       ),
-      onClick: () => {
-        onClose()
-        onStart(program, day, !!shown.again)
-      },
+      // the drawer stays up meanwhile: a question (a workout already in progress) comes up over it, and the
+      // drawer closes once the workout opens (whoever opens it closes the drawer)
+      onClick: () => onStart(program, day, !!shown.again),
     },
   }
 }

@@ -132,8 +132,12 @@ export function Home({ nav }: { nav: Nav }) {
   const [pendingDelete, setPendingDelete] = useState<SessionLog | null>(null)
   // a workout's drawer: its exercises and Start (and, behind Edit, the same list to change)
   const [preview, setPreview] = useState<WorkoutTarget | null>(null)
-  const { choose, confirmSheet } = useStartWorkout(() => nav.go({ name: 'session' }))
-  const previewSource = useRoutineSource(preview, week ?? 1, choose, () => setPreview(null))
+  // starting from the drawer: the workout opens first, then the drawer closes over it
+  const { choose, confirmSheet } = useStartWorkout(() => {
+    nav.go({ name: 'session' })
+    setPreview(null)
+  })
+  const previewSource = useRoutineSource(preview, week ?? 1, choose)
 
   const days = program ? PROGRAMS[program].weeks[week - 1] : []
   const doneDays = (program && completed[program]?.[week]) || []

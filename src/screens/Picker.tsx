@@ -30,8 +30,12 @@ export function Picker({ nav }: { nav: Nav }) {
   // every workout counts toward the week, doing one twice too
   const countFor = (p: ProgramId) => weekDoneCount(getState(), p, week)
 
-  const { choose, confirmSheet } = useStartWorkout(() => nav.replace({ name: 'session' }))
-  const previewSource = useRoutineSource(preview, week, choose, () => setPreview(null))
+  // starting from the drawer: the workout opens first, then the drawer closes over it
+  const { choose, confirmSheet } = useStartWorkout(() => {
+    nav.replace({ name: 'session' })
+    setPreview(null)
+  })
+  const previewSource = useRoutineSource(preview, week, choose)
   const changeWeek = (d: number) => {
     const w = week + d
     if (w < 1 || w > TOTAL_WEEKS) return

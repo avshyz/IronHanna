@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { appRecedes, cardOnGrey, centre, drag, expect, firstDone, type Json, LOWER_1, noSheet, open, openWorkout, pinFor, ROUTINE, running, saved, savedSession, sessionLog, settled, sheetBox, sheets, swipe, tapAbove, tapIn, test, toAllWorkouts, user, workoutRow } from './fixtures'
+import { appRecedes, cardOnGrey, centre, drag, expect, firstDone, type Json, LOWER_1, noSheet, open, openWorkout, pinFor, ROUTINE, running, saved, savedSession, sessionLog, settled, sheetBox, sheets, swipe, tapAbove, tapIn, test, topSheet, toAllWorkouts, user, workoutRow } from './fixtures'
 
 /*
  * The workout drawer (a page sheet): looking at a workout's exercises, editing a routine's workout from Home,
@@ -148,6 +148,27 @@ test.describe('Home: a workout’s drawer', () => {
     await appRecedes(page, false)
     const s = (await savedSession(page))!
     expect([s.program, s.week, s.day]).toEqual(['upperlower', 1, 0])
+  })
+
+  test('Start with another workout in progress asks over the drawer: backing out keeps it, starting opens the workout and the drawer goes', async ({ page }) => {
+    await open(page, user({ session: running(firstDone()) }))
+    const sheet = await openExercises(page, 'Upper Body #1')
+    const drawerUp = page.locator('.silk-view.page').getByText('Upper / Lower · Week 1')
+
+    await tapIn(sheet, 'Start Upper Body #1')
+    const ask = topSheet(page)
+    await expect(ask).toContainText('You have a workout in progress')
+    await expect(drawerUp).toBeVisible()
+    // backing out of the question (a tap above it): still in the drawer
+    await tapAbove(page, ask)
+    await expect(page.getByRole('dialog').filter({ hasText: 'You have a workout in progress' })).toHaveCount(0)
+    await expect(drawerUp).toBeVisible()
+
+    await tapIn(drawer(page), 'Start Upper Body #1')
+    await tapIn(topSheet(page), 'Start Upper Body #1')
+    await expect(page.getByRole('button', { name: 'Skip the warm-up' })).toBeVisible()
+    await noSheet(page)
+    expect(await savedSession(page)).toMatchObject({ program: 'upperlower', day: 1 })
   })
 
   test('Start turns into Done while editing — the same button — with Add Exercise beside it, and back on Cancel', async ({ page }) => {

@@ -40,7 +40,7 @@ export const Editor: StoryObj = {
     }),
   render: function Render() {
     const [open, setOpen] = useState(true)
-    const src = useRoutineSource({ program: 'upperlower', day: 0 }, 6, () => {}, () => setOpen(false))
+    const src = useRoutineSource({ program: 'upperlower', day: 0 }, 6, () => setOpen(false))
     return (
       <PhoneStage>
           <button className="btn btn-secondary" style={{ padding: '0 24px' }} onClick={() => setOpen(true)}>
@@ -58,7 +58,7 @@ export const Viewing: StoryObj = {
   beforeEach: Editor.beforeEach,
   render: function Render() {
     const [open, setOpen] = useState(true)
-    const src = useRoutineSource({ program: 'upperlower', day: 0 }, 6, () => {}, () => setOpen(false))
+    const src = useRoutineSource({ program: 'upperlower', day: 0 }, 6, () => setOpen(false))
     return (
       <PhoneStage>
           <button className="btn btn-secondary" style={{ padding: '0 24px' }} onClick={() => setOpen(true)}>

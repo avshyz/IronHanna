@@ -74,6 +74,24 @@ test.describe('starting a workout', () => {
   })
 })
 
+test.describe('starting, with motion on', () => {
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } })
+
+  test('Home stays as it is — it never shrinks — while the workout slides up over it', async ({ page }) => {
+    await open(page, user())
+    await page.getByText('Lower Body #1', { exact: true }).first().click()
+    // every screen on the page, all the way through the slide: none of them is scaled
+    const smallest = () => page.evaluate(() => Math.min(...[...document.querySelectorAll('.screen')].map((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a)))
+    const seen: number[] = []
+    for (let i = 0; i < 10; i++) {
+      seen.push(await smallest())
+      await page.waitForTimeout(40)
+    }
+    expect(Math.min(...seen)).toBe(1)
+    await expect(page.getByRole('button', { name: 'Skip the warm-up' })).toBeVisible()
+  })
+})
+
 test.describe('warm-up', () => {
   test('+1 min adds a minute; Pause holds the time, +1 min still works, Resume carries on', async ({ page }) => {
     await page.clock.install()

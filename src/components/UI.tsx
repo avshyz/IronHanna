@@ -87,14 +87,17 @@ function screenVariants(isModal: boolean, still: boolean): Variants {
       // a fade, or a screen that never travels in: it is simply there, and what's on it does the entering
       if (fade || (still && dir > 0)) return { transform: AT_REST }
       if (modal && dir > 0 && isModal) return { transform: T('0px', '100vh') }
-      if (modal && dir < 0) return { transform: T('0px', '0px', 0.94) }
+      // the screen a modal (the workout) closes back to is simply there — it never moved
+      if (modal && dir < 0) return { transform: AT_REST }
       if (dir > 0) return { transform: T(px(1), '0px') }
       return { transform: T(px(-0.3), '0px') }
     },
     animate: { transform: AT_REST, transition: iosPush },
     exit: ({ dir, modal, fade }: NavTransition) => {
       if (fade) return { opacity: 0, transition: { duration: 0.25, ease: easeOut } }
-      if (modal && dir > 0) return { transform: T('0px', '0px', 0.94), transition: iosPush }
+      // a modal (the workout) slides up over the screen, which stays as it is (just dimmed, see .screen-dim) —
+      // never shrinking: the only zoom-out is the app receding behind a page sheet (the Exercises drawer)
+      if (modal && dir > 0) return { transform: AT_REST, transition: iosPush }
       if (modal && dir < 0 && isModal) return { transform: T('0px', '100vh'), transition: iosPush }
       if (dir > 0) return { transform: T(px(-0.3), '0px'), transition: iosPush }
       return { transform: T(px(1), '0px'), transition: iosPush }
