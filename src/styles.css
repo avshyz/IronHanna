@@ -296,13 +296,16 @@ button.cell:active { background: var(--surface-3); transition: none; }
   z-index: 2;
   pointer-events: none;
 }
-.swipe-content { position: relative; z-index: 1; cursor: pointer; background: var(--surface); will-change: transform; }
-/* both strips span the row, one over the other: only their buttons take taps, so the (transparent) trailing
-   strip never swallows a tap meant for a leading action */
-.swipe-actions { position: absolute; inset: 0; display: flex; will-change: opacity; pointer-events: none; }
-.swipe-actions > .swipe-action { pointer-events: auto; }
-.swipe-actions.trailing { justify-content: flex-end; }
-.swipe-actions.leading { justify-content: flex-start; }
+/* The row's content rides in a sideways scroller with its actions on either side: native scrolling moves it (the
+   finger is tracked off the main thread, at the display's rate), and it snaps closed or open. No rubber band:
+   it stops at its actions. */
+.swipe-scroll { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: none; scrollbar-width: none; }
+.swipe-scroll::-webkit-scrollbar { display: none; }
+/* (it always stops at closed on the way from one side to the other) */
+.swipe-content { flex: none; width: 100%; scroll-snap-align: start; scroll-snap-stop: always; cursor: pointer; background: var(--surface); }
+.swipe-actions { flex: none; display: flex; }
+.swipe-actions.leading { scroll-snap-align: start; }
+.swipe-actions.trailing { scroll-snap-align: end; }
 .swipe-action {
   flex: none;
   display: flex;

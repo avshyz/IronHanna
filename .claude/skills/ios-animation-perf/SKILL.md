@@ -86,6 +86,27 @@ You can also open that page by hand and watch it.
 A tap in iOS Safari costs one long frame (~28ms) on any page, including the control page. That is the
 browser, not a bug to chase.
 
+The meter's second line is the last touch, finger down to finger up: its fps, worst frame, long frames,
+`work` (the time spent inside each frame: rAF callbacks, style, layout, paint) and `busy` (how much of the whole
+touch the main thread was occupied, touch handlers and renders between frames included). Read it after a drag.
+To tell whether a drag got slower, build two commits and compare `busy` for the same drag.
+
+### 2b. A drag that looks low-frame-rate but drops no frames
+
+If a drag reads a steady 60 fps with ~1ms of work and still looks choppy on the phone, it is not slow: it is
+driven by JavaScript. Safari updates the page 60 times a second at most, even on a 120Hz iPhone, while native
+scrolling and compositor animations run at the display's rate — so a JS-driven drag looks like half the frame
+rate next to them. In Low Power Mode Safari halves the page's rate to 30, which makes it obvious (this is how
+it was first noticed: ask whether Low Power Mode is on, or read the meter's Hz, before hunting for a
+regression). The fix is to let native scrolling follow the finger (a scroller with scroll snap), as the
+swipe rows (`src/components/SwipeRow.tsx`) and Silk's sheets do. Things learned doing that:
+
+- A scroller with `pointer-events: none` does not scroll on iOS, even from a child that takes touches.
+- Don't animate a transform on a snap scroller's content: the browser re-snaps as the content moves. Scroll
+  it instead (`scrollTo` with `behavior: 'smooth'`).
+- Playwright's mobile WebKit can't scroll by touch or wheel. Give the component a mouse-drag path, and test
+  the native path by scrolling the element (`el.scrollTo`).
+
 ### 3. Which subsystem? — switches
 
 `?debug=nosound`, `nohaptic`, `nomotion`, `notouch` turn one subsystem off each. If the lag survives
@@ -142,7 +163,7 @@ truth; this table is a summary of them:
 Rules this repo follows as a result (tokens and reasons in `src/lib/motion.ts`):
 
 - No springs on element transforms or opacity. "Springy" is a cubic-bezier with overshoot (a y above 1), e.g.
-  `popIn`, `riseIn`, `rowFling`. Springs are only for JS-driven motion values.
+  `popIn`, `riseIn`. Springs are only for JS-driven motion values.
 - Animate a full `transform` string (the `tf()` helper) plus `opacity`. Nothing else.
 - No `backdrop-filter` on bars, no `layout` / `layoutId` for pills: use one measured element moved by
   `transform`, or a plain CSS colour transition.

@@ -49,9 +49,8 @@ export const enter = { duration: 0.26, ease: easeOut } as const
 export const stagger = (i: number, step = 0.04, max = 0.24) => Math.min(i * step, max)
 /** snap-back after letting go of a drag that didn't commit (sheet, swipe-back): springy, like iOS */
 export const dragSnap = { bounceStiffness: 420, bounceDamping: 22 } as const
-/** swipe-row settle (native Web Animations, see SwipeRow): flung rows overshoot ~11%, tapped ones don't.
- *  `rowSettle` is also how a SwipeDismiss card that wasn't thrown far enough slides back. */
-export const rowFling = { duration: 480, easing: 'cubic-bezier(0.3, 1.6, 0.5, 1)' } as const
+/** how something that was dragged slides back into place (native Web Animations): a SwipeDismiss card that wasn't
+ *  thrown far enough, a reordered list's rows closing a gap */
 export const rowSettle = { duration: 320, easing: easeDrawerCSS } as const
 
 /**

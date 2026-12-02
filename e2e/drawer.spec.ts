@@ -509,19 +509,49 @@ test.describe('Home: swipe actions', () => {
     await swipe(page, workoutRow(page, 'Upper Body #1'), -130)
     await expect.poll(async () => (await saved(page)).swipeLearned).toBe(true)
   })
+
+  // On a phone the row is scrolled by the finger (native scrolling, which Playwright can't perform: `swipe` drags
+  // with a mouse). What native scrolling does to the row is scroll it — so scroll it, and see the row follow.
+  test('a row scrolled open (as a finger scrolls it) snaps to its actions, counts as opened, and a tap on it closes it', async ({ page }) => {
+    await open(page, user())
+    const row = workoutRow(page, 'Upper Body #1')
+    const scroller = row.locator('.swipe-scroll')
+    const at = () => scroller.evaluate((el) => el.scrollLeft)
+    // closed: just past its leading action (84px wide)
+    expect(await at()).toBe(84)
+    await expect(scroller).toHaveCSS('scroll-snap-type', 'x mandatory')
+
+    // to the left: the trailing action
+    await scroller.evaluate((el) => el.scrollTo({ left: 168 }))
+    await expect.poll(async () => (await saved(page)).swipeLearned).toBe(true)
+    await expect(swipeAction(row, 'trailing', 'Exercises')).toBeInViewport({ ratio: 1 })
+    // a tap on the open row closes it, and doesn't start the workout
+    await row.getByText('Upper Body #1', { exact: true }).click()
+    await expect.poll(at).toBe(84)
+    await expect(swipeAction(row, 'trailing', 'Exercises')).not.toBeInViewport()
+    expect(await savedSession(page)).toBeNull()
+
+    // to the right: the leading action; its button works and the row closes behind it
+    await scroller.evaluate((el) => el.scrollTo({ left: 0 }))
+    await expect(swipeAction(row, 'leading', 'Exercises')).toBeInViewport({ ratio: 1 })
+    await swipeAction(row, 'leading', 'Exercises').click()
+    await expect(drawer(page).getByText('Upper / Lower · Week 1')).toBeVisible()
+    await expect.poll(at).toBe(84)
+  })
 })
 
 /* ------------------------------------------------------------------ Home: the swipe hint */
 
-/** where a row's content sits, and how visible its trailing actions are */
+/** how far a row has slid (negative: to the left, showing its trailing actions), and how much of those actions is on screen */
 const peekState = (row: Locator) =>
   row.evaluate((el) => {
-    const content = el.querySelector('.swipe-content')!
-    const strip = el.querySelector('.swipe-actions.trailing')!
-    return { x: new DOMMatrixReadOnly(getComputedStyle(content).transform).m41, opacity: Number(getComputedStyle(strip).opacity) }
+    const content = el.querySelector('.swipe-content')!.getBoundingClientRect()
+    const box = el.getBoundingClientRect()
+    const action = el.querySelector('.swipe-actions.trailing')!.getBoundingClientRect()
+    return { x: Math.round(content.left - box.left), shown: Math.round(Math.max(0, box.right - Math.max(action.left, box.left))) }
   })
 
-async function expectPeek(page: Page, title: string, still: string) {
+async function expectPeek(page: Page, title: string, still: string, learned = false) {
   const row = workoutRow(page, title)
   const other = workoutRow(page, still)
   // it slides left on its own far enough to show its action…
@@ -529,14 +559,16 @@ async function expectPeek(page: Page, title: string, still: string) {
     .poll(
       async () => {
         const [p, o] = [await peekState(row), await peekState(other)]
-        return p.x < -60 && p.opacity > 0.9 && o.x === 0
+        return p.x < -60 && p.shown > 60 && o.x === 0
       },
       { intervals: [40], timeout: 6_000 },
     )
     .toBe(true)
   // …and comes back
   await expect.poll(async () => (await peekState(row)).x, { intervals: [100], timeout: 4_000 }).toBe(0)
-  expect((await peekState(row)).opacity).toBe(0)
+  expect((await peekState(row)).shown).toBe(0)
+  // (the row opening by itself doesn't count as the swipe being learned)
+  expect((await saved(page)).swipeLearned ?? false).toBe(learned)
 }
 
 test.describe('Home: the swipe hint', () => {
@@ -555,7 +587,7 @@ test.describe('Home: the swipe hint', () => {
 
   test('?debug=peek plays it even after the swipe is learned', async ({ page }) => {
     await open(page, user({ swipeLearned: true }), '/?debug=peek')
-    await expectPeek(page, 'Lower Body #1', 'Upper Body #1')
+    await expectPeek(page, 'Lower Body #1', 'Upper Body #1', true)
   })
 })
 
