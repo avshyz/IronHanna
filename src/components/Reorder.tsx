@@ -48,6 +48,8 @@ const SETTLE = `transform ${0.2 * debug.slow}s cubic-bezier(0.23, 1, 0.32, 1)`
 /** rows moved by something other than your finger (Reset putting the program's order back): slower, so you can
  *  follow each one to its place, starting a beat late so the sheet that caused it is out of the way */
 const MOVE = (i: number): KeyframeAnimationOptions => ({ duration: 500, delay: 120 + 30 * i, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'backwards' })
+/** rows closing the gap a removed row left: right away, quick */
+const CLOSE_GAP: KeyframeAnimationOptions = { duration: 320, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'backwards' }
 const DROP_MS = 180
 
 type Drag = {
@@ -100,12 +102,15 @@ export function ReorderList<T>({
   const rowsNow = () => keys.map((k) => byKey.current.get(k) ?? null)
 
   // where every row was before this render (read from the DOM while it still shows the old order), so rows
-  // that move for any reason other than a drag — Reset putting the program's order back — can slide there
-  const before = useRef<{ order: string; tops: Map<string, number> }>({ order, tops: new Map() })
+  // that move for any reason other than a drag — a row removed above them, Reset putting the program's order
+  // back — can slide there
+  const before = useRef<{ order: string; prev: string[]; tops: Map<string, number> }>({ order, prev: keys, tops: new Map() })
   if (before.current.order !== order) {
+    // on screen, not in the list: removing a row at the end of a list scrolled to the bottom shortens it, the
+    // scroll position clamps and the rows above move down — they should slide there too
     const tops = new Map<string, number>()
-    byKey.current.forEach((el, k) => tops.set(k, el.offsetTop))
-    before.current = { order, tops }
+    byKey.current.forEach((el, k) => tops.set(k, el.getBoundingClientRect().top))
+    before.current = { order, prev: before.current.order.split('|'), tops }
   }
 
   useLayoutEffect(() => {
@@ -121,13 +126,19 @@ export function ReorderList<T>({
     })
     if (dragged) return
     // anything else that moved rows: start each at its old place and let it slide to the new one
-    // (one native animation per row, from its old place to its new one — compositor, no frame-timing tricks)
+    // (one native animation per row, from its old place to its new one — compositor, no frame-timing tricks).
+    // A removed row has already left the layout (it fades where it was), so the rows below it slide up at once;
+    // a new order (Reset) moves more slowly, row after row.
+    const left = new Set(keys)
+    const removedOnly = keys.length < before.current.prev.length && before.current.prev.filter((k) => left.has(k)).join('|') === order
     const anims: Animation[] = []
     keys.forEach((k, i) => {
       const el = els[i]
       const was = before.current.tops.get(k)
-      if (!el || was == null || was === el.offsetTop || typeof el.animate !== 'function') return
-      anims.push(el.animate([{ transform: `translate3d(0px, ${was - el.offsetTop}px, 0)` }, { transform: 'translate3d(0px, 0px, 0)' }], MOVE(i)))
+      if (!el || was == null || typeof el.animate !== 'function') return
+      const dy = was - el.getBoundingClientRect().top
+      if (Math.abs(dy) < 0.5) return
+      anims.push(el.animate([{ transform: `translate3d(0px, ${dy}px, 0)` }, { transform: 'translate3d(0px, 0px, 0)' }], removedOnly ? CLOSE_GAP : MOVE(i)))
     })
     return () => anims.forEach((a) => a.cancel())
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -250,9 +261,13 @@ export function ReorderList<T>({
   }
 
   return (
-    <div ref={listEl} className={className} style={{ position: 'relative', ...style }}>
-      {/* rows grow in when added and collapse out when removed */}
-      <AnimatePresence initial={false}>
+    <div ref={listEl} className={`${className} reorder-list`} style={{ position: 'relative', ...style }}>
+      {/* Added rows fade in; a removed row leaves the layout at once and fades where it was, while the rows below
+          slide up into its place (see the layout effect). Opacity here and transforms there — animating the rows'
+          height ran on the main thread and stuttered on iPhone. Motion animates opacity only: it rewrites the
+          styles it owns on every render, and the rows' transform belongs to the drag. The rows draw the list's
+          rounded corners themselves (first / last), so its bottom edge moves with the last row instead of jumping. */}
+      <AnimatePresence initial={false} mode="popLayout">
         {items.map((item, i) => {
           const k = keys[i]
           return (
@@ -262,11 +277,11 @@ export function ReorderList<T>({
                 if (el) byKey.current.set(k, el)
                 else byKey.current.delete(k)
               }}
-              className="cell reorder-row"
+              className={`cell reorder-row${i === 0 ? ' first' : ''}${i === items.length - 1 ? ' last' : ''}`}
               style={{ padding: 0, gap: 0 }}
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1, transition: { duration: 0.28 * debug.slow, ease: easeOut } }}
-              exit={{ height: 0, opacity: 0, transition: { duration: 0.26 * debug.slow, ease: easeOut } }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: { duration: 0.28 * debug.slow, ease: easeOut } }}
+              exit={{ opacity: 0, transition: { duration: 0.2 * debug.slow, ease: easeOut } }}
             >
               {renderRow(item, i, { onPointerDown: start(i), label: `Reorder ${labelOf(item)}` })}
             </motion.div>

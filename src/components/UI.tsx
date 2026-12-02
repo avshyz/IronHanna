@@ -267,10 +267,13 @@ const appEl = () => document.querySelector<HTMLElement>('.app')
  * almost the whole screen, and the app behind recedes into a smaller, rounded card while it's up (and follows
  * the finger back as you drag the sheet down). Its content lays out top to bottom: put the part that scrolls in
  * a `.sheet-scroll`; everything else stays put, and dragging anywhere outside that part moves the sheet.
+ * `onClose` is a request (tap outside, drag down, Escape): leave `open` true to refuse it, e.g. to ask first.
  */
 export function Sheet({ open, onClose, children, page = false }: { open: boolean; onClose: () => void; children: ReactNode; page?: boolean }) {
   const controls = useDragControls()
   const id = useId()
+  const openRef = useRef(open)
+  openRef.current = open
   useEffect(() => {
     if (!open) return
     setStack([...sheetStack.filter((x) => x !== id), id])
@@ -402,8 +405,19 @@ export function Sheet({ open, onClose, children, page = false }: { open: boolean
               const r = recede.current
               recede.current = null
               // a flick is enough — distance OR velocity
-              if (info.offset.y > 120 || info.velocity.y > 450) onClose()
-              else {
+              if (info.offset.y > 120 || info.velocity.y > 450) {
+                onClose()
+                // the parent may keep it open (to ask first): the sheet springs back by itself, so bring the
+                // scrim and the app back from wherever the finger left them too
+                requestAnimationFrame(() => {
+                  if (!openRef.current) return
+                  animate(scrim, 1, springGesture)
+                  if (r) {
+                    r.el.style.transition = ''
+                    r.el.style.transform = ''
+                  }
+                })
+              } else {
                 animate(scrim, 1, springGesture)
                 // back into its receded place, with the CSS transition
                 if (r) {

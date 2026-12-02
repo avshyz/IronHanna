@@ -9,7 +9,8 @@ import { Btn, Sheet } from './UI'
 
 /**
  * An iOS-style question in a sheet: a title and a line of explanation, the main button, and a second one
- * (Cancel unless you say otherwise). `small` is the quieter action-sheet header (Discard). `sheet` swaps the
+ * (Cancel unless you say otherwise). `small` is the quieter action-sheet header (Discard). `alt` adds a third
+ * choice between the two; `cancelTone="danger"` makes the last one destructive (Discard Changes). `sheet` swaps the
  * drawer it opens in (the Silk POC).
  */
 export function ConfirmSheet({
@@ -24,6 +25,8 @@ export function ConfirmSheet({
   cancelLabel = 'Cancel',
   onCancel,
   small = false,
+  alt,
+  cancelTone = 'secondary',
   sheet: SheetC = Sheet,
 }: {
   open: boolean
@@ -37,6 +40,8 @@ export function ConfirmSheet({
   cancelLabel?: ReactNode
   onCancel?: () => void
   small?: boolean
+  alt?: { label: ReactNode; onClick: () => void }
+  cancelTone?: 'secondary' | 'danger'
   sheet?: ComponentType<{ open: boolean; onClose: () => void; children: ReactNode }>
 }) {
   return (
@@ -53,7 +58,12 @@ export function ConfirmSheet({
         <Btn className={`btn btn-${tone} btn-block`} hapticKind={confirmHaptic !== undefined ? confirmHaptic : tone === 'danger' ? 'warning' : 'tap'} onClick={onConfirm}>
           {confirmLabel}
         </Btn>
-        <Btn className="btn btn-secondary btn-block" onClick={onCancel ?? onClose}>
+        {alt && (
+          <Btn className="btn btn-secondary btn-block" onClick={alt.onClick}>
+            {alt.label}
+          </Btn>
+        )}
+        <Btn className={`btn btn-${cancelTone} btn-block`} hapticKind={cancelTone === 'danger' ? 'warning' : undefined} onClick={onCancel ?? onClose}>
           {cancelLabel}
         </Btn>
       </div>

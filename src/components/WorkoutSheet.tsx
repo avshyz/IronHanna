@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { estimateMinutes, metaFor, prettyName, PROGRAMS, type Exercise, type ProgramId } from '../data'
 import { SUBS } from '../data/subs'
 import { haptic } from '../lib/haptics'
@@ -65,7 +65,7 @@ export interface WorkoutSource {
 const fade = { duration: 0.22, ease: easeOut }
 
 // POC: the drawer and its questions in Silk's sheets (see SilkSheet); ?debug=oursheet for ours
-const Drawer = silkOn ? SilkSheet : Sheet
+const Drawer: ComponentType<{ open: boolean; onClose: () => void; children: ReactNode; page?: boolean; dismissible?: boolean }> = silkOn ? SilkSheet : Sheet
 
 /**
  * One drawer for a workout: what's in it (with how-to videos) and its main button — and, behind Edit, the same
@@ -81,6 +81,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
   const [confirmReset, setConfirmReset] = useState(false)
   const [swapAt, setSwapAt] = useState<number | null>(null)
   const [askKeep, setAskKeep] = useState(false)
+  const [askClose, setAskClose] = useState(false)
   // what things were like when you tapped Edit, for Cancel — and whether you've changed anything since
   const undo = useRef<(() => void) | null>(null)
   const touched = useRef(false)
@@ -130,6 +131,19 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
     undo.current?.()
     leaveEditing()
   }
+  // closing the drawer (swipe it down, tap outside) in the middle of an edit: ask what to do with the changes
+  // first. It stays up meanwhile; backing out of the question goes back to editing.
+  const dirty = editing && touched.current
+  const requestClose = () => (dirty ? setAskClose(true) : onClose())
+  const closeWith = (keep: 'forGood' | 'today' | 'discard') => {
+    if (keep === 'forGood') src.saveForGood?.()
+    if (keep === 'discard') undo.current?.()
+    // the drawer goes away as it is (still in edit mode); it opens in its own mode next time
+    undo.current = null
+    touched.current = false
+    setAskClose(false)
+    onClose()
+  }
   const pick = (alt: string | null) => {
     if (swapAt == null) return
     haptic('select')
@@ -141,7 +155,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
 
   return (
     <>
-      <Drawer open={open} onClose={onClose} page>
+      <Drawer open={open} onClose={requestClose} page dismissible={!dirty}>
         <div className={`workout-sheet ${editing ? 'editing' : ''}`}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <div className="sheet-title" style={{ flex: 1, minWidth: 0 }}>
@@ -310,6 +324,23 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
           setAskKeep(false)
           leaveEditing()
         }}
+      />
+
+      {/* closing mid-edit: keep the changes (during a workout: every time, or just today) or throw them away */}
+      <ConfirmSheet
+        sheet={Drawer}
+        open={askClose}
+        onClose={() => setAskClose(false)}
+        title="Keep your changes?"
+        message={src.saveForGood ? `Use them every time you do ${src.title}, just today, or discard them.` : `Save what you changed in ${src.title}, or discard it.`}
+        tone="primary"
+        confirmHaptic="success"
+        confirmLabel={src.saveForGood ? 'Every Time' : 'Save Changes'}
+        onConfirm={() => closeWith(src.saveForGood ? 'forGood' : 'today')}
+        alt={src.saveForGood ? { label: 'Just Today', onClick: () => closeWith('today') } : undefined}
+        cancelLabel="Discard Changes"
+        cancelTone="danger"
+        onCancel={() => closeWith('discard')}
       />
     </>
   )

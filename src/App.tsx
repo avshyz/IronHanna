@@ -90,9 +90,10 @@ export default function App() {
   return (
     <MotionConfig reducedMotion={debug.noMotion ? 'always' : 'user'}>
       <NavCtx.Provider value={trans}>
+        {/* outside the app's frame, so it stays readable while a page sheet pushes the app back */}
+        {debug.fps && <FpsMeter />}
         <SilkDepth>
           {debug.any && !debug.fps && <div className="debug-badge">debug: {debug.list.join(', ')}</div>}
-          {debug.fps && <FpsMeter />}
           <AnimatePresence initial={false} custom={trans}>
             {route.name === 'setup' && <Setup key={`setup-${route.mode}`} nav={nav} mode={route.mode} />}
             {route.name === 'home' && <Home key="home" nav={nav} />}
