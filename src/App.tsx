@@ -4,6 +4,7 @@ import type { ProgramId } from './data'
 import { setMuted } from './lib/sound'
 import { debug } from './lib/debug'
 import { FpsMeter } from './components/FpsMeter'
+import { SilkDepth } from './components/SilkSheet'
 import { useStore, type SessionLog } from './store'
 import { NavCtx, type NavTransition } from './components/UI'
 import { Setup, type SetupMode } from './screens/Setup'
@@ -89,7 +90,7 @@ export default function App() {
   return (
     <MotionConfig reducedMotion={debug.noMotion ? 'always' : 'user'}>
       <NavCtx.Provider value={trans}>
-        <div className="app">
+        <SilkDepth>
           {debug.any && !debug.fps && <div className="debug-badge">debug: {debug.list.join(', ')}</div>}
           {debug.fps && <FpsMeter />}
           <AnimatePresence initial={false} custom={trans}>
@@ -101,7 +102,7 @@ export default function App() {
             {route.name === 'progress' && <Progress key={keyOf(route)} nav={nav} program={route.program} tab={route.tab} group={route.group} />}
             {route.name === 'exercise' && <ExerciseProgress key={keyOf(route)} nav={nav} program={route.program} exercise={route.exercise} />}
           </AnimatePresence>
-        </div>
+        </SilkDepth>
       </NavCtx.Provider>
     </MotionConfig>
   )

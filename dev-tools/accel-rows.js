@@ -106,6 +106,23 @@ export const rows = [
     },
   },
 
+  // --- Silk (the sheet library in the Silk POC): on WebKit it bakes its spring into ~60 evenly spaced keyframes
+  //     with a linear easing, and animates each Outlet's properties together — the receding app's transform
+  //     and corner radius in one animation
+  {
+    id: 'silk-keyframes-radius',
+    label: 'WAAPI 60 linear keyframes, transform + border-radius in one animation (Silk Outlet)',
+    expect: 'gpu',
+    run: (box) => {
+      const n = 60
+      const ease = (t) => 1 - Math.pow(1 - t, 3)
+      box.animate(
+        Array.from({ length: n + 1 }, (_, i) => ({ transform: at(ease(i / n) * DIST), borderRadius: `${ease(i / n) * 12}px` })),
+        { duration: D, easing: 'linear', fill: 'both' },
+      )
+    },
+  },
+
   // --- Motion (what our components actually call)
   { id: 'motion-tween', motion: true, label: 'Motion tween (cubic-bezier), transform string', expect: 'gpu', run: (box, fm) => fm.animate(box, { transform: [from, to] }, { duration: D / 1000, ease: [0.4, 0, 0.6, 1] }) },
   { id: 'motion-spring', motion: true, label: 'Motion spring, transform string', expect: 'main', run: (box, fm) => fm.animate(box, { transform: [from, to] }, { type: 'spring', duration: D / 1000, bounce: 0 }) },

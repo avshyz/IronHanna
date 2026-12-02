@@ -9,6 +9,7 @@ import { useLastDefined } from '../lib/useLastDefined'
 import { actions, getState, pinKey, plannedWorkout, routineChanges, routineKey, useStore, type ExStatus, type RoutineEdit } from '../store'
 import { ExercisePicker } from './ExercisePicker'
 import { ConfirmSheet } from './ConfirmSheet'
+import { SilkSheet, silkOn } from './SilkSheet'
 import { ExIcon, VideoButton } from './ExerciseBits'
 import { IconPencil, IconPlay, IconPlus, IconRemove, IconSwap } from './Icons'
 import { SwapSheet } from './SwapSheet'
@@ -62,6 +63,9 @@ export interface WorkoutSource {
 }
 
 const fade = { duration: 0.22, ease: easeOut }
+
+// POC: the drawer and its questions in Silk's sheets (see SilkSheet); ?debug=oursheet for ours
+const Drawer = silkOn ? SilkSheet : Sheet
 
 /**
  * One drawer for a workout: what's in it (with how-to videos) and its main button — and, behind Edit, the same
@@ -137,7 +141,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} page>
+      <Drawer open={open} onClose={onClose} page>
         <div className={`workout-sheet ${editing ? 'editing' : ''}`}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <div className="sheet-title" style={{ flex: 1, minWidth: 0 }}>
@@ -251,7 +255,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
             </AnimatePresence>
           </MorphHeight>
         </div>
-      </Sheet>
+      </Drawer>
 
       <ExercisePicker
         open={picker}
@@ -273,6 +277,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
 
       {/* resetting everything can't be undone from here (Cancel only covers this edit) — ask first */}
       <ConfirmSheet
+        sheet={Drawer}
         open={confirmReset}
         onClose={() => setConfirmReset(false)}
         title="Are you sure?"
@@ -287,6 +292,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
 
       {/* during a workout: today only, or from now on? */}
       <ConfirmSheet
+        sheet={Drawer}
         open={askKeep}
         onClose={() => setAskKeep(false)}
         title="Keep these changes?"

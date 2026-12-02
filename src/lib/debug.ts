@@ -19,6 +19,8 @@ export const debug = {
   freeze: flags.has('freeze'),
   /** ?debug=peek — Home's swipe hint plays every time, even after you've learned the swipe */
   peek: flags.has('peek'),
+  /** ?debug=oursheet — the workout drawer uses our hand-built page sheet instead of Silk's (POC comparison) */
+  ourSheet: flags.has('oursheet'),
   /** time stretch for animations: 5 with ?debug=slow, otherwise 1 */
   slow: flags.has('slow') ? 5 : 1,
   any: flags.size > 0,
