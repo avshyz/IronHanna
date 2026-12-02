@@ -1,8 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useState } from 'react'
 import { Finish } from '../../screens/Finish'
 import { StreakSplash } from '../../components/StreakSplash'
-import { mockNav, Phone, seed } from '../helpers'
+import { mockNav, Phone, seed, TapToPlay } from '../helpers'
 
 const meta: Meta = { title: 'Screens/Workout Complete', parameters: { layout: 'centered' } }
 export default meta
@@ -80,29 +79,10 @@ export const StreakEarned: StoryObj = {
   ),
 }
 
-/** Plays the splash on a tap (browsers only allow sound after one), and again on the next tap. */
-function SplashDemo({ from, to }: { from: number; to: number }) {
-  const [run, setRun] = useState(0)
-  const [playing, setPlaying] = useState(false)
-  return (
-    <Phone>
-      {/* a transformed box keeps the splash (position: fixed) inside the phone frame, as a screen does */}
-      <div style={{ position: 'absolute', inset: 0, transform: 'translateZ(0)', display: 'grid', placeItems: 'center' }}>
-        <button
-          className="btn btn-primary"
-          style={{ padding: '0 28px' }}
-          onClick={() => {
-            setRun((n) => n + 1)
-            setPlaying(true)
-          }}
-        >
-          Play {from} → {to}
-        </button>
-        {playing && <StreakSplash key={run} from={from} to={to} onDone={() => setPlaying(false)} />}
-      </div>
-    </Phone>
-  )
-}
+/** Plays the splash on a tap, and again on the next tap. */
+const SplashDemo = ({ from, to }: { from: number; to: number }) => (
+  <TapToPlay label={`Play ${from} → ${to}`} play={(onDone) => <StreakSplash from={from} to={to} onDone={onDone} />} />
+)
 
 /** The splash on its own, for a first streak: the unlit flame, 0, the jump — then "week streak" a beat after the 1 lands. */
 export const StreakSplashFirst: StoryObj = {

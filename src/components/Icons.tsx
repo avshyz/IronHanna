@@ -173,6 +173,9 @@ export const IconGear = ({ size }: IP) => (
 export const IconPlay = ({ size }: IP) => (
   <svg {...s(size)} fill="currentColor" stroke="none"><path d="M8 5.5v13l11-6.5z" /></svg>
 )
+export const IconPause = ({ size }: IP) => (
+  <svg {...s(size)} fill="currentColor" stroke="none"><rect x="6.5" y="5" width="4" height="14" rx="1.3" /><rect x="13.5" y="5" width="4" height="14" rx="1.3" /></svg>
+)
 export const IconChart = ({ size }: IP) => (
   <svg {...s(size)}><path d="M4 19h16M7 15l4-4 3 3 5-6" /></svg>
 )

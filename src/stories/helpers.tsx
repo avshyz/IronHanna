@@ -1,5 +1,5 @@
 import { fn } from 'storybook/test'
-import type { ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import type { Nav } from '../App'
 import { setState, type LogEntry, type SessionLog, type State } from '../store'
 
@@ -11,6 +11,39 @@ export function Phone({ children }: { children: ReactNode }) {
     <div className="app" style={{ width: 390, height: 844, borderRadius: 44, boxShadow: '0 0 0 10px #1c1c1e, 0 30px 80px rgba(0,0,0,.6)' }}>
       {children}
     </div>
+  )
+}
+
+/**
+ * A phone with its content centred. The transformed box keeps anything position: fixed (sheets, splashes)
+ * inside the phone frame, as a screen does.
+ */
+export function PhoneStage({ children }: { children: ReactNode }) {
+  return (
+    <Phone>
+      <div style={{ position: 'absolute', inset: 0, transform: 'translateZ(0)', display: 'grid', placeItems: 'center' }}>{children}</div>
+    </Phone>
+  )
+}
+
+/** Plays something (a splash) on a tap, and again on the next tap — browsers only allow sound after one. */
+export function TapToPlay({ label, className = 'btn-primary', play }: { label: ReactNode; className?: string; play: (onDone: () => void) => ReactNode }) {
+  const [run, setRun] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  return (
+    <PhoneStage>
+      <button
+        className={`btn ${className}`}
+        style={{ padding: '0 28px' }}
+        onClick={() => {
+          setRun((n) => n + 1)
+          setPlaying(true)
+        }}
+      >
+        {label}
+      </button>
+      {playing && <Fragment key={run}>{play(() => setPlaying(false))}</Fragment>}
+    </PhoneStage>
   )
 }
 

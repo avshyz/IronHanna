@@ -4,12 +4,13 @@ import type { Nav } from '../App'
 import { metaFor, prettyName, PROGRAM_IDS, PROGRAMS, TOTAL_WEEKS, type ProgramId } from '../data'
 import { BarChart, Sparkline } from '../components/Charts'
 import { EquipIcon, IconChevron } from '../components/Icons'
-import { Btn, Screen, Sheet } from '../components/UI'
+import { Collapse, Screen } from '../components/UI'
+import { DeleteWorkoutSheet } from '../components/ConfirmSheet'
 import { ChipTabs } from '../components/ChipTabs'
 import { SwipeRow } from '../components/SwipeRow'
 import { Segmented } from './Home'
-import { actions, getState, lastProgram, pinKey, plannedWorkout, useStore, type SessionLog } from '../store'
-import { easeOut, moveUI, tf } from '../lib/motion'
+import { getState, lastProgram, pinKey, plannedWorkout, useStore, type SessionLog } from '../store'
+import { moveUI, tf } from '../lib/motion'
 import { fmtDate, fmtDuration, fmtWeight } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
@@ -37,10 +38,6 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
   const currentWeek = useStore((s) => s.week)
   const path = useStore(lastProgram) ?? initial
   const [pendingDelete, setPendingDelete] = useState<SessionLog | null>(null)
-  const remove = (log: SessionLog) => {
-    sfx.skip()
-    actions.deleteSession(log)
-  }
 
   // one view across routines: the target per week is the routine you're on now
   const perWeekMax = PROGRAMS[path].weeks[0].length
@@ -204,13 +201,7 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
                       </button>
                       <AnimatePresence initial={false}>
                         {showUnlogged && (
-                          <motion.div
-                            key="unlogged"
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: 'auto', opacity: 1, transition: { duration: 0.28, ease: easeOut } }}
-                            exit={{ height: 0, opacity: 0, transition: { duration: 0.22, ease: easeOut } }}
-                            style={{ overflow: 'hidden' }}
-                          >
+                          <Collapse key="unlogged">
                             <div className="list" style={{ ['--sep-inset' as string]: '58px', marginTop: 8 }}>
                               {unlogged.map((r) => (
                                 <div key={r.name} className="cell" style={{ opacity: 0.55 }}>
@@ -223,7 +214,7 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
                                 </div>
                               ))}
                             </div>
-                          </motion.div>
+                          </Collapse>
                         )}
                       </AnimatePresence>
                     </>
@@ -234,32 +225,7 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
           )}
         </motion.div>
       </AnimatePresence>
-      <Sheet open={pendingDelete != null} onClose={() => setPendingDelete(null)}>
-        <div className="stack gap-8">
-          <div className="list center" style={{ padding: 16 }}>
-            <div style={{ fontSize: 17, fontWeight: 600 }}>
-              Delete {pendingDelete ? PROGRAMS[pendingDelete.program].weeks[pendingDelete.week - 1][pendingDelete.day].title : ''}?
-            </div>
-            <div className="footnote" style={{ marginTop: 6, fontSize: 14 }}>
-              {pendingDelete ? `${fmtDate(pendingDelete.t)} · Week ${pendingDelete.week}. ` : ''}Its lifts are removed from your graphs and the workout is no longer marked done. This
-              can’t be undone.
-            </div>
-          </div>
-          <Btn
-            className="btn btn-danger btn-block"
-            hapticKind="warning"
-            onClick={() => {
-              if (pendingDelete) remove(pendingDelete)
-              setPendingDelete(null)
-            }}
-          >
-            Delete Workout
-          </Btn>
-          <Btn className="btn btn-secondary btn-block" onClick={() => setPendingDelete(null)}>
-            Cancel
-          </Btn>
-        </div>
-      </Sheet>
+      <DeleteWorkoutSheet log={pendingDelete} onClose={() => setPendingDelete(null)} />
     </Screen>
   )
 }

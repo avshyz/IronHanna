@@ -18,6 +18,8 @@ export interface RestClock {
   total: number
   /** ending early: the bar is draining to the left */
   draining: boolean
+  /** on pause: ms left when it was paused (the bar and the seconds hold still); null while running */
+  pausedLeft: number | null
   /** end the rest early: the bar drains to the left, then the rest clears */
   stop: () => void
 }
@@ -30,26 +32,27 @@ const DRAIN_MS = 320
  * animation (see RestTrack). Ticks for the last 3 seconds, beeps + haptic at zero, then calls onExpire
  * after a short "Go!" beat.
  */
-export function useRestClock(endsAt: number | null, total: number, onExpire: () => void): RestClock {
+export function useRestClock(endsAt: number | null, total: number, onExpire: () => void, pausedLeft: number | null = null): RestClock {
   const [draining, setDraining] = useState(false)
-  const secsLeft = () => (endsAt == null ? 0 : Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)))
+  const paused = pausedLeft != null
+  const secsLeft = () => (paused ? Math.ceil(pausedLeft / 1000) : endsAt == null ? 0 : Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)))
   const [sec, setSec] = useState(secsLeft)
   const lastSec = useRef<number | null>(null)
   const announced = useRef(endsAt != null && endsAt <= Date.now())
 
   useEffect(() => {
     // new rest started (or cleared): reset bookkeeping; an already-expired rest (after reload) stays silent
-    announced.current = endsAt != null && endsAt <= Date.now()
+    announced.current = endsAt != null && !paused && endsAt <= Date.now()
     lastSec.current = null
     setSec(secsLeft())
-    if (endsAt == null) return
+    if (endsAt == null || paused) return
     const t = setInterval(() => setSec(secsLeft()), 250)
     return () => clearInterval(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [endsAt])
+  }, [endsAt, pausedLeft])
 
   const active = endsAt != null
-  const finished = active && sec <= 0
+  const finished = active && !paused && sec <= 0
 
   useEffect(() => {
     if (!active) return
@@ -86,21 +89,30 @@ export function useRestClock(endsAt: number | null, total: number, onExpire: () 
     }, DRAIN_MS + 40)
   }
 
-  return { active: active && !draining, finished: finished && !draining, visible: active, sec, endsAt, total, draining, stop }
+  return { active: active && !draining, finished: finished && !draining, visible: active, sec, endsAt, total, draining, pausedLeft, stop }
 }
 
 /** Thin progress track along the top edge of the bottom bar (Spotify mini-player style). */
 export function RestTrack({ clock }: { clock: RestClock }) {
   const fill = useRef<HTMLDivElement>(null)
-  const { endsAt, total, visible, draining } = clock
+  const { endsAt, total, visible, draining, pausedLeft } = clock
+  // where the bar was when the countdown last changed (+1 min, pause, resume): the next one sweeps from there
+  const from = useRef('scaleX(0)')
 
   // the whole countdown is one Web Animation on the compositor: sweep in (350ms), then drain linearly to
-  // zero exactly when the rest ends — no JS per frame for the 1–3 minutes it runs
+  // zero exactly when the rest ends — no JS per frame for the 1–3 minutes it runs. On pause it holds still.
   useEffect(() => {
     const el = fill.current
+    if (endsAt == null) from.current = 'scaleX(0)'
     if (!el || endsAt == null) return
-    const remMs = Math.max(0, endsAt - Date.now())
     const totalMs = Math.max(1, total * 1000)
+    if (pausedLeft != null) {
+      el.style.transform = `scaleX(${Math.min(1, pausedLeft / totalMs)})`
+      return () => {
+        from.current = el.style.transform
+      }
+    }
+    const remMs = Math.max(0, endsAt - Date.now())
     if (remMs <= 0) {
       el.style.transform = 'scaleX(0)'
       return
@@ -109,14 +121,18 @@ export function RestTrack({ clock }: { clock: RestClock }) {
     const atSweepEnd = Math.max(0, remMs - sweep) / totalMs
     const anim = el.animate(
       [
-        { transform: 'scaleX(0)', easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+        { transform: from.current, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
         { transform: `scaleX(${atSweepEnd})`, offset: sweep / remMs, easing: 'linear' },
         { transform: 'scaleX(0)' },
       ],
       { duration: remMs, fill: 'forwards' },
     )
-    return () => anim.cancel()
-  }, [endsAt, total, visible])
+    return () => {
+      const now = getComputedStyle(el).transform
+      from.current = now === 'none' ? 'scaleX(0)' : now
+      anim.cancel()
+    }
+  }, [endsAt, total, visible, pausedLeft])
 
   // ending early: from wherever the bar is right now, drain quickly to the left
   useEffect(() => {

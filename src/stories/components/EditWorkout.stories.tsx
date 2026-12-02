@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { ExercisePicker } from '../../components/ExercisePicker'
-import { WorkoutSheet } from '../../components/WorkoutSheet'
-import { Phone, seed } from '../helpers'
+import { useRoutineSource, WorkoutSheet } from '../../components/WorkoutSheet'
+import { PhoneStage, seed } from '../helpers'
 
 const meta: Meta = { title: 'Components/Edit workout', parameters: { layout: 'centered' } }
 export default meta
@@ -13,8 +13,7 @@ export const Picker: StoryObj = {
   render: function Render() {
     const [open, setOpen] = useState(true)
     return (
-      <Phone>
-        <div style={{ position: 'absolute', inset: 0, transform: 'translateZ(0)', display: 'grid', placeItems: 'center' }}>
+      <PhoneStage>
           <button className="btn btn-secondary" style={{ padding: '0 24px' }} onClick={() => setOpen(true)}>
             Open picker
           </button>
@@ -25,8 +24,7 @@ export const Picker: StoryObj = {
             taken={new Set(['DEADLIFT', 'LEG PRESS', 'LYING LEG CURL'])}
             subtitle="Goes to the end of today’s Lower Body #1. Drag it into place after."
           />
-        </div>
-      </Phone>
+      </PhoneStage>
     )
   },
 }
@@ -42,15 +40,14 @@ export const Editor: StoryObj = {
     }),
   render: function Render() {
     const [open, setOpen] = useState(true)
+    const src = useRoutineSource({ program: 'upperlower', day: 0 }, 6, () => {}, () => setOpen(false))
     return (
-      <Phone>
-        <div style={{ position: 'absolute', inset: 0, transform: 'translateZ(0)', display: 'grid', placeItems: 'center' }}>
+      <PhoneStage>
           <button className="btn btn-secondary" style={{ padding: '0 24px' }} onClick={() => setOpen(true)}>
             Edit Lower Body #1
           </button>
-          <WorkoutSheet target={open ? { program: 'upperlower', day: 0, edit: true } : null} week={6} onClose={() => setOpen(false)} onStart={() => {}} />
-        </div>
-      </Phone>
+          <WorkoutSheet open={open} onClose={() => setOpen(false)} source={src} startInEdit />
+      </PhoneStage>
     )
   },
 }
@@ -61,15 +58,14 @@ export const Viewing: StoryObj = {
   beforeEach: Editor.beforeEach,
   render: function Render() {
     const [open, setOpen] = useState(true)
+    const src = useRoutineSource({ program: 'upperlower', day: 0 }, 6, () => {}, () => setOpen(false))
     return (
-      <Phone>
-        <div style={{ position: 'absolute', inset: 0, transform: 'translateZ(0)', display: 'grid', placeItems: 'center' }}>
+      <PhoneStage>
           <button className="btn btn-secondary" style={{ padding: '0 24px' }} onClick={() => setOpen(true)}>
             Lower Body #1
           </button>
-          <WorkoutSheet target={open ? { program: 'upperlower', day: 0 } : null} week={6} onClose={() => setOpen(false)} onStart={() => {}} />
-        </div>
-      </Phone>
+          <WorkoutSheet open={open} onClose={() => setOpen(false)} source={src} />
+      </PhoneStage>
     )
   },
 }

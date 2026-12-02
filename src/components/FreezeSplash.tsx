@@ -1,11 +1,11 @@
 import { motion } from 'framer-motion'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { debug } from '../lib/debug'
+import { useMemo, useState } from 'react'
 import { haptic } from '../lib/haptics'
 import { easeOut, tf } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { IconFire, IconSnowflake } from './Icons'
-import { AMBIENT_LAG, ambientPulse, FLICKER, flameFlicker, GLOW_LAG, glowPulse } from './StreakSplash'
+import { around, Particles, type Particle } from './Particles'
+import { AMBIENT_LAG, Flicker, GLOW_LAG, Light, SplashBackdrop, useSplashTimeline } from './SplashKit'
 
 // The beats, in seconds.
 const FIRE_AT = 0.25 // the screen has faded; the flame pops in
@@ -33,56 +33,51 @@ const flakeBreath = { transform: ['scale(1)', 'scale(1.06)', 'scale(0.985)', 'sc
  * colours change by cross-fading stacked copies. States are driven by `animate` from flags, not `initial`.
  */
 export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => void }) {
-  const [shown, setShown] = useState(false)
   const [frozen, setFrozen] = useState(false)
   const [sub, setSub] = useState(false)
   const [out, setOut] = useState(false)
-  const done = useRef(false)
-  const finish = () => {
-    if (done.current) return
-    done.current = true
-    onDone()
-  }
-  useEffect(() => {
-    const at = (s: number) => s * 1000 * debug.slow
-    const r = requestAnimationFrame(() => setShown(true))
-    const timers = [
-      setTimeout(() => haptic('tap'), at(FIRE_AT + 0.25)),
-      setTimeout(() => {
-        setFrozen(true)
-        sfx.freeze()
-        haptic('rigid')
-      }, at(FREEZE_AT)),
-      setTimeout(() => haptic('success'), at(FREEZE_AT + 0.45)),
-      setTimeout(() => setSub(true), at(SUB_AT)),
-      setTimeout(() => setOut(true), at(OUT_AT)),
-      setTimeout(finish, at(OUT_AT + FADE)),
-    ]
-    return () => {
-      cancelAnimationFrame(r)
-      timers.forEach(clearTimeout)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  const { shown, finish } = useSplashTimeline(
+    [
+      [FIRE_AT + 0.25, () => haptic('tap')],
+      [
+        FREEZE_AT,
+        () => {
+          setFrozen(true)
+          sfx.freeze()
+          haptic('rigid')
+        },
+      ],
+      [FREEZE_AT + 0.45, () => haptic('success')],
+      [SUB_AT, () => setSub(true)],
+      [OUT_AT, () => setOut(true)],
+    ],
+    OUT_AT + FADE,
+    onDone,
+  )
 
   // ice crystals: thrown out every way from the icon, then they hang and drift down like snow
   const crystals = useMemo(
     () =>
-      Array.from({ length: 28 }, (_, i) => {
-        const a = (Math.PI * 2 * i) / 28 + (Math.random() - 0.5) * 0.5
+      Array.from({ length: 28 }, (_, i): Particle => {
+        const a = around(28, i, 0.5)
         const d = 70 + Math.random() * 150
+        const size = 4 + Math.random() * 5
+        const spin = Math.random() * 180 - 90
+        const [x, y] = [Math.cos(a) * (34 + d), Math.sin(a) * (34 + d)]
         return {
-          id: i,
-          x0: Math.cos(a) * 34,
-          y0: Math.sin(a) * 34,
-          x: Math.cos(a) * (34 + d),
-          y: Math.sin(a) * (34 + d),
-          fall: 45 + Math.random() * 70,
-          size: 4 + Math.random() * 5,
-          spin: Math.random() * 180 - 90,
-          color: ICE[i % ICE.length],
+          key: i,
+          className: 'freeze-crystal',
+          style: { width: size, height: size, background: ICE[i % ICE.length] },
+          path: [
+            [Math.cos(a) * 34, Math.sin(a) * 34, 45, 1],
+            [x, y, 45 + spin, 1],
+            [x, y + 45 + Math.random() * 70, 45 + spin * 2, 0.4],
+          ],
+          opacity: [1, 1, 0],
+          times: [0, 0.3, 1],
+          duration: 1.4 + Math.random() * 0.8,
           delay: 0.22 + Math.random() * 0.12,
-          dur: 1.4 + Math.random() * 0.8,
+          ease: ['easeOut', 'easeIn'],
         }
       }),
     [],
@@ -91,42 +86,34 @@ export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => v
   const visible = shown && !out
   return (
     <div className="streak-splash" role="status" aria-label={`${weeks} week streak, frozen this week`} onPointerDown={finish}>
-      <motion.div className="streak-splash-bg" initial={false} animate={{ opacity: visible ? 1 : 0 }} transition={{ duration: FADE, ease: easeOut }} />
+      <SplashBackdrop on={visible} duration={FADE} />
       {/* the cold hits: a pale flash over the whole screen */}
       {frozen && <motion.div className="streak-splash-flash freeze" animate={{ opacity: [0.55, 0] }} transition={{ duration: 0.6, ease: easeOut, delay: 0.2 }} />}
 
       <motion.div className="streak-splash-stage" initial={false} animate={{ opacity: out ? 0 : 1 }} transition={{ duration: FADE, ease: easeOut }}>
         <div className="streak-splash-flame">
           {/* ambient light far beyond the glow: warm, then cold */}
-          <motion.div
-            className="streak-splash-ambient"
-            initial={false}
+          <Light
+            kind="ambient"
             animate={{ opacity: !shown ? 0 : frozen ? 0 : 0.55 }}
             transition={!shown ? { duration: 0 } : frozen ? { duration: 0.5, ease: easeOut } : { duration: 0.9, ease: easeOut, delay: FIRE_AT }}
-          >
-            <motion.div className="streak-splash-glow-pulse" animate={ambientPulse} transition={AMBIENT_LAG} />
-          </motion.div>
-          <motion.div className="streak-splash-ambient freeze" initial={false} animate={{ opacity: frozen ? 1 : 0 }} transition={frozen ? { duration: 0.9, ease: easeOut, delay: 0.2 } : { duration: 0 }}>
-            <motion.div className="streak-splash-glow-pulse" animate={ambientPulse} transition={CHILL_AMBIENT} />
-          </motion.div>
+            pulse={AMBIENT_LAG}
+          />
+          <Light kind="ambient" cold animate={{ opacity: frozen ? 1 : 0 }} transition={frozen ? { duration: 0.9, ease: easeOut, delay: 0.2 } : { duration: 0 }} pulse={CHILL_AMBIENT} />
           {/* the warm glow dies as the cold one flares up in its place */}
-          <motion.div
-            className="streak-splash-glow"
-            initial={false}
+          <Light
+            kind="glow"
             animate={{ opacity: !shown ? 0 : frozen ? 0 : 0.6, transform: shown ? tf(0, 0, 1) : tf(0, 0, 0.5) }}
             transition={!shown ? { duration: 0 } : frozen ? { duration: 0.45, ease: easeOut } : { duration: 0.7, ease: easeOut, delay: FIRE_AT }}
-          >
-            {/* pulses in step with the flame's flicker, like on the streak splash */}
-            <motion.div className="streak-splash-glow-pulse" animate={glowPulse} transition={GLOW_LAG} />
-          </motion.div>
-          <motion.div
-            className="streak-splash-glow freeze"
-            initial={false}
+            pulse={GLOW_LAG}
+          />
+          <Light
+            kind="glow"
+            cold
             animate={{ opacity: frozen ? 1 : 0, transform: frozen ? [tf(0, 0, 0.8), tf(0, 0, 1.9), tf(0, 0, 1.35)] : tf(0, 0, 0.8) }}
             transition={frozen ? { duration: 1, ease: easeOut, delay: 0.2 } : { duration: 0 }}
-          >
-            <motion.div className="streak-splash-glow-pulse" animate={glowPulse} transition={CHILL_GLOW} />
-          </motion.div>
+            pulse={CHILL_GLOW}
+          />
           {/* the flame pops in; when the cold hits it shivers, then shrinks away as it turns */}
           <motion.div
             className="streak-splash-fire"
@@ -137,15 +124,11 @@ export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => v
             }}
             transition={!shown ? { duration: 0 } : frozen ? { duration: 0.55, ease: 'easeOut', times: [0, 0.14, 0.28, 0.42, 1] } : { duration: 0.7, ease: [0.3, 1.7, 0.5, 1], delay: FIRE_AT }}
           >
-            <motion.div
-              className="streak-splash-flicker"
-              animate={flameFlicker}
-              transition={FLICKER}
-            >
+            <Flicker>
               <span className="streak-splash-lit">
                 <IconFire size={124} />
               </span>
-            </motion.div>
+            </Flicker>
           </motion.div>
           {/* …into a snowflake, which spins into place, a little too big, and settles */}
           <motion.div
@@ -173,22 +156,7 @@ export function FreezeSplash({ weeks, onDone }: { weeks: number; onDone: () => v
           {frozen && (
             <>
               <motion.span className="streak-splash-ring freeze" animate={{ opacity: [0.9, 0], transform: ['scale(0.2)', 'scale(3.6)'] }} transition={{ duration: 0.75, ease: easeOut, delay: 0.22 }} />
-              {crystals.map((c) => (
-                <motion.span
-                  key={c.id}
-                  className="freeze-crystal"
-                  style={{ width: c.size, height: c.size, background: c.color }}
-                  animate={{
-                    opacity: [1, 1, 0],
-                    transform: [
-                      `translate3d(${c.x0}px, ${c.y0}px, 0) rotate(45deg) scale(1)`,
-                      `translate3d(${c.x}px, ${c.y}px, 0) rotate(${45 + c.spin}deg) scale(1)`,
-                      `translate3d(${c.x}px, ${c.y + c.fall}px, 0) rotate(${45 + c.spin * 2}deg) scale(0.4)`,
-                    ],
-                  }}
-                  transition={{ duration: c.dur, delay: c.delay, ease: ['easeOut', 'easeIn'], times: [0, 0.3, 1] }}
-                />
-              ))}
+              <Particles items={crystals} />
             </>
           )}
         </div>

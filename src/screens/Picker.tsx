@@ -1,17 +1,17 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { Fragment, useState } from 'react'
 import type { Nav } from '../App'
-import { estimateMinutes, PROGRAM_IDS, PROGRAM_META, PROGRAMS, TOTAL_WEEKS, type ProgramId } from '../data'
+import { PROGRAM_IDS, PROGRAM_META, PROGRAMS, TOTAL_WEEKS, type ProgramId } from '../data'
 import { bodyFocusFor, IconBack, IconChevron, IconList } from '../components/Icons'
 import { SwipeRow } from '../components/SwipeRow'
-import { WeekRow, type WeekRowData } from '../components/WeekRow'
-import { WorkoutSheet, type WorkoutTarget } from '../components/WorkoutSheet'
-import { Btn, RollingNumber, Screen } from '../components/UI'
-import { actions, getState, lastProgram, plannedWorkout, routineChanges, useStore } from '../store'
+import { plannedSub, WeekRow, type WeekRowData } from '../components/WeekRow'
+import { useRoutineSource, WorkoutSheet, type WorkoutTarget } from '../components/WorkoutSheet'
+import { Btn, Collapse, RollingNumber, Screen } from '../components/UI'
+import { actions, getState, lastProgram, useStore } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
 import { useStartWorkout } from '../lib/useStartWorkout'
-import { easeOut, enter, moveUI, tf } from '../lib/motion'
+import { enter, moveUI, tf } from '../lib/motion'
 
 export function Picker({ nav }: { nav: Nav }) {
   const recent = useStore(lastProgram)
@@ -31,6 +31,7 @@ export function Picker({ nav }: { nav: Nav }) {
   const lastDone = recent ? doneFor(recent).length >= PROGRAMS[recent].weeks[week - 1].length : false
 
   const { choose, confirmSheet } = useStartWorkout(() => nav.replace({ name: 'session' }))
+  const previewSource = useRoutineSource(preview, week, choose, () => setPreview(null))
   const changeWeek = (d: number) => {
     const w = week + d
     if (w < 1 || w > TOTAL_WEEKS) return
@@ -113,13 +114,7 @@ export function Picker({ nav }: { nav: Nav }) {
               )}
               <AnimatePresence initial={false}>
               {visible && (
-              <motion.section
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.3, ease: easeOut }}
-                style={{ overflow: 'hidden', margin: '0 -4px', padding: '0 4px' }}
-              >
+              <Collapse style={{ margin: '0 -4px', padding: '0 4px' }}>
                 <div className="list-header" style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
                     {si === 0 ? `Your path · ${PROGRAMS[program].name}` : `${PROGRAMS[program].name} · ${PROGRAM_META[program].days} days`}
@@ -134,9 +129,6 @@ export function Picker({ nav }: { nav: Nav }) {
                 <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
                   {days.map((d, i) => {
                     const isDone = done.includes(i)
-                    const planned = plannedWorkout(program, week, i, getState())
-                    const c = routineChanges(program, i)
-                    const edited = c.added + c.swapped > 0 || c.reordered
                     const active = !!session && session.program === program && session.week === week && session.day === i
                     const next = si === 0 && !session && i === days.findIndex((_, j) => !done.includes(j))
                     const row: WeekRowData = {
@@ -145,7 +137,7 @@ export function Picker({ nav }: { nav: Nav }) {
                       day: i,
                       title: d.title,
                       state: isDone ? 'done' : active ? 'active' : next ? 'next' : 'todo',
-                      sub: active ? 'In progress' : `${planned.exercises.length} exercises · ~${estimateMinutes(planned)} min${isDone ? ' · Done' : edited ? ' · edited' : ''}`,
+                      sub: active ? 'In progress' : plannedSub(program, week, i, isDone),
                       focus: bodyFocusFor(d.title),
                     }
                     const peek = { label: 'Exercises', icon: <IconList size={18} />, tone: 'accent' as const, onPress: () => setPreview({ program, day: i, again: isDone }) }
@@ -165,7 +157,7 @@ export function Picker({ nav }: { nav: Nav }) {
                     )
                   })}
                 </div>
-              </motion.section>
+              </Collapse>
               )}
               </AnimatePresence>
               </Fragment>
@@ -174,7 +166,7 @@ export function Picker({ nav }: { nav: Nav }) {
         </motion.div>
       </AnimatePresence>
 
-      <WorkoutSheet target={preview} week={week} onClose={() => setPreview(null)} onStart={choose} />
+      <WorkoutSheet open={!!preview} onClose={() => setPreview(null)} source={previewSource} startInEdit={!!preview?.edit} />
       {confirmSheet}
     </Screen>
   )

@@ -17,6 +17,8 @@ export const debug = {
   fps: flags.has('fps'),
   noTouch: flags.has('notouch'),
   freeze: flags.has('freeze'),
+  /** ?debug=peek — Home's swipe hint plays every time, even after you've learned the swipe */
+  peek: flags.has('peek'),
   /** time stretch for animations: 5 with ?debug=slow, otherwise 1 */
   slow: flags.has('slow') ? 5 : 1,
   any: flags.size > 0,

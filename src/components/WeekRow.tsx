@@ -1,5 +1,5 @@
-import type { ProgramId } from '../data'
-import type { SessionLog } from '../store'
+import { estimateMinutes, type ProgramId } from '../data'
+import { getState, plannedWorkout, routineChanges, type SessionLog } from '../store'
 import { IconCheck, IconChevron, IconPlay, WorkoutIcon, type BodyFocus } from './Icons'
 
 /** A workout row in an inset list (Home's "This week", the New Workout picker). */
@@ -56,4 +56,11 @@ export function WeekRow({ row, onClick }: { row: WeekRowData; onClick?: () => vo
       )}
     </Tag>
   )
+}
+
+/** "8 exercises · ~55 min", then "· Done" — or "· edited" when you've changed this workout */
+export function plannedSub(program: ProgramId, week: number, day: number, done = false) {
+  const w = plannedWorkout(program, week, day, getState())
+  const edited = routineChanges(program, day).edited
+  return `${w.exercises.length} exercises · ~${estimateMinutes(w)} min${done ? ' · Done' : edited ? ' · edited' : ''}`
 }

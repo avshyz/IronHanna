@@ -125,13 +125,13 @@ export const OverviewWithAdded: StoryObj = {
   ),
 }
 
-/** On the added exercise right after adding it: violet title and icon, and "Add it every time?". */
+/** On an added exercise: violet title and icon with a + badge. */
 export const AddedExercise: StoryObj = {
   name: 'Added exercise',
   beforeEach: () => seed({ session: session({ ...withAdded(), current: 7 }) }),
   render: () => (
     <Phone>
-      <SessionScreen nav={mockNav()} initialFreshAdds={['SEATED FACE PULL']} />
+      <SessionScreen nav={mockNav()} />
     </Phone>
   ),
 }

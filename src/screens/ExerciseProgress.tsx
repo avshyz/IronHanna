@@ -4,7 +4,8 @@ import type { Nav } from '../App'
 import { metaFor, prettyName, PROGRAMS, type ProgramId } from '../data'
 import { LineChart } from '../components/Charts'
 import { EquipIcon } from '../components/Icons'
-import { Btn, Screen, Sheet } from '../components/UI'
+import { Screen } from '../components/UI'
+import { ConfirmSheet } from '../components/ConfirmSheet'
 import { SwipeRow } from '../components/SwipeRow'
 import { actions, useStore, type LogEntry } from '../store'
 import { sfx } from '../lib/sound'
@@ -116,32 +117,19 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
       </div>
       <div className="list-footer">Swipe left (or tap) to delete a wrong entry.</div>
 
-      <Sheet open={pendingDelete != null} onClose={() => setPendingDelete(null)}>
-        <div className="stack gap-8">
-          <div className="list center" style={{ padding: 16 }}>
-            <div style={{ fontSize: 17, fontWeight: 600 }}>Delete this entry?</div>
-            <div className="footnote" style={{ marginTop: 6, fontSize: 14 }}>
-              {pendingDelete
-                ? `${prettyName(pendingDelete.ex)} · ${fmtDate(pendingDelete.t)} · ${pendingDelete.weight != null ? `${fmtWeight(pendingDelete.weight)} ${unit}` : 'no weight'}. `
-                : ''}
-              This can’t be undone.
-            </div>
-          </div>
-          <Btn
-            className="btn btn-danger btn-block"
-            hapticKind="warning"
-            onClick={() => {
-              if (pendingDelete) removeEntry(pendingDelete)
-              setPendingDelete(null)
-            }}
-          >
-            Delete Entry
-          </Btn>
-          <Btn className="btn btn-secondary btn-block" onClick={() => setPendingDelete(null)}>
-            Cancel
-          </Btn>
-        </div>
-      </Sheet>
+      <ConfirmSheet
+        open={pendingDelete != null}
+        onClose={() => setPendingDelete(null)}
+        title="Delete this entry?"
+        message={`${
+          pendingDelete ? `${prettyName(pendingDelete.ex)} · ${fmtDate(pendingDelete.t)} · ${pendingDelete.weight != null ? `${fmtWeight(pendingDelete.weight)} ${unit}` : 'no weight'}. ` : ''
+        }This can’t be undone.`}
+        confirmLabel="Delete Entry"
+        onConfirm={() => {
+          if (pendingDelete) removeEntry(pendingDelete)
+          setPendingDelete(null)
+        }}
+      />
 
     </Screen>
   )

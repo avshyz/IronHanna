@@ -1,10 +1,11 @@
 import { motion } from 'framer-motion'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { debug } from '../lib/debug'
+import { useMemo, useState } from 'react'
 import { haptic } from '../lib/haptics'
 import { easeOut, tf } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { IconFire } from './Icons'
+import { around, Particles, type Particle } from './Particles'
+import { AMBIENT_LAG, Flicker, GLOW_LAG, Light, SplashBackdrop, useSplashTimeline } from './SplashKit'
 
 // The beats, in seconds. Each one gets room to land before the next: this is a rare reward, not UI.
 const FIRE_AT = 0.3 // the screen has faded; the flame pops in
@@ -32,18 +33,6 @@ const JUMP_PX = 35
 const HOT = ['#ff9f0a', '#ffd60a', '#ff6b00', '#fff3c4']
 /** the deeper orange a running streak's number dips to on the hit */
 const DEEP = '#d9480f'
-// The flame never quite holds still, and its glow breathes with it: the same loop length, easing and beats,
-// so the glow swells and brightens as the flame swells and dims as it shrinks…
-export const FLICKER = { duration: 1.7, ease: 'easeInOut', repeat: Infinity } as const
-// …but not all at once: the light spreads outward. The flame moves first, the glow answers a moment later and
-// the ambient light a moment after that. (A start delay on an endless loop is a constant lag.)
-export const GLOW_LAG = { ...FLICKER, delay: 0.12 } as const
-export const AMBIENT_LAG = { ...FLICKER, delay: 0.26 } as const
-export const flameFlicker = { transform: ['scale(1) rotate(0deg)', 'scale(1.05) rotate(-2.5deg)', 'scale(0.98) rotate(2deg)', 'scale(1.04) rotate(-1.5deg)', 'scale(1) rotate(0deg)'] }
-// (its smallest is still a little bigger than the resting glow, so it never looks like it is closing in)
-/** the ambient light breathes on the same beats, big enough to reach every edge of the screen, more gently */
-export const ambientPulse = { transform: ['scale(2.6)', 'scale(2.76)', 'scale(2.52)', 'scale(2.7)', 'scale(2.6)'], opacity: [0.85, 1, 0.78, 0.96, 0.85] }
-export const glowPulse = { transform: ['scale(1.44)', 'scale(1.62)', 'scale(1.37)', 'scale(1.56)', 'scale(1.44)'], opacity: [0.8, 1, 0.68, 0.95, 0.8] }
 
 /** the number's transform: lift, plus stretch/squash (wider-shorter or thinner-taller) */
 const num = (y: number, sx = 1, sy = 1) => `translate3d(0px, ${y}px, 0) scale(${sx}, ${sy})`
@@ -59,92 +48,87 @@ const num = (y: number, sx = 1, sy = 1) => `translate3d(0px, ${y}px, 0) scale(${
  * swallow `initial`.
  */
 export function StreakSplash({ from, to, onDone }: { from: number; to: number; onDone: () => void }) {
-  const [shown, setShown] = useState(false)
   const [moving, setMoving] = useState(false)
   const [hit, setHit] = useState(false)
   // "week streak": with a streak already running it is there with the number ("2 week streak" → "3 week
   // streak"); for a first streak it only arrives once the 1 has landed, after a breather
   const [landed, setLanded] = useState(false)
+  const { shown, finish } = useSplashTimeline(
+    [
+      [FIRE_AT + 0.25, () => haptic('tap')],
+      [JUMP_AT, () => setMoving(true)],
+      [JUMP_AT + CROUCH, () => sfx.hop()],
+      [
+        JUMP_AT + IMPACT,
+        () => {
+          setHit(true)
+          sfx.streak()
+          haptic('heavy')
+        },
+      ],
+      [JUMP_AT + IMPACT + 0.32, () => haptic('success')],
+      [JUMP_AT + MOVE + LABEL_AFTER, () => setLanded(true)],
+    ],
+    DONE_AT,
+    onDone,
+  )
   const labelIn = from > 0 ? shown : landed
   // no streak yet: the flame starts unlit (grey) and catches fire when it is hit
   const lit = from > 0 || hit
-  const done = useRef(false)
-  const finish = () => {
-    if (done.current) return
-    done.current = true
-    onDone()
-  }
-  useEffect(() => {
-    const at = (s: number) => s * 1000 * debug.slow
-    const r = requestAnimationFrame(() => setShown(true))
-    const timers = [
-      setTimeout(() => haptic('tap'), at(FIRE_AT + 0.25)),
-      setTimeout(() => setMoving(true), at(JUMP_AT)),
-      setTimeout(() => sfx.hop(), at(JUMP_AT + CROUCH)),
-      setTimeout(() => {
-        setHit(true)
-        sfx.streak()
-        haptic('heavy')
-      }, at(JUMP_AT + IMPACT)),
-      setTimeout(() => haptic('success'), at(JUMP_AT + IMPACT + 0.32)),
-      setTimeout(() => setLanded(true), at(JUMP_AT + MOVE + LABEL_AFTER)),
-      setTimeout(finish, at(DONE_AT)),
-    ]
-    return () => {
-      cancelAnimationFrame(r)
-      timers.forEach(clearTimeout)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   // Sparks: short streaks flying every way, from two places at once — the point of impact (where the number
   // meets the flame) and the flame itself (off its outline, all the way round). They droop a little as they
   // die. (ox, oy: where a spark starts, relative to the bottom centre of the flame's box; r0: how far out
   // from there it first appears.)
-  const sparks = useMemo(() => {
-    const spark = (i: number, ox: number, oy: number, r0: number, a: number, d: number) => ({
-      id: i,
-      ox,
-      oy,
-      x0: Math.cos(a) * r0,
-      y0: Math.sin(a) * r0,
-      x: Math.cos(a) * (r0 + d),
-      y: Math.sin(a) * (r0 + d),
-      droop: 8 + Math.random() * 22,
-      deg: (a * 180) / Math.PI + 90,
-      len: 8 + Math.random() * 8,
-      color: HOT[i % HOT.length],
-      dur: 0.45 + Math.random() * 0.4,
+  const burst = useMemo((): Particle[] => {
+    const spark = (i: number, oy: number, r0: number, a: number, d: number): Particle => {
+      const len = 8 + Math.random() * 8
+      const deg = (a * 180) / Math.PI + 90
+      const [cx, cy] = [Math.cos(a), Math.sin(a)]
+      return {
+        key: `s${i}`,
+        className: 'streak-splash-spark',
+        style: { left: '50%', top: `calc(100% + ${oy}px)`, height: len, marginTop: -len / 2, background: HOT[i % HOT.length] },
+        path: [
+          [cx * r0, cy * r0, deg, 1],
+          [cx * (r0 + d * 0.8), cy * (r0 + d * 0.8), deg, 1],
+          [cx * (r0 + d), cy * (r0 + d) + 8 + Math.random() * 22, deg, 0.3],
+        ],
+        opacity: [1, 1, 0],
+        times: [0, 0.5, 1],
+        duration: 0.45 + Math.random() * 0.4,
+      }
+    }
+    const impact = Array.from({ length: 14 }, (_, i) => spark(i, -8, 0, around(14, i), 50 + Math.random() * 90))
+    const fromFlame = Array.from({ length: 18 }, (_, i) => spark(100 + i, -62, 44, around(18, i), 55 + Math.random() * 105))
+    // embers: glowing dots thrown off the flame in every direction, slower and further than the sparks
+    const embers = Array.from({ length: 22 }, (_, i): Particle => {
+      const a = around(22, i, 0.5)
+      const d = 80 + Math.random() * 150
+      const size = 4 + Math.random() * 5
+      const [cx, cy] = [Math.cos(a), Math.sin(a)]
+      const drift = 10 + Math.random() * 30
+      return {
+        key: `e${i}`,
+        className: 'streak-splash-ember',
+        style: { width: size, height: size, background: HOT[i % HOT.length] },
+        path: [
+          [cx * 36, cy * 36, 0, 1],
+          [cx * (36 + d * 0.75), cy * (36 + d * 0.75) + drift * 0.75, 0, 1],
+          [cx * (36 + d), cy * (36 + d) + drift, 0, 0.3],
+        ],
+        opacity: [1, 1, 0],
+        times: [0, 0.35, 1],
+        duration: 0.9 + Math.random() * 0.7,
+        delay: Math.random() * 0.1,
+      }
     })
-    const around = (n: number, i: number) => (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.45
-    const impact = Array.from({ length: 14 }, (_, i) => spark(i, 0, -8, 0, around(14, i), 50 + Math.random() * 90))
-    const flame = Array.from({ length: 18 }, (_, i) => spark(100 + i, 0, -62, 44, around(18, i), 55 + Math.random() * 105))
-    return [...impact, ...flame]
+    return [...impact, ...fromFlame, ...embers]
   }, [])
-  // embers: glowing dots thrown off the flame in every direction, slower and further than the sparks
-  const embers = useMemo(
-    () =>
-      Array.from({ length: 22 }, (_, i) => {
-        const a = (Math.PI * 2 * i) / 22 + (Math.random() - 0.5) * 0.5
-        const d = 80 + Math.random() * 150
-        return {
-          id: i,
-          x0: Math.cos(a) * 36,
-          y0: Math.sin(a) * 36,
-          x: Math.cos(a) * (36 + d),
-          y: Math.sin(a) * (36 + d) + 10 + Math.random() * 30,
-          size: 4 + Math.random() * 5,
-          color: HOT[i % HOT.length],
-          delay: Math.random() * 0.1,
-          dur: 0.9 + Math.random() * 0.7,
-        }
-      }),
-    [],
-  )
 
   return (
     <div className="streak-splash" role="status" aria-label={`${to} week streak`} onPointerDown={finish}>
-      <motion.div className="streak-splash-bg" initial={false} animate={{ opacity: shown ? 1 : 0 }} transition={{ duration: 0.35, ease: easeOut }} />
+      <SplashBackdrop on={shown} />
       {/* the hit lights the whole screen for an instant */}
       {hit && <motion.div className="streak-splash-flash" animate={{ opacity: [0.6, 0] }} transition={{ duration: 0.45, ease: easeOut }} />}
 
@@ -158,27 +142,22 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
         <div className="streak-splash-flame">
           {/* ambient light, far beyond the glow: none while the flame is unlit (an unlit flame gives no light),
             fills the screen once the streak is lit */}
-          <motion.div
-            className="streak-splash-ambient"
-            initial={false}
+          <Light
+            kind="ambient"
             animate={{ opacity: !shown ? 0 : hit ? 1 : lit ? 0.55 : 0 }}
             transition={!shown ? { duration: 0 } : hit ? { duration: 0.9, ease: easeOut } : { duration: 0.9, ease: easeOut, delay: FIRE_AT }}
-          >
-            <motion.div className="streak-splash-glow-pulse" animate={ambientPulse} transition={AMBIENT_LAG} />
-          </motion.div>
+            pulse={AMBIENT_LAG}
+          />
         {/* glow: none while unlit, flares out on the hit and stays bigger */}
-          <motion.div
-            className="streak-splash-glow"
-            initial={false}
+          <Light
+            kind="glow"
             animate={{
               opacity: !shown ? 0 : hit ? 1 : lit ? 0.6 : 0,
               transform: !shown ? tf(0, 0, 0.5) : hit ? [tf(0, 0, 1), tf(0, 0, 2.1), tf(0, 0, 1.45)] : tf(0, 0, 1),
             }}
             transition={!shown ? { duration: 0 } : hit ? { duration: 0.9, ease: easeOut } : { duration: 0.7, ease: easeOut, delay: FIRE_AT }}
-          >
-            {/* …and pulses in step with the flame's flicker */}
-            <motion.div className="streak-splash-glow-pulse" animate={glowPulse} transition={GLOW_LAG} />
-          </motion.div>
+            pulse={GLOW_LAG}
+          />
           {/* pops in; the hit knocks it up hard and it staggers back into place, bigger than before */}
           <motion.div
             className="streak-splash-fire"
@@ -200,11 +179,7 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
             }
           >
             {/* …and it never quite holds still */}
-            <motion.div
-              className="streak-splash-flicker"
-              animate={flameFlicker}
-              transition={FLICKER}
-            >
+            <Flicker>
               <span className="streak-splash-unlit">
                 <IconFire size={124} />
               </span>
@@ -215,7 +190,7 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
               <motion.span className="streak-splash-hot" initial={false} animate={{ opacity: hit ? 1 : 0 }} transition={{ duration: 0.4, ease: easeOut }}>
                 <IconFire size={124} />
               </motion.span>
-            </motion.div>
+            </Flicker>
           </motion.div>
           {hit && (
             <>
@@ -225,38 +200,7 @@ export function StreakSplash({ from, to, onDone }: { from: number; to: number; o
                 animate={{ opacity: [0.9, 0], transform: ['scale(0.2)', 'scale(3.4)'] }}
                 transition={{ duration: 0.6, ease: easeOut }}
               />
-              {sparks.map((s) => (
-                <motion.span
-                  key={`s${s.id}`}
-                  className="streak-splash-spark"
-                  style={{ left: `calc(50% + ${s.ox}px)`, top: `calc(100% + ${s.oy}px)`, height: s.len, marginTop: -s.len / 2, background: s.color }}
-                  animate={{
-                    opacity: [1, 1, 0],
-                    transform: [
-                      `translate3d(${s.x0}px, ${s.y0}px, 0) rotate(${s.deg}deg) scale(1)`,
-                      `translate3d(${s.x0 + (s.x - s.x0) * 0.8}px, ${s.y0 + (s.y - s.y0) * 0.8}px, 0) rotate(${s.deg}deg) scale(1)`,
-                      `translate3d(${s.x}px, ${s.y + s.droop}px, 0) rotate(${s.deg}deg) scale(0.3)`,
-                    ],
-                  }}
-                  transition={{ duration: s.dur, ease: 'easeOut', times: [0, 0.5, 1] }}
-                />
-              ))}
-              {embers.map((e) => (
-                <motion.span
-                  key={`e${e.id}`}
-                  className="streak-splash-ember"
-                  style={{ width: e.size, height: e.size, background: e.color }}
-                  animate={{
-                    opacity: [1, 1, 0],
-                    transform: [
-                      `translate3d(${e.x0}px, ${e.y0}px, 0) scale(1)`,
-                      `translate3d(${e.x0 + (e.x - e.x0) * 0.75}px, ${e.y0 + (e.y - e.y0) * 0.75}px, 0) scale(1)`,
-                      `translate3d(${e.x}px, ${e.y}px, 0) scale(0.3)`,
-                    ],
-                  }}
-                  transition={{ duration: e.dur, delay: e.delay, ease: 'easeOut', times: [0, 0.35, 1] }}
-                />
-              ))}
+              <Particles items={burst} />
             </>
           )}
         </div>

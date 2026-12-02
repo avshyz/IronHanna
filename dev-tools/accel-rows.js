@@ -112,6 +112,13 @@ export const rows = [
   { id: 'motion-x-tween', motion: true, label: 'Motion independent x, tween', expect: 'gpu', run: (box, fm) => fm.animate(box, { x: DIST }, { duration: D / 1000, ease: [0.4, 0, 0.6, 1] }) },
   { id: 'motion-x-spring', motion: true, label: 'Motion independent x, spring', expect: 'main', run: (box, fm) => fm.animate(box, { x: DIST }, { type: 'spring', duration: D / 1000, bounce: 0 }) },
   {
+    id: 'motion-size',
+    motion: true,
+    label: 'Motion size animation (width/height — the list rows’ collapse; layout, so main thread)',
+    expect: 'main',
+    run: (box, fm) => fm.animate(box, { width: [12, DIST] }, { duration: D / 1000, ease: [0.4, 0, 0.6, 1] }),
+  },
+  {
     id: 'motion-keyframes-times',
     motion: true,
     label: 'Motion keyframes + times + an ease per segment (the streak splash)',

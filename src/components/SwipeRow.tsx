@@ -1,5 +1,6 @@
 import { motion, useMotionValue, useTransform } from 'framer-motion'
-import { useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
 import { easeOut, rowFling, rowSettle } from '../lib/motion'
 import { IconTrash } from './Icons'
@@ -36,7 +37,13 @@ export function SwipeRow({
   onDelete,
   leading,
   trailing,
+  peek = false,
+  onOpened,
 }: {
+  /** teach the gesture: shortly after it appears, the row slides left on its own to show its trailing actions, then back */
+  peek?: boolean
+  /** a finger swiped the row open (e.g. to stop teaching the gesture) */
+  onOpened?: () => void
   children: ReactNode
   onTap?: () => void
   onDelete?: () => void
@@ -98,6 +105,49 @@ export function SwipeRow({
     }
   }
 
+  // the peek: one native animation (compositor) — open to the full action, hold so it reads, settle back.
+  // Grabbing the row mid-peek picks it up from where it is (it's in `running`, like a settle).
+  useEffect(() => {
+    if (!peek || !trail.length) return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const t = setTimeout(() => {
+      const el = content.current
+      const strip = strips.current.trailing
+      if (!el || running.current.length || open.current || x.get() !== 0 || typeof el.animate !== 'function') return
+      const at = (v: number) => ({ transform: `translate3d(${v}px, 0px, 0)` })
+      const opts = { duration: 1400 }
+      const anims = [
+        el.animate(
+          [
+            { ...at(0), easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+            { ...at(-trailW), offset: 0.3 },
+            { ...at(-trailW), offset: 0.62, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
+            at(0),
+          ],
+          opts,
+        ),
+      ]
+      if (strip)
+        anims.push(
+          strip.animate(
+            [
+              { opacity: 0, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+              { opacity: 1, offset: 0.3 },
+              { opacity: 1, offset: 0.62, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
+              { opacity: 0 },
+            ],
+            opts,
+          ),
+        )
+      running.current = anims
+      anims[0].onfinish = () => {
+        if (running.current === anims) running.current = []
+      }
+    }, 1200 * debug.slow)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [peek])
+
   const pick = (offset: number, velocity: number): Side => {
     // a flick back toward the middle closes whatever is open
     if (open.current === 'trailing' && velocity > 400) return null
@@ -155,7 +205,11 @@ export function SwipeRow({
           interrupt()
         }}
         onDragStart={() => (dragged.current = true)}
-        onDragEnd={(_, info) => settle(pick(x.get(), info.velocity.x), info.velocity.x)}
+        onDragEnd={(_, info) => {
+          const side = pick(x.get(), info.velocity.x)
+          settle(side, info.velocity.x)
+          if (side) onOpened?.()
+        }}
         onTap={() => {
           if (dragged.current) return
           if (open.current) settle(null)

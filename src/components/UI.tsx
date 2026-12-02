@@ -10,8 +10,9 @@ import {
   type HTMLMotionProps,
   type Variants,
 } from 'framer-motion'
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { Particles, type Particle } from './Particles'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
 import { easeDrawer, easeOut, tf, press as pressT, push as iosPush, dragSnap, springGesture, moveUI } from '../lib/motion'
@@ -37,11 +38,20 @@ export function Btn({
   className = '',
   hapticKind = 'tap',
   press = 0.97,
+  as = 'button',
   onClick,
   ...rest
-}: HTMLMotionProps<'button'> & { hapticKind?: Parameters<typeof haptic>[0] | null; press?: number }) {
+}: HTMLMotionProps<'button'> & {
+  hapticKind?: Parameters<typeof haptic>[0] | null
+  press?: number
+  /** 'div' for something pressable that holds its own link or button (a button can't contain one) */
+  as?: 'button' | 'div'
+}) {
+  const Tag = (as === 'div' ? motion.div : motion.button) as typeof motion.button
   return (
-    <motion.button
+    <Tag
+      role={as === 'div' ? 'button' : undefined}
+      tabIndex={as === 'div' ? 0 : undefined}
       // explicit resting transform: without one, Motion releases a transform-string tap to `none`,
       // which it resolves as scale(0) — the button vanished after every tap
       initial={false}
@@ -56,7 +66,7 @@ export function Btn({
       {...rest}
     >
       {children}
-    </motion.button>
+    </Tag>
   )
 }
 
@@ -230,8 +240,36 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
 }
 
 /** iOS-style bottom sheet with grabber + drag-to-dismiss. */
+// Closing (a tap outside, a button): an ease-in-out, so the sheet visibly starts to move before it speeds away.
+// The drawer curve (iOS's) covers most of the distance in the first few frames — fine for opening, but on the
+// way out it read as the sheet just vanishing.
+const SHEET_OUT = { duration: 0.4, ease: [0.4, 0, 0.2, 1] as const }
+
+// Open sheets, bottom to top. A sheet with another one on top of it steps back like an iOS card stack: it
+// shrinks a little toward its top and dims, so the new sheet's edge stands out instead of black on black.
+let sheetStack: string[] = []
+const stackListeners = new Set<() => void>()
+const setStack = (next: string[]) => {
+  sheetStack = next
+  stackListeners.forEach((l) => l())
+}
+const subscribeStack = (l: () => void) => {
+  stackListeners.add(l)
+  return () => stackListeners.delete(l)
+}
+
 export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
   const controls = useDragControls()
+  const id = useId()
+  useEffect(() => {
+    if (!open) return
+    setStack([...sheetStack.filter((x) => x !== id), id])
+    return () => setStack(sheetStack.filter((x) => x !== id))
+  }, [open, id])
+  const covered = useSyncExternalStore(subscribeStack, () => {
+    const i = sheetStack.indexOf(id)
+    return i >= 0 && i < sheetStack.length - 1
+  })
   // the scrim follows the finger while dragging; otherwise it fades on its own so the slide stays on the GPU
   const scrim = useMotionValue(1)
   // does the content fit without scrolling? then the whole sheet can be dragged, not just the grabber
@@ -274,17 +312,22 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: { duration: 0.5, ease: easeDrawer } }}
             // a closing sheet's scrim must not swallow the next tap while it fades
-            exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: 0.3, ease: easeDrawer } }}
+            exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: SHEET_OUT.duration, ease: SHEET_OUT.ease } }}
           >
             <motion.div className="backdrop" style={{ opacity: scrim }} onClick={onClose} />
           </motion.div>
           <motion.div
             key="sheet"
-            className="sheet-wrap"
+            className={`sheet-wrap ${covered ? 'covered' : ''}`}
+            // while another sheet is open on top, this one is just scenery: a tap on it closes the top sheet
+            // (it falls through to that sheet's backdrop) instead of hitting a row in here
+            aria-hidden={covered || undefined}
             initial={{ transform: 'translate3d(0, 100vh, 0)' }}
             animate={{ transform: 'translate3d(0, 0vh, 0)', transition: { duration: 0.5, ease: easeDrawer } }}
-            exit={{ transform: 'translate3d(0, 100vh, 0)', pointerEvents: 'none', transition: { duration: 0.3, ease: easeDrawer } }}
+            exit={{ transform: 'translate3d(0, 100vh, 0)', pointerEvents: 'none', transition: SHEET_OUT }}
           >
+            {/* steps back while another sheet is open on top of it (transform + a dimming layer: GPU only) */}
+            <div className={`sheet-stack ${covered ? 'covered' : ''}`}>
             {/* the visible sheet is the part you drag, so background and content move together */}
             <motion.div
             ref={sheetRef}
@@ -319,6 +362,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
               </div>
               {children}
             </motion.div>
+            </div>
           </motion.div>
         </>
       )}
@@ -427,51 +471,44 @@ const CONFETTI_COLORS = ['#d4ff3a', '#ffffff', '#ff9f0a', '#64d2ff', '#ff375f', 
 export function Confetti({ count = 90, originY = 0.3, spread = 1 }: { count?: number; originY?: number; spread?: number }) {
   const pieces = useMemo(
     () =>
-      Array.from({ length: count }, (_, i) => {
+      Array.from({ length: count }, (_, i): Particle => {
         const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5
         const dist = (120 + Math.random() * 260) * spread
+        const x = Math.cos(angle) * dist
+        const y = Math.sin(angle) * dist * 0.8 - 90 * spread
+        const fall = (420 + Math.random() * 320) * spread
+        const rot = Math.random() * 900 - 450
+        const w = 6 + Math.random() * 6
+        const round = Math.random() > 0.7
         return {
-          id: i,
-          x: Math.cos(angle) * dist,
-          y: Math.sin(angle) * dist * 0.8 - 90 * spread,
-          fall: (420 + Math.random() * 320) * spread,
-          rot: Math.random() * 900 - 450,
-          w: 6 + Math.random() * 6,
-          h: 10 + Math.random() * 10,
-          color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
-          delay: Math.random() * 0.15,
-          round: Math.random() > 0.7,
-        }
-      }),
-    [count, spread],
-  )
-  return (
-    <div className="confetti" aria-hidden>
-      {pieces.map((p) => (
-        <motion.span
-          key={p.id}
-          style={{
+          key: i,
+          style: {
             position: 'absolute',
             left: '50%',
             top: `${originY * 100}%`,
-            width: p.w,
-            height: p.round ? p.w : p.h,
-            borderRadius: p.round ? 99 : 2,
-            background: p.color,
-          }}
-          // one transform string per keyframe, so Motion hands all ~100–230 pieces to the compositor
-          initial={{ transform: 'translate3d(0px, 0px, 0) rotate(0deg) scale(0.4)', opacity: 1 }}
-          animate={{
-            transform: [
-              'translate3d(0px, 0px, 0) rotate(0deg) scale(0.4)',
-              `translate3d(${p.x}px, ${p.y}px, 0) rotate(${p.rot * 0.32}deg) scale(1)`,
-              `translate3d(${p.x * 1.1}px, ${p.y + p.fall}px, 0) rotate(${p.rot}deg) scale(1)`,
-            ],
-            opacity: [1, 1, 0],
-          }}
-          transition={{ duration: 2.4, delay: p.delay, times: [0, 0.32, 1], ease: ['easeOut', 'easeIn'] }}
-        />
-      ))}
+            width: w,
+            height: round ? w : 10 + Math.random() * 10,
+            borderRadius: round ? 99 : 2,
+            background: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+          },
+          path: [
+            [0, 0, 0, 0.4],
+            [x, y, rot * 0.32, 1],
+            [x * 1.1, y + fall, rot, 1],
+          ],
+          opacity: [1, 1, 0],
+          times: [0, 0.32, 1],
+          duration: 2.4,
+          delay: Math.random() * 0.15,
+          ease: ['easeOut', 'easeIn'],
+          fromStart: true,
+        }
+      }),
+    [count, spread, originY],
+  )
+  return (
+    <div className="confetti" aria-hidden>
+      <Particles items={pieces} />
     </div>
   )
 }
