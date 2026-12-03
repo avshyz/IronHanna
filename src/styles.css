@@ -665,6 +665,8 @@ button.cell:active { background: var(--surface-3); transition: none; }
   color: #001826;
 }
 .btn-swap { background: var(--swap); color: #001826; }
+/* (just pinned: the swap note's button, for the moment before the note closes) */
+.btn-tinted-swap { background: var(--swap-soft); color: var(--swap); }
 .swap-name { color: var(--swap); }
 
 .next-up {

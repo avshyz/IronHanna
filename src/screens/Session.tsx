@@ -1,9 +1,9 @@
 import { AnimatePresence, motion, type Variants } from 'framer-motion'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { metaFor, prettyName, setsReps, type Exercise } from '../data'
 import { SUBS } from '../data/subs'
-import { IconClose, IconFire, IconInfo, IconList, IconNext, IconPause, IconPlayHi, IconRewind, IconSkip, IconSwap } from '../components/Icons'
+import { IconCheck, IconClose, IconFire, IconInfo, IconList, IconNext, IconPause, IconPlayHi, IconRewind, IconSkip, IconSwap } from '../components/Icons'
 import { WorkoutSheet, type WorkoutSource } from '../components/WorkoutSheet'
 import { ExerciseWheels } from '../components/ExerciseWheels'
 import { ConfirmSheet } from '../components/ConfirmSheet'
@@ -15,6 +15,7 @@ import { AppSheet } from '../components/SilkSheet'
 import { Btn, Collapse, MorphLabel, RollingNumber, Screen } from '../components/UI'
 import { actions, changeSummary, doneAs, getState, isNaturalOrder, pinKey, plannedWorkout, programWorkout, ofWorkout, sessionExercises, tweaked, useStore, weekComplete, type ExStatus, type TweakField } from '../store'
 import { mmss } from '../lib/format'
+import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
 import { sfx, unlockAudio } from '../lib/sound'
 import { useWakeLock } from '../lib/wakeLock'
@@ -726,6 +727,15 @@ function ExerciseCard({
 }) {
   const backExt = !!swappedFrom && !!SUBS[swappedFrom]?.find((a) => a.name === ex.name)?.backExt
   const meta = metaFor(ex.name)
+  // the swap note, just pinned from: it says so for a moment, then closes itself
+  const [justPinned, setJustPinned] = useState(false)
+  const closeNote = useRef(onCloseNote)
+  closeNote.current = onCloseNote
+  useEffect(() => {
+    if (!justPinned) return
+    const t = setTimeout(() => closeNote.current(), 1100 * debug.slow)
+    return () => clearTimeout(t)
+  }, [justPinned])
 
   return (
     // read-once info at the top, the things you touch every set at the bottom (thumb zone)
@@ -745,44 +755,6 @@ function ExerciseCard({
         <VideoButton name={ex.name} iconSize={24} />
       </div>
 
-      <AnimatePresence initial={false}>
-        {showNote && (swappedFrom || pinnedAlt) && (
-          <Collapse key="swap-note" gap={12}>
-          <motion.div
-            className="swap-note"
-            // text wraps instead of truncating; height changes (pin/unpin) animate
-            layout
-            transition={{ layout: { duration: 0.25, ease: easeOut } }}
-            initial={{ opacity: 0, transform: 'translate3d(0, -6px, 0)' }}
-            animate={{ opacity: 1, transform: 'translate3d(0, 0px, 0)', transition: { duration: 0.25, ease: easeOut } }}
-          >
-            {/* one wording for every case: the question is always about the exercise on screen */}
-            <span className="swap-note-icon">
-              <IconSwap size={16} />
-            </span>
-            <motion.div layout="position" style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 600, fontSize: 15 }}>Exercise swapped</div>
-              <div className="footnote" style={{ marginTop: 2 }}>
-                {pinned ? 'Always used in this workout' : 'Use it every time?'}
-              </div>
-            </motion.div>
-            <Btn
-              className={`btn ${pinned ? 'btn-secondary' : 'btn-swap'}`}
-              style={{ minHeight: 34, width: 88, padding: 0, fontSize: 14, borderRadius: 10, flex: 'none' }}
-              hapticKind={null}
-              // swapped: pin / unpin this substitute. Back on the planned one: "always" = drop the pinned substitute
-              onClick={() => (swappedFrom ? onPin(!pinned) : onPin(false))}
-            >
-              {pinned ? 'Unpin' : 'Always'}
-            </Btn>
-            <button className="icon-btn" style={{ width: 28, height: 28 }} aria-label="Close" onClick={onCloseNote}>
-              <IconClose size={13} />
-            </button>
-          </motion.div>
-          </Collapse>
-        )}
-      </AnimatePresence>
-
       {backExt && (
         <div className="chip" style={{ alignSelf: 'flex-start', background: 'var(--accent-soft)', color: 'var(--accent)' }}>
           Then add {ex.sets} × 15 back extensions
@@ -797,6 +769,53 @@ function ExerciseCard({
           <span>{meta.cue}</span>
         </div>
       )}
+
+      {/* Right after a swap: should it be this exercise every time? It sits under the cue (read once, then gone).
+          Pinning it says so for a moment — the button turns into a tick — and the note closes itself. */}
+      <AnimatePresence initial={false}>
+        {showNote && (swappedFrom || pinnedAlt) && (
+          // (its room closes up once it has all but left; and it's clipped at the screen's edge, not the column's)
+          <Collapse key="swap-note" gap={12} exit={0.36} exitDelay={0.26} style={{ marginLeft: -16, marginRight: -16, paddingLeft: 16, paddingRight: 16 }}>
+            <motion.div
+              className="swap-note"
+              // text wraps instead of truncating; height changes (pin/unpin) animate
+              layout
+              transition={{ layout: { duration: 0.25, ease: easeOut } }}
+              initial={{ opacity: 0, transform: 'translate3d(0, -6px, 0) scale(1)' }}
+              animate={{ opacity: 1, transform: 'translate3d(0, 0px, 0) scale(1)', transition: { duration: 0.25, ease: easeOut } }}
+              // (it slides away to the left, and its room closes up behind it)
+              exit={{ opacity: 0, transform: 'translate3d(-60%, 0px, 0) scale(1)', transition: { duration: 0.2, ease: [0.4, 0, 0.9, 0.6] } }}
+            >
+              {/* one wording for every case: the question is always about the exercise on screen */}
+              <span className="swap-note-icon">
+                <IconSwap size={16} />
+              </span>
+              <motion.div layout="position" style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: 15 }}>Exercise swapped</div>
+                <div className="footnote" style={{ marginTop: 2 }}>
+                  {pinned ? 'Always used in this workout' : 'Use it every time?'}
+                </div>
+              </motion.div>
+              <Btn
+                className={`btn ${pinned ? (justPinned ? 'btn-tinted-swap' : 'btn-secondary') : 'btn-swap'}`}
+                style={{ minHeight: 34, width: 88, padding: 0, fontSize: 14, borderRadius: 10, flex: 'none', pointerEvents: justPinned ? 'none' : undefined }}
+                hapticKind={null}
+                // swapped: pin / unpin this substitute. Back on the planned one: "always" = drop the pinned substitute
+                onClick={() => {
+                  if (!swappedFrom) return onPin(false)
+                  if (!pinned) setJustPinned(true)
+                  onPin(!pinned)
+                }}
+              >
+                <MorphLabel on={pinned} off={{ label: 'Always' }} onState={justPinned ? { icon: <IconCheck size={15} />, label: 'Pinned' } : { label: 'Unpin' }} />
+              </Btn>
+              <button className="icon-btn" style={{ width: 28, height: 28 }} aria-label="Close" onClick={onCloseNote}>
+                <IconClose size={13} />
+              </button>
+            </motion.div>
+          </Collapse>
+        )}
+      </AnimatePresence>
 
       <div style={{ flex: 1, minHeight: 4 }} />
 

@@ -682,10 +682,12 @@ test.describe('swap sheet', () => {
     await expect.poll(() => savedSession(page)).toMatchObject({ swaps: ['HACK SQUAT', null, null, null, null, null, null] })
     expect((await saved(page)).pins).toEqual({})
 
+    // pinning it says so for a moment, then the note closes itself
     await note.getByRole('button', { name: 'Always' }).click()
     await expect(note).toContainText('Always used in this workout')
-    await expect(note.getByRole('button', { name: 'Unpin' })).toBeVisible()
+    await expect(note.getByRole('button', { name: 'Pinned' })).toBeVisible()
     expect((await saved(page)).pins).toEqual({ [pinFor('BACK SQUAT')]: 'HACK SQUAT' })
+    await expect(note).toHaveCount(0)
 
     // the sheet knows it's pinned
     await page.getByRole('button', { name: 'Swap or skip this exercise' }).click()
@@ -726,9 +728,13 @@ test.describe('swap sheet', () => {
     // today only: the pin stays until you say otherwise
     const note = page.locator('.swap-note')
     await expect(note).toContainText('Use it every time?')
+    // (the note sits under the exercise's cue)
+    expect((await note.boundingBox())!.y).toBeGreaterThan((await page.locator('.cue').boundingBox())!.y)
     expect((await saved(page)).pins).toEqual(pins)
     await note.getByRole('button', { name: 'Always' }).click()
     await expect.poll(async () => (await saved(page)).pins).toEqual({})
+    // nothing left to ask: it closes
+    await expect(note).toHaveCount(0)
   })
 })
 

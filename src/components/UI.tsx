@@ -721,14 +721,30 @@ export function SwipeDismiss({ children, onDismiss, className, style }: { childr
  * slides into place instead of jumping: height (and the parent's flex `gap`, via a negative margin) eases
  * open and closed while the content fades. Give it a `key`. (Stretched by ?debug=slow.)
  */
-export function Collapse({ children, gap = 0, className, style }: { children: ReactNode; gap?: number; className?: string; style?: React.CSSProperties }) {
+export function Collapse({
+  children,
+  gap = 0,
+  className,
+  style,
+  exit = 0.26,
+  exitDelay = 0,
+}: {
+  children: ReactNode
+  gap?: number
+  className?: string
+  style?: React.CSSProperties
+  /** how long it takes to close, in seconds (a little longer for something that leaves by itself, to be seen going) */
+  exit?: number
+  /** how long it waits before closing, in seconds (for what's inside to leave first) */
+  exitDelay?: number
+}) {
   return (
     <motion.div
       className={className}
       style={{ overflow: 'hidden', ...style }}
       initial={{ height: 0, opacity: 0, marginTop: -gap }}
       animate={{ height: 'auto', opacity: 1, marginTop: 0, transition: { duration: 0.3 * debug.slow, ease: easeOut } }}
-      exit={{ height: 0, opacity: 0, marginTop: -gap, transition: { duration: 0.26 * debug.slow, ease: easeOut } }}
+      exit={{ height: 0, opacity: 0, marginTop: -gap, transition: { duration: exit * debug.slow, delay: exitDelay * debug.slow, ease: easeOut } }}
     >
       {children}
     </motion.div>
