@@ -53,25 +53,22 @@ export function SilkDepth({ children }: { children: ReactNode }) {
 
 /*
  * Behind its floating toolbar, iOS Safari paints the colour of the topmost fixed element along the viewport's bottom
- * edge — otherwise the page's black, a dark band under a sheet. So while any sheet rests fully up, a strip in the sheet
- * colour lies along that edge, over the sheet's own bottom padding (unseen), above every sheet: Safari takes the topmost,
- * and a sheet that has just closed stays in the page (transparent) for a few seconds. Not while one is moving: the
- * strip doesn't travel with it.
+ * edge — otherwise the page's black, a dark band under a sheet. So while a sheet covers that edge (on its way up and
+ * down too, not only at rest), a strip in the sheet colour lies along it, above every sheet: Safari takes the topmost,
+ * and a sheet that has just closed stays in the page (transparent) for a few seconds. Safari fades the colour itself.
  */
-const upSheets = new Set<string>()
-let tintStrip: HTMLDivElement | null = null
-function restingUp(id: string, up: boolean) {
-  // (the home-screen app has no toolbar: a sheet goes down to the edge of the screen by itself)
-  if (homeScreen || up === upSheets.has(id)) return
-  if (up) upSheets.add(id)
-  else upSheets.delete(id)
-  if (!tintStrip) {
-    tintStrip = document.createElement('div')
-    tintStrip.className = 'silk-toolbar-tint'
-    tintStrip.setAttribute('aria-hidden', 'true')
-    document.body.append(tintStrip)
+/** how far up a sheet is (of its travel) when it covers the bottom edge: its rounded top has cleared the strip */
+const COVERS = 0.08
+let toolbarStrip: HTMLDivElement | null = null
+function tintToolbar(on: boolean) {
+  if (!toolbarStrip) {
+    if (!on) return
+    toolbarStrip = document.createElement('div')
+    toolbarStrip.className = 'silk-toolbar-tint'
+    toolbarStrip.setAttribute('aria-hidden', 'true')
+    document.body.append(toolbarStrip)
   }
-  tintStrip.hidden = upSheets.size === 0
+  if (toolbarStrip.hidden === on) toolbarStrip.hidden = !on
 }
 
 /*
@@ -95,7 +92,14 @@ function travelled(id: string, page: boolean, progress: number | null) {
   else travels.set(id, { page, progress: Math.min(1, Math.max(0, progress)) })
   let receded = 0
   let dimmed = 0
-  travels.forEach((t) => (t.page ? (receded = Math.max(receded, t.progress)) : (dimmed = Math.max(dimmed, t.progress))))
+  let covered = false
+  travels.forEach((t) => {
+    if (t.page) receded = Math.max(receded, t.progress)
+    else dimmed = Math.max(dimmed, t.progress)
+    if (t.progress >= COVERS) covered = true
+  })
+  // (the home-screen app has no toolbar: a sheet goes down to the edge of the screen by itself)
+  if (!homeScreen) tintToolbar(covered)
   // how much of the grey shows behind the status bar, in % (see .silk-status-tint)
   const grey = Math.round(receded * (1 - BACKDROP * dimmed) * 100)
   if (grey === statusGrey) return
@@ -124,17 +128,7 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
   if (open) shown.current = children
   const view = useRef<HTMLDivElement>(null)
   const id = useId()
-  // (closing: no longer up; and gone, it can't be)
-  useEffect(() => {
-    if (!open) restingUp(id, false)
-  }, [open, id])
-  useEffect(
-    () => () => {
-      restingUp(id, false)
-      travelled(id, page, null)
-    },
-    [id, page],
-  )
+  useEffect(() => () => travelled(id, page, null), [id, page])
   // a regular sheet's list fades out at the bottom while there's more of it below (see .silk-fade): a marker at
   // the end of what it holds, watched against the part that scrolls
   const [moreBelow, setMoreBelow] = useState(false)
@@ -196,7 +190,6 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
           data-travelling=""
           onTravel={({ progress }) => {
             const up = progress >= 0.999
-            restingUp(id, up && open)
             travelled(id, page, progress)
             // pulling it down puts the keyboard away first (as Silk's own sheet-with-keyboard does)
             const el = document.activeElement

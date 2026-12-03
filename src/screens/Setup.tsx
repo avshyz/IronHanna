@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { PROGRAM_IDS, PROGRAM_META, PROGRAMS, TOTAL_WEEKS, type ProgramId } from '../data'
@@ -37,6 +37,7 @@ export type SetupMode = 'first' | 'week' | 'path'
 export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
   const s = getState()
   const firstRun = mode === 'first'
+  const present = useIsPresent()
   const [step, setStep] = useState<'week' | 'path'>(mode === 'path' || (firstRun && s.week != null) ? 'path' : 'week')
   const [week, setWeek] = useState<number>(s.week ?? 1)
   const [program, setProgram] = useState<ProgramId | null>(s.program)
@@ -153,7 +154,8 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
       {intro !== 'done' && <div aria-hidden onPointerDown={skip} style={{ position: 'fixed', inset: 0, zIndex: 50 }} />}
       {/* the brand stays put above every onboarding step, until Home (which carries it in its title) */}
       {firstRun && (
-        <div style={{ margin: '2px 0 18px' }}>
+        // (leaving for Home, it rises to where Home's title sits as it fades: see .hand-off-out)
+        <div className={`hand-off-out ${present ? '' : 'leaving'}`} style={{ margin: '2px 0 18px' }}>
         {/* 2px top: same offset as Home's large-title row, so the brand doesn't jump on the hand-off */}
         {/* starts big in the middle of the screen, then rises into place */}
         <motion.div

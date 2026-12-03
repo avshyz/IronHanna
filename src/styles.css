@@ -38,6 +38,9 @@
   --r-md: 12px;
 
   --safe-t: env(safe-area-inset-top, 0px);
+  /* where a screen's content starts: below the nav bar — or, on a screen with nothing in its bar (Home), near the top */
+  --top-nav: calc(var(--safe-t) + var(--nav-h) + 4px);
+  --top-compact: max(calc(var(--safe-t) + 4px), 16px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --nav-h: 44px;
   --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
@@ -127,10 +130,17 @@ svg { display: block; }
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
-  padding: calc(var(--safe-t) + var(--nav-h) + 4px) 16px calc(var(--safe-b) + 32px);
+  padding: var(--top-nav) 16px calc(var(--safe-b) + 32px);
   display: flex;
   flex-direction: column;
 }
+.screen-scroll.compact-top { padding-top: var(--top-compact); }
+/* Onboarding hands its brand to Home's title (a fade), and Home's sits higher: so the two rise together, one over
+   the other — onboarding's as it fades out, Home's from where onboarding's was */
+.hand-off-out { transition: transform 0.25s var(--ease-out); }
+.hand-off-out.leaving { transform: translateY(calc(var(--top-compact) - var(--top-nav))); }
+.hand-off-in { animation: hand-off-in 0.25s var(--ease-out) both; }
+@keyframes hand-off-in { from { transform: translateY(calc(var(--top-nav) - var(--top-compact))); } }
 .screen-scroll.has-bottom { padding-bottom: calc(var(--safe-b) + var(--bottom-gap, 88px)); }
 /* content scrolls; never squash children to fit the viewport */
 .screen-scroll > * { flex-shrink: 0; }
@@ -575,19 +585,20 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .wheel-scroll::-webkit-scrollbar { display: none; }
 /* (closed, it's not a control: a tap goes to the card, which opens it) */
 .wheel:not(.open) .wheel-scroll { pointer-events: none; }
-/* room for the first and last value to reach the middle */
-.wheel-scroll::before, .wheel-scroll::after { content: ''; display: block; height: var(--wheel-peek); }
+/* Room for the first and last value to reach the middle — and each of the two stays at its end of the drum
+   (sticky), where the values above and below fade into the well under it.
+   (They're inside the scroller on purpose. Laid over it from outside, an iPhone drew the scroller on top: the
+   numbers came up at full white while a sheet slid in, and one wheel's stayed so. A mask on the drum fixed that
+   but made the card's opening and closing stutter there.) */
+.wheel-scroll::before, .wheel-scroll::after { content: ''; display: block; height: var(--wheel-peek); position: sticky; z-index: 1; pointer-events: none; }
+.wheel-scroll::before { top: 0; background: linear-gradient(var(--wheel-well), rgba(18, 18, 20, 0.3)); }
+.wheel-scroll::after { bottom: 0; background: linear-gradient(rgba(18, 18, 20, 0.3), var(--wheel-well)); }
 .wheel-row { height: var(--wheel-row); scroll-snap-align: center; display: flex; align-items: baseline; justify-content: center; white-space: nowrap; font-family: var(--rounded); font-weight: 700; font-size: 22px; color: rgba(235, 235, 245, 0.82); line-height: var(--wheel-row); font-variant-numeric: tabular-nums; cursor: pointer; transition: color 0.2s var(--ease-out); }
 /* the weight is the number you change most: it's bigger and brighter than sets, reps and rest */
 .wheel-col.weight .wheel-row { font-size: 30px; color: var(--text); }
 .wheel-col.weight .stat-unit { font-size: 16px; }
 /* a changed number is lime — the value it rests on, not the ones passing by */
 .wheel.changed .wheel-row.on { color: var(--accent); }
-/* the values above and below fade into the well */
-/* (their own layer: WebKit can draw a scroller over a plain sibling that sits above it) */
-.wheel-drum::before, .wheel-drum::after { content: ''; position: absolute; left: 0; right: 0; height: var(--wheel-peek); pointer-events: none; z-index: 1; transform: translate3d(0, 0, 0); }
-.wheel-drum::before { top: 0; background: linear-gradient(var(--wheel-well), rgba(18, 18, 20, 0.3)); }
-.wheel-drum::after { bottom: 0; background: linear-gradient(rgba(18, 18, 20, 0.3), var(--wheel-well)); }
 .wheel.open .wheel-scroll:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 12px; }
 /* no weight yet: a pencil while reading, a dash once the box is a wheel — one turns into the other, like a
    switching button's icons (`MorphLabel`) */

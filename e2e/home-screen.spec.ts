@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, open, settled, sheets, swipe, test, user, workoutRow } from './fixtures'
+import { expect, open, screenSettled, settingsButton, settled, sheets, swipe, test, tile, user, workoutRow } from './fixtures'
 
 /*
  * The app opened from its home-screen icon (index.html marks <html class="standalone">): a strip along the page's top
@@ -11,7 +11,10 @@ import { expect, open, settled, sheets, swipe, test, user, workoutRow } from './
 const edge = (page: Page) => page.locator('.edge-top')
 /** a computed colour as "r, g, b" (WebKit reports a colour-mix as `color(srgb 0.14 0.14 0.15)`) */
 const rgb = (c: string) => {
-  const n = c.match(/[\d.]+/g)!.slice(0, 3).map(Number)
+  const n = c
+    .match(/[\d.]+/g)!
+    .slice(0, 3)
+    .map(Number)
   return (c.startsWith('color(') ? n.map((v) => Math.round(v * 255)) : n).join(', ')
 }
 const colourOf = (page: Page, selector: string) => page.evaluate((sel) => getComputedStyle(document.querySelector(sel)!).backgroundColor, selector).then(rgb)
@@ -19,26 +22,39 @@ const bodyColour = (page: Page) => colourOf(page, 'body')
 const edgeColour = (page: Page) => colourOf(page, '.edge-top')
 /** as the home-screen app: Apple's `navigator.standalone` says so */
 const fromHomeScreen = (page: Page) => page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }))
-const settingsTop = async (page: Page) => (await page.getByRole('button', { name: 'Settings', exact: true }).boundingBox())!.y
+const settingsTop = async (page: Page) => (await settingsButton(page).boundingBox())!.y
+const backTop = async (page: Page) => {
+  await tile(page, 'All workouts').click()
+  await screenSettled(page)
+  return (await page.getByRole('button', { name: 'Home', exact: true }).boundingBox())!.y
+}
 
 test('in a browser tab there is no top strip, and nothing moves down', async ({ page }) => {
   await open(page, user())
   await expect(page.locator('html')).not.toHaveClass(/standalone/)
   await expect(edge(page)).toBeHidden()
-  const inTab = await settingsTop(page)
+  const home = await settingsTop(page)
+  const pushed = await backTop(page)
 
-  // the home-screen app starts 12px lower, below its strip
+  // the home-screen app: a nav bar sits 12px lower, below the strip; Home's title already starts below it
   await fromHomeScreen(page)
-  await page.reload()
+  await page.goto('/')
   await expect(page.locator('html')).toHaveClass(/standalone/)
-  expect(await settingsTop(page)).toBeCloseTo(inTab + 12, 1)
+  expect(await settingsTop(page)).toBeCloseTo(home, 1)
+  expect(await settingsTop(page)).toBeGreaterThanOrEqual(12)
+  expect(await backTop(page)).toBeCloseTo(pushed + 12, 1)
 })
 
 test('the home-screen app has an opaque strip along the top, in the body’s colour', async ({ page }) => {
   await fromHomeScreen(page)
   await open(page, user())
   const box = (await edge(page).boundingBox())!
-  expect(box).toMatchObject({ x: 0, y: 0, height: 12, width: page.viewportSize()!.width })
+  expect(box).toMatchObject({
+    x: 0,
+    y: 0,
+    height: 12,
+    width: page.viewportSize()!.width,
+  })
   await expect(edge(page)).toHaveCSS('position', 'fixed')
   await expect(edge(page)).toHaveCSS('pointer-events', 'none')
   expect(await edgeColour(page)).toBe('0, 0, 0')
@@ -80,4 +96,42 @@ test('the "New version" toast comes in below the strip', async ({ page }) => {
   const card = page.locator('.toast-card')
   await expect(card).toBeVisible()
   await expect.poll(async () => (await card.boundingBox())!.y).toBe(12)
+})
+
+test.describe('with motion on', () => {
+  // (the suite runs with reduced motion, where a sheet is up at once: this one is about the way there)
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } })
+
+  test('in a browser tab, the strip that colours Safari’s toolbar area is there while a sheet moves, not only at rest', async ({ page }) => {
+    await open(page, user())
+    // every frame: is the strip in, and is the page sheet on its way?
+    await page.evaluate(() => {
+      const frames: boolean[][] = []
+      ;(window as unknown as { frames: unknown }).frames = frames
+      const tick = () => {
+        const strip = document.querySelector<HTMLElement>('.silk-toolbar-tint')
+        const view = document.querySelector('.silk-view.page')
+        if (view) frames.push([!!strip && !strip.hidden, view.hasAttribute('data-travelling')])
+        requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    const frames = () => page.evaluate(() => (window as unknown as { frames: boolean[][] }).frames.splice(0))
+    const strip = page.locator('.silk-toolbar-tint')
+    const row = workoutRow(page, 'Lower Body #1').first()
+    await swipe(page, row, -130)
+    await row.locator('.swipe-actions.trailing').getByRole('button', { name: 'Exercises', exact: true }).click()
+    await settled(sheets(page).last())
+    // at rest it's there, along the bottom edge — and it was already on the way up
+    await expect(strip).toBeVisible()
+    expect((await strip.boundingBox())!.y + 16).toBe(page.viewportSize()!.height)
+    const up = (await frames()).filter(([, travelling]) => travelling)
+    expect(up.filter(([shown]) => shown).length).toBeGreaterThan(3)
+
+    // and on the way down; gone once the sheet is
+    await page.keyboard.press('Escape')
+    await expect(strip).toBeHidden()
+    const down = (await frames()).filter(([, travelling]) => travelling)
+    expect(down.filter(([shown]) => shown).length).toBeGreaterThan(3)
+  })
 })

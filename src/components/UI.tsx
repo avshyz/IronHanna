@@ -128,6 +128,8 @@ interface ScreenProps {
   scrollKey?: string | number
   /** space reserved above the safe area for the bottom toolbar (px); grow it when something floats above the bar */
   bottomGap?: number
+  /** nothing sits in the nav bar (Home): the large title starts near the top instead of below the bar */
+  compactTop?: boolean
   /** icon before the large title (Home shows the app logo there) */
   titleIcon?: ReactNode
   /** button shown on the large-title row, aligned with the title (iOS style, e.g. a profile/settings button) */
@@ -136,7 +138,7 @@ interface ScreenProps {
 }
 
 /** An iOS-style screen: blurred nav bar, collapsing large title, push/modal transitions, edge swipe back. */
-export function Screen({ title, large, back, left, right, bottom, modal = false, still = false, scrollKey, bottomGap, titleIcon, titleAccessory, children }: ScreenProps) {
+export function Screen({ title, large, back, left, right, bottom, modal = false, still = false, scrollKey, bottomGap, compactTop = false, titleIcon, titleAccessory, children }: ScreenProps) {
   const ctx = useContext(NavCtx)
   const scrollRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -144,14 +146,20 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
     scrollRef.current?.scrollTo({ top: 0, behavior: 'instant' })
   }, [scrollKey])
   const { scrollY } = useScroll({ container: scrollRef })
-  const barOpacity = useTransform(scrollY, large ? [24, 44] : [0, 8], [0, 1])
+  // (a compact top's large title starts inside the bar's height: the bar and its title come in that much sooner)
+  const sooner = compactTop ? 20 : 0
+  const barOpacity = useTransform(scrollY, large ? [24 - sooner, 44 - sooner] : [0, 8], [0, 1])
   // a transparent bar still makes Safari compute its backdrop blur every frame something moves under it
   // (e.g. the onboarding logo rising) — take it out of rendering entirely while it's invisible
   const barVisibility = useTransform(barOpacity, (v) => (v > 0.01 ? 'visible' : 'hidden'))
-  const titleOpacity = useTransform(scrollY, large ? [30, 46] : [0, 1], large ? [0, 1] : [1, 1])
+  // a compact top's title row (Home's settings button) lies under the bar's area: until the bar shows, taps go through it
+  const barTaps = useTransform(barOpacity, (v) => (compactTop && v < 0.5 ? 'none' : 'auto'))
+  const titleOpacity = useTransform(scrollY, large ? [30 - sooner, 46 - sooner] : [0, 1], large ? [0, 1] : [1, 1])
   const largeScale = useTransform(scrollY, [-120, 0], [1.12, 1])
   const drag = useDragControls()
   const variants = useMemo(() => screenVariants(modal, still), [modal, still])
+  // arriving by the onboarding's fade: the title rises from where the onboarding's brand was (see .hand-off-in)
+  const [handOff] = useState(() => compactTop && !!ctx.fade)
   const swipeBack = !!back && !modal && isStandalone()
   // who's on top: the incoming screen when pushing, the leaving one when going back
   const isPresent = useIsPresent()
@@ -193,7 +201,7 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
         }}
       >
       <motion.div className="screen-dim" custom={ctx} variants={dimVariants} initial="initial" animate="animate" exit="exit" aria-hidden />
-      <header className="navbar">
+      <motion.header className="navbar" style={{ pointerEvents: barTaps }}>
         <motion.div className="navbar-bg" style={{ opacity: barOpacity, visibility: barVisibility }} />
         <div className="navbar-side">
           {back && (
@@ -215,15 +223,15 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
           {title}
         </motion.div>
         <div className="navbar-side right">{right}</div>
-      </header>
+      </motion.header>
 
       <div
         ref={scrollRef}
-        className={`screen-scroll ${bottom ? 'has-bottom' : ''}`}
+        className={`screen-scroll ${bottom ? 'has-bottom' : ''} ${compactTop ? 'compact-top' : ''}`}
         style={bottomGap != null ? ({ ['--bottom-gap' as string]: `${bottomGap}px` } as React.CSSProperties) : undefined}
       >
         {large && title && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '2px 0 14px' }}>
+          <div className={handOff ? 'hand-off-in' : undefined} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '2px 0 14px' }}>
             <motion.h1 className="large-title" style={{ scale: largeScale, transformOrigin: 'left center', margin: 0 }}>
               <span className="title-lockup">
                 {titleIcon}

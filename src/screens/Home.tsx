@@ -185,6 +185,7 @@ export function Home({ nav }: { nav: Nav }) {
     <Screen
       title="IronHanna"
       large
+      compactTop
       titleIcon={<LogoMark size={34} />}
       titleAccessory={
         // settings arrives a beat after the screen, so it doesn't compete with the title

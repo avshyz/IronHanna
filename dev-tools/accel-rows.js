@@ -68,6 +68,21 @@ export const rows = [
       box.style.transform = `translate3d(calc(${(DIST / 12) * 100 + 100}% - 12px), 0, 0)`
     },
   },
+  {
+    id: 'css-keyframes-calc-var',
+    label: 'CSS @keyframes, translate calc(var − var) (onboarding’s brand rising into Home’s title)',
+    expect: 'gpu',
+    run: (box) => {
+      const style = document.createElement('style')
+      style.textContent = `@keyframes accel-calc-var { from { transform: translate3d(calc(var(--accel-a) - var(--accel-b)), 0, 0); } }`
+      document.head.append(style)
+      box.style.setProperty('--accel-a', `${DIST * 2}px`)
+      box.style.setProperty('--accel-b', `${DIST * 2}px`)
+      // (a keyframe for the start only: it travels from there to the box's own transform)
+      box.style.transform = to
+      box.style.animation = `accel-calc-var ${D}ms ${cubic} both`
+    },
+  },
   { id: 'waapi-percent', label: 'WAAPI translate in %', expect: 'gpu', run: (box) => box.animate({ transform: ['translate3d(0%, 0, 0)', `translate3d(${(DIST / 12) * 100}%, 0, 0)`] }, waapi()) },
   { id: 'waapi-em', label: 'WAAPI translate in em', expect: 'gpu', run: (box) => box.animate({ transform: ['translate3d(0em, 0, 0)', `translate3d(${DIST / 10}em, 0, 0)`] }, waapi()) },
   { id: 'waapi-tsr', label: 'WAAPI translate3d + scale + rotate in one string', expect: 'gpu', run: (box) => box.animate({ transform: [at(0, ' scale(1) rotate(0deg)'), at(DIST, ' scale(1) rotate(0deg)')] }, waapi()) },
