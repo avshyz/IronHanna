@@ -330,8 +330,8 @@ export function StatWheels({
  * The weight. It's stored in your base unit (Settings) and steps by that unit's plate (2.5 kg, 5 lb).
  * Reading, it's a figure laid over its (hidden) wheel, and its label switches it to the other unit: the number
  * rolls, the unit morphs and an ≈ comes in. Open, it's the wheel, in your unit.
- * With no weight yet it's a pencil, which turns into a dash as the card opens: the wheel's first value, to swipe
- * up from.
+ * With no weight yet the figure is a pencil, and the wheel's first value a dash, to swipe up from: the pencil turns
+ * away as the card opens and the dash comes in.
  * `perSide`: the weight is what one side lifts (one of two dumbbells, the arm that works): its label says "/ side".
  */
 export function WeightWheel({
@@ -375,8 +375,7 @@ export function WeightWheel({
   const figure = (v: number, u: string, estimate = false) => (u === 'lb' && !estimate && Number.isInteger(v) ? String(v) : v.toFixed(1))
 
   return (
-    // (with no weight, its wheel shows even while reading: the pencil is its first row, and becomes the dash there)
-    <div className={`wheel-col weight ${alt ? 'alt' : ''} ${weight ? '' : 'unset'}`}>
+    <div className={`wheel-col weight ${alt ? 'alt' : ''}`}>
       <div className="wheel-slot">
         <Wheel
           label={label}
@@ -391,13 +390,8 @@ export function WeightWheel({
                 <span className="stat-unit">{base}</span>
               </>
             ) : (
-              // none: a pencil while reading, a dash once it's a wheel (one turns into the other)
-              <span className="wheel-unset">
-                <span className="a">
-                  <IconPencil size={15} />
-                </span>
-                <span className="b">–</span>
-              </span>
+              // none: a dash, the wheel's first value
+              <span className="wheel-unset">–</span>
             )
           }
           open={open}
@@ -408,11 +402,18 @@ export function WeightWheel({
           onSpin={onSpin}
           onNearEnd={() => setGrown(end + 20 * step)}
         />
-        {!!weight && (
-          <div className={`wheel-figure ${open ? 'out' : ''}`} aria-hidden>
+        {/* Reading, what's laid over the (hidden) wheel: the weight — or, with none yet, a pencil, which turns away
+            as the card opens and the wheel's dash comes in under it. (Over the wheel, not a row in it: a row
+            that turns inside a snapping scroller makes an iPhone drop frames as the card opens and closes.) */}
+        <div className={`wheel-figure ${open ? 'out' : ''}`} aria-hidden>
+          {weight ? (
             <WeightFigure text={figure(toShown(weight), shown, alt)} unit={shown} alt={alt} />
-          </div>
-        )}
+          ) : (
+            <span className="wheel-pencil">
+              <IconPencil size={15} />
+            </span>
+          )}
+        </div>
       </div>
       {/* With a weight to show, its label is the unit switch while reading (this machine labelled in the other unit?
           read the weight there): a plain label turns into the button. */}

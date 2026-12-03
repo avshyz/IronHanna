@@ -601,12 +601,11 @@ button.cell:active { background: var(--surface-3); transition: none; }
 /* a changed number is lime — the value it rests on, not the ones passing by */
 .wheel.changed .wheel-row.on { color: var(--accent); }
 .wheel.open .wheel-scroll:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 12px; }
-/* no weight yet: a pencil while reading, a dash once the box is a wheel — one turns into the other, like a
-   switching button's icons (`MorphLabel`) */
-.wheel-unset { align-self: center; display: grid; place-items: center; color: var(--muted); line-height: 1; }
-.wheel-unset > * { grid-area: 1 / 1; display: grid; transition: opacity 0.22s var(--ease-out), transform 0.42s cubic-bezier(0.34, 1.4, 0.64, 1); }
-.wheel:not(.open) .wheel-unset .b { opacity: 0; transform: rotate(-90deg) scale(0.3); }
-.wheel.open .wheel-unset .a { opacity: 0; transform: rotate(90deg) scale(0.3); }
+/* no weight yet: a pencil while reading (over the hidden wheel, where a weight's figure is), a dash once the box is
+   a wheel (its first row): the pencil turns away as the figure fades and the wheel comes in */
+.wheel-unset { align-self: center; color: var(--muted); line-height: 1; }
+.wheel-pencil { display: grid; color: var(--muted); transition: transform 0.3s var(--ease-out); }
+.wheel-figure.out .wheel-pencil { transform: rotate(90deg) scale(0.3); }
 /* a wheel's label; while editing, a changed number's label is the way back (an undo mark hangs after it, taking no room) */
 .wheel-label { position: relative; width: 100%; height: 24px; margin-top: 7px; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); transition: color 0.2s var(--ease-out), background-color 0.2s var(--ease-out); }
 .wheel-label:disabled { pointer-events: none; }
@@ -640,7 +639,7 @@ button.cell:active { background: var(--surface-3); transition: none; }
 /* Reading, the weight is a figure laid over its wheel (which hides): switching unit rolls the number through the
    box's full height, morphs the unit and brings an ≈ in. Opening the card fades the figure into the wheel's value. */
 .wheel-col.weight .wheel-drum { transition: opacity 0.15s var(--ease-out); }
-.wheel-col.weight:not(.unset) .wheel:not(.open) .wheel-drum { opacity: 0; }
+.wheel-col.weight .wheel:not(.open) .wheel-drum { opacity: 0; }
 .wheel-figure { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; clip-path: inset(0); pointer-events: none; white-space: nowrap; font-family: var(--rounded); font-weight: 700; font-size: 30px; line-height: var(--wheel-row); font-variant-numeric: tabular-nums; transition: opacity 0.15s var(--ease-out); }
 .wheel-figure.out { opacity: 0; }
 /* (a figure too long for its box is scaled to fit — WeightFigure — and glides to that size) */

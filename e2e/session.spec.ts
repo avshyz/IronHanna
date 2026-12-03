@@ -515,15 +515,17 @@ test.describe('exercise screen', () => {
     await shows(page, 'Weight', 'Not set')
     // (nothing to convert yet: its label is a plain label)
     await expect(unitTab(page)).toBeDisabled()
-    const pencil = page.locator('.wheel-col.weight .wheel-unset .a').first()
-    const dash = page.locator('.wheel-col.weight .wheel-unset .b').first()
+    // reading: a pencil over the (hidden) wheel; open: the pencil is gone, and the wheel shows its dash
+    const pencil = page.locator('.wheel-col.weight .wheel-figure').filter({ has: page.locator('.wheel-pencil') })
+    const drum = page.locator('.wheel-col.weight .wheel-drum')
     await expect(pencil).toHaveCSS('opacity', '1')
-    await expect(dash).toHaveCSS('opacity', '0')
+    await expect(drum).toHaveCSS('opacity', '0')
 
     await tapWheel(page, 'Weight', 'value')
     await expect(doneTab(page)).toBeVisible()
-    await expect(dash).toHaveCSS('opacity', '1')
+    await expect(drum).toHaveCSS('opacity', '1')
     await expect(pencil).toHaveCSS('opacity', '0')
+    await expect(page.locator('.wheel-col.weight .wheel-row.on')).toHaveText('–')
     // a tap on the open weight doesn't ask for a number
     await tapWheel(page, 'Weight', 'value')
     await expect(page.getByRole('textbox')).toHaveCount(0)
