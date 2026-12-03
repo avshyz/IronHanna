@@ -85,7 +85,7 @@ export function ExerciseTweakSheet({
                 onChange={(field, v) => setDraft((d) => d && { ...d, [field]: v })}
                 onSpin={onSpin}
               />
-              {hasWeight && <WeightWheel label={meta?.weightLabel ?? 'Weight'} weight={draft.weight} open onChange={(w) => setDraft((d) => d && { ...d, weight: w })} onSpin={onSpin} />}
+              {hasWeight && <WeightWheel label={meta?.weightLabel ?? 'Weight'} perSide={!!meta?.weightPerSide} weight={draft.weight} open onChange={(w) => setDraft((d) => d && { ...d, weight: w })} onSpin={onSpin} />}
             </div>
           </div>
           <div className="wheel-sheet-actions">

@@ -9,49 +9,51 @@ export interface AltMeta {
   perSide?: boolean
   /** weight field label override; null hides it (bodyweight moves) */
   weightLabel?: string | null
+  /** the weight is what one side lifts (see ExerciseMeta) */
+  weightPerSide?: boolean
 }
 
 export const ALT_META: Record<string, AltMeta> = {
   // chest
-  'DUMBBELL BENCH PRESS': { muscles: ['Chest', 'Triceps', 'Front delts'], cue: 'Shoulder blades pinned, lower to a deep stretch, press up and slightly in.' },
+  'DUMBBELL BENCH PRESS': { muscles: ['Chest', 'Triceps', 'Front delts'], cue: 'Shoulder blades pinned, lower to a deep stretch, press up and slightly in.', weightPerSide: true },
   'MACHINE CHEST PRESS': { muscles: ['Chest', 'Triceps'], cue: 'Handles at mid-chest, shoulder blades back, press without shrugging.' },
   'SMITH MACHINE BENCH PRESS': { muscles: ['Chest', 'Triceps', 'Front delts'], cue: 'Bar over your lower chest, touch lightly, press straight up.' },
   'BARBELL INCLINE PRESS': { muscles: ['Upper chest', 'Front delts', 'Triceps'], cue: 'Bench at about 30°, touch your upper chest, press up and slightly back.' },
   'DEFICIT PUSH-UP': { muscles: ['Chest', 'Triceps'], cue: 'Hands on plates or handles, sink below them for the stretch, body in one line.', weightLabel: null },
-  'DUMBBELL FLYE': { muscles: ['Chest'], cue: 'Slight bend in the elbows, open into a deep stretch, hug back up.' },
+  'DUMBBELL FLYE': { muscles: ['Chest'], cue: 'Slight bend in the elbows, open into a deep stretch, hug back up.', weightPerSide: true },
   'MACHINE DIP': { muscles: ['Chest', 'Triceps'], cue: 'Lean slightly forward, lower until your upper arms are level, press to lockout.' },
 
   // back
   'CHEST-SUPPORTED ROW': { muscles: ['Upper back', 'Lats'], cue: 'Chest on the pad, drive the elbows back, pause and squeeze.' },
-  'CABLE SINGLE-ARM ROW': { muscles: ['Lats', 'Upper back'], cue: 'Reach forward for a stretch, then pull the elbow back past your side.', perSide: true },
+  'CABLE SINGLE-ARM ROW': { muscles: ['Lats', 'Upper back'], cue: 'Reach forward for a stretch, then pull the elbow back past your side.', perSide: true, weightPerSide: true },
   'PULL-UP': { muscles: ['Lats', 'Biceps'], cue: 'Start from a full hang and pull your chest toward the bar.' },
   'NEUTRAL-GRIP PULL-UP': { muscles: ['Lats', 'Biceps'], cue: 'Palms facing, full hang, pull your chest up to the handles.' },
   'ASSISTED CHIN-UP': { muscles: ['Lats', 'Biceps'], cue: 'Underhand grip, full hang, pull your chin over the bar.', weightLabel: 'Assist' },
   'ASSISTED PULL-UP': { muscles: ['Lats', 'Biceps'], cue: 'Overhand grip, full hang, drive your elbows down to your sides.', weightLabel: 'Assist' },
 
   // shoulders
-  'ARNOLD PRESS': { muscles: ['Shoulders', 'Triceps'], cue: 'Start with palms facing you and rotate them out as you press overhead.' },
+  'ARNOLD PRESS': { muscles: ['Shoulders', 'Triceps'], cue: 'Start with palms facing you and rotate them out as you press overhead.', weightPerSide: true },
   'MACHINE SEATED SHOULDER PRESS': { muscles: ['Shoulders', 'Triceps'], cue: 'Handles at shoulder height, back on the pad, press to lockout.' },
   'SEATED BARBELL SHOULDER PRESS': { muscles: ['Shoulders', 'Triceps'], cue: 'Back on the pad, lower to your upper chest, press straight overhead.' },
   'SEATED BARBELL OVERHEAD PRESS': { muscles: ['Shoulders', 'Triceps'], cue: 'Sit tall, brace, and press from your upper chest to a full lockout.' },
-  'DUMBBELL OVERHEAD PRESS': { muscles: ['Shoulders', 'Triceps'], cue: 'Stand braced, glutes tight, press the bells from your shoulders to lockout.' },
+  'DUMBBELL OVERHEAD PRESS': { muscles: ['Shoulders', 'Triceps'], cue: 'Stand braced, glutes tight, press the bells from your shoulders to lockout.', weightPerSide: true },
   'MACHINE LATERAL RAISE': { muscles: ['Side delts'], cue: 'Pads on the outside of your elbows, raise to shoulder height, lower slowly.' },
   'RESISTANCE BAND LATERAL RAISE': { muscles: ['Side delts'], cue: 'Stand on the band, lead with the elbows, out to shoulder height.' },
-  'PLATE LATERAL RAISE': { muscles: ['Side delts'], cue: 'Plates at your sides, lift them out to shoulder height without swinging.' },
+  'PLATE LATERAL RAISE': { muscles: ['Side delts'], cue: 'Plates at your sides, lift them out to shoulder height without swinging.', weightPerSide: true },
 
   // arms
-  'CLOSE-GRIP DUMBBELL BENCH PRESS': { muscles: ['Triceps', 'Chest'], cue: 'Bells touching, palms facing, elbows tucked; press them up together.' },
-  'DUMBBELL TRICEP KICKBACK': { muscles: ['Triceps'], cue: 'Hinge over, upper arm still by your side, straighten the arm fully.', perSide: true },
+  'CLOSE-GRIP DUMBBELL BENCH PRESS': { muscles: ['Triceps', 'Chest'], cue: 'Bells touching, palms facing, elbows tucked; press them up together.', weightPerSide: true },
+  'DUMBBELL TRICEP KICKBACK': { muscles: ['Triceps'], cue: 'Hinge over, upper arm still by your side, straighten the arm fully.', perSide: true, weightPerSide: true },
   'V-BAR PRESSDOWN': { muscles: ['Triceps'], cue: 'Elbows pinned to your sides, press down to lockout, control the way up.' },
-  'SINGLE-ARM ROPE TRICEP PRESSDOWN': { muscles: ['Triceps'], cue: 'Elbow at your side, push down and slightly out to lockout.', perSide: true },
+  'SINGLE-ARM ROPE TRICEP PRESSDOWN': { muscles: ['Triceps'], cue: 'Elbow at your side, push down and slightly out to lockout.', perSide: true, weightPerSide: true },
   'EZ BAR SKULL CRUSHER': { muscles: ['Triceps'], cue: 'Upper arms stay still; lower the bar behind your head, then extend.' },
   'FLOOR PRESS': { muscles: ['Triceps', 'Chest'], cue: 'Lower until your upper arms rest on the floor, pause, press up.' },
   'PIN PRESS': { muscles: ['Triceps', 'Chest'], cue: 'Bar starts on pins a few inches above your chest; press from a dead stop.' },
   'JM PRESS': { muscles: ['Triceps'], cue: 'Elbows forward, lower the bar toward your chin, then press back up.' },
   'CABLE CURL': { muscles: ['Biceps'], cue: 'Elbows by your sides, curl up, keep the tension on the way down.' },
   'BARBELL CURL': { muscles: ['Biceps'], cue: 'Shoulder-width grip, elbows still, no hip swing.' },
-  'SINGLE-ARM DUMBBELL CURL': { muscles: ['Biceps'], cue: 'Elbow still, turn the palm up as you curl, lower slowly.', perSide: true },
-  'INCLINE DUMBBELL CURL': { muscles: ['Biceps'], cue: 'Arms hang behind you on the incline; curl without moving the elbows.' },
+  'SINGLE-ARM DUMBBELL CURL': { muscles: ['Biceps'], cue: 'Elbow still, turn the palm up as you curl, lower slowly.', perSide: true, weightPerSide: true },
+  'INCLINE DUMBBELL CURL': { muscles: ['Biceps'], cue: 'Arms hang behind you on the incline; curl without moving the elbows.', weightPerSide: true },
   'EZ BAR REVERSE GRIP CURL': { muscles: ['Forearms', 'Biceps'], cue: 'Palms down, elbows pinned, curl up and lower slowly.' },
   'ROPE HAMMER CURL': { muscles: ['Biceps', 'Forearms'], cue: 'Thumbs up on the rope, elbows still, curl to your shoulders.' },
 
@@ -74,7 +76,7 @@ export const ALT_META: Record<string, AltMeta> = {
   'SLIDING LEG CURL': { muscles: ['Hamstrings'], cue: 'Heels on sliders, hips up; pull them in, then slide them out slowly.', weightLabel: null },
   'SINGLE-LEG SLIDING LEG CURL': { muscles: ['Hamstrings'], cue: 'One heel on a slider, hips up; pull in, then slide out with control.', perSide: true, weightLabel: null },
   'LATERAL BAND WALK': { muscles: ['Glutes'], cue: 'Band above your knees, half squat, small steps sideways with the band tight.', weightLabel: null },
-  'CABLE HIP ABDUCTION': { muscles: ['Glutes'], cue: 'Cuff on the outside ankle, sweep the leg out without leaning.', perSide: true },
+  'CABLE HIP ABDUCTION': { muscles: ['Glutes'], cue: 'Cuff on the outside ankle, sweep the leg out without leaning.', perSide: true, weightPerSide: true },
   'SEATED CALF RAISE': { muscles: ['Calves'], cue: 'Pad on your knees, full stretch at the bottom, pause at the top.' },
   'LEG PRESS CALF PRESS': { muscles: ['Calves'], cue: 'Balls of your feet on the platform’s edge, deep stretch, push all the way up.' },
 
@@ -84,5 +86,5 @@ export const ALT_META: Record<string, AltMeta> = {
   'REVERSE CRUNCH': { muscles: ['Abs'], cue: 'Lying down, roll your hips off the floor toward your chest, lower slowly.', weightLabel: null },
   "CAPTAIN'S CHAIR CRUNCH": { muscles: ['Abs'], cue: 'Back on the pad, bring your knees to your chest and tilt your pelvis up.', weightLabel: null },
   'HANGING LEG RAISE HOLD': { muscles: ['Abs'], cue: 'Hang still with your legs raised to hip height and hold without swinging.', weightLabel: null },
-  'PALLOF PRESS': { muscles: ['Core', 'Obliques'], cue: 'Side-on to the cable, press the handle straight out and don’t let it turn you.', perSide: true },
+  'PALLOF PRESS': { muscles: ['Core', 'Obliques'], cue: 'Side-on to the cable, press the handle straight out and don’t let it turn you.', perSide: true, weightPerSide: true },
 }

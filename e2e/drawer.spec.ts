@@ -909,6 +909,109 @@ test.describe('during a workout: the overview drawer', () => {
     await expect(sheetRow(sheet, 'Romanian Deadlift').getByText('Current')).toBeVisible()
   })
 
+  test('reading, the list is quiet: a done exercise is greyed with a check, icons have no colour, no swap or addition marks; editing brings them in', async ({ page }) => {
+    // Back Squat done as Hack Squat, an addition (Cable Curl) still to do, Romanian Deadlift swapped
+    const names = ['BACK SQUAT', 'ROMANIAN DEADLIFT', 'CABLE CURL', 'BARBELL HIP THRUST']
+    const ses = running({ ...firstDone(names, 1), swaps: ['HACK SQUAT', 'GLUTE HAM RAISE', null, null] }, names)
+    const sheet = await openOverview(page, user({ session: ses }))
+    const css = (row: Locator, sel: string, prop: string) => row.locator(sel).evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop)
+    const done = sheetRow(sheet, 'Hack Squat')
+    const swapped = sheetRow(sheet, 'Glute Ham Raise')
+    const added = sheetRow(sheet, 'Cable Curl')
+    const plain = sheetRow(sheet, 'Barbell Hip Thrust')
+
+    // reading: the done one shows its check in place of its equipment; nothing is tinted, no badge shows
+    await expect(done.locator('.row-icon-mark')).toHaveAttribute('data-status', 'done')
+    expect(await css(done, '.row-icon-mark', 'opacity')).toBe('1')
+    expect(await css(done, '.row-icon-equip', 'opacity')).toBe('0')
+    await expect(plain.locator('.row-icon-mark')).toHaveCount(0)
+    for (const row of [done, swapped, added]) expect(await css(row, '.row-badge', 'opacity')).toBe('0')
+    expect(await tint(sheet, 'Glute Ham Raise')).toBe('plain')
+    expect(await tint(sheet, 'Cable Curl')).toBe('plain')
+    const grey = await css(plain, '.row-icon', 'color')
+    expect(await css(swapped, '.row-icon', 'color')).toBe(grey)
+    // only the done one's name is greyed: the rest are white
+    const white = await css(plain, '.row-title', 'color')
+    expect(white).toBe('rgb(255, 255, 255)')
+    for (const row of [swapped, added]) expect(await css(row, '.row-title', 'color')).toBe(white)
+    expect(await tint(sheet, 'Hack Squat')).toBe('plain')
+    expect(await css(done, '.row-title', 'color')).not.toBe(white)
+    expect(await css(done, '.row-icon', 'color')).not.toBe(grey)
+    // and it's struck through, across its name (the others aren't)
+    const struck = (row: Locator) => row.locator('.row-strike').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a)
+    const line = (await done.locator('.row-strike').boundingBox())!
+    const word = (await done.getByText('Hack Squat', { exact: true }).boundingBox())!
+    expect(Math.abs(line.width - word.width)).toBeLessThan(2)
+    expect(line.y).toBeGreaterThan(word.y)
+    expect(line.y).toBeLessThan(word.y + word.height)
+    expect(await struck(done)).toBe(1)
+    for (const row of [swapped, added, plain]) await expect(row.locator('.row-strike')).toHaveCount(0)
+
+    // editing: the equipment is back, the names are white or tinted, the badges are in
+    await startEditing(sheet)
+    await expect.poll(() => css(done, '.row-icon-equip', 'opacity')).toBe('1')
+    expect(await struck(done)).toBe(0)
+    expect(await css(done, '.row-icon-mark', 'opacity')).toBe('0')
+    for (const row of [done, swapped, added]) await expect.poll(() => css(row, '.row-badge', 'opacity')).toBe('1')
+    await expect.poll(() => tint(sheet, 'Glute Ham Raise')).toBe('swap')
+    await expect.poll(() => tint(sheet, 'Cable Curl')).toBe('added')
+    // (the done one's name too: it was swapped, so blue)
+    await expect.poll(() => tint(sheet, 'Hack Squat')).toBe('swap')
+    expect(await css(plain, '.row-title', 'color')).toBe(white)
+    await expect.poll(() => css(plain, '.row-icon', 'color')).not.toBe(grey)
+
+    // and back
+    await cancelPill(sheet).click()
+    await expect.poll(() => css(done, '.row-icon-mark', 'opacity')).toBe('1')
+    await expect.poll(() => tint(sheet, 'Glute Ham Raise')).toBe('plain')
+    expect(await struck(done)).toBe(1)
+    await expect.poll(() => css(swapped, '.row-title', 'color')).toBe(white)
+    for (const row of [done, swapped, added]) expect(await css(row, '.row-badge', 'opacity')).toBe('0')
+  })
+
+  test.describe('with motion on', () => {
+    // (the suite runs with reduced motion, where the states just flip)
+    test.use({ contextOptions: { reducedMotion: 'no-preference' } })
+
+    test('a done exercise’s strikethrough is wiped away going into edit mode, and drawn again coming out', async ({ page }) => {
+      const names = ['BACK SQUAT', 'ROMANIAN DEADLIFT']
+      const sheet = await openOverview(page, user({ session: running(firstDone(names, 1), names) }))
+      const row = sheetRow(sheet, 'Back Squat')
+      await expect(row.locator('.row-strike')).toHaveCount(1)
+      // every frame: how long the line is (of its full length), and where its left end is
+      const watch = () =>
+        row.locator('.row-strike').evaluate((el) => {
+          const seen: number[][] = []
+          ;(window as unknown as { seen: unknown }).seen = seen
+          const full = (el as HTMLElement).offsetWidth
+          const x0 = el.parentElement!.getBoundingClientRect().left + (el as HTMLElement).offsetLeft
+          const tick = () => {
+            const r = el.getBoundingClientRect()
+            seen.push([r.width / full, r.left - x0])
+            requestAnimationFrame(tick)
+          }
+          requestAnimationFrame(tick)
+        })
+      const seen = () => page.evaluate(() => (window as unknown as { seen: number[][] }).seen.splice(0))
+      const partial = (f: number[][]) => f.filter(([w]) => w > 0.05 && w < 0.95)
+
+      await watch()
+      await editPill(sheet).click()
+      await expect.poll(async () => (await row.locator('.row-strike').boundingBox())!.width).toBeLessThan(1)
+      // on its way out it got shorter from the left: its left end moved right
+      const out = partial(await seen())
+      expect(out.length).toBeGreaterThan(1)
+      for (const [, left] of out) expect(left).toBeGreaterThan(1)
+
+      await cancelPill(sheet).click()
+      await expect.poll(async () => (await row.locator('.row-strike').boundingBox())!.width).toBeGreaterThan(50)
+      // on its way in it grew from the left: its left end stayed put
+      const back = partial(await seen())
+      expect(back.length).toBeGreaterThan(1)
+      for (const [, left] of back) expect(Math.abs(left)).toBeLessThan(1)
+    })
+  })
+
   test('Reset All Changes puts the program back: swaps undone (a done one too), additions undone, done exercises stay done', async ({ page }) => {
     // today: Back Squat done as Hack Squat, an addition done, Leg Extension moved up (and current),
     // Romanian Deadlift swapped, and an addition still to do

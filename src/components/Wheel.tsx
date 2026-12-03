@@ -5,6 +5,8 @@ import { sfx } from '../lib/sound'
 
 /** px: the height of one value's row (`--wheel-row` in styles.css) */
 const ROW = 38
+/** rows from its last value: this close, it asks for more (`onNearEnd`) */
+const NEAR = 8
 const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 /**
@@ -33,6 +35,7 @@ export function Wheel({
   hintDelay = 0,
   onSwiped,
   onSpin,
+  onNearEnd,
 }: {
   /** every value it can rest on, ascending (`value` is one of them) */
   values: number[]
@@ -56,12 +59,19 @@ export function Wheel({
   onSwiped?: () => void
   /** it started moving (true), or came to rest (false) — whoever moved it */
   onSpin?: (spinning: boolean) => void
+  /**
+   * It has come within a few rows of its last value (once per list of values): the moment to give it more of them,
+   * for a list that grows as it goes (the weight). Rows added at the end leave it where it is, also mid-roll.
+   */
+  onNearEnd?: () => void
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   const index = Math.max(0, values.indexOf(value))
   // the latest props, for the listeners below
-  const live = useRef({ values, value, onChange, onSwiped, onSpin })
-  live.current = { values, value, onChange, onSwiped, onSpin }
+  const live = useRef({ values, value, onChange, onSwiped, onSpin, onNearEnd })
+  live.current = { values, value, onChange, onSwiped, onSpin, onNearEnd }
+  /** the list of values (its length) it last asked more for */
+  const askedFor = useRef(0)
   /** the value the wheel itself last reported (so a change that comes from anywhere else can be told apart) */
   const reported = useRef(value)
   const mounted = useRef(false)
@@ -69,6 +79,24 @@ export function Wheel({
   const moved = useRef(-Infinity)
   /** a finger is on it */
   const held = useRef(false)
+  /** it's moving (a finger, its own momentum, a roll to a value): from its first scroll until it has come to rest */
+  const rolling = useRef(false)
+
+  /**
+   * Stop it where it is: the mouse's coasting, and a finger's momentum — which only stops when the scroller briefly
+   * isn't one. That rebuilds the scroller (and its rows) in the browser, which costs a late frame or two on a
+   * phone: so only for a wheel that is in fact moving, not for every wheel whenever its card closes.
+   */
+  const halt = (el: HTMLDivElement) => {
+    stopCoasting()
+    mouse.current = null
+    moved.current = -Infinity
+    el.style.scrollSnapType = ''
+    if (!rolling.current) return
+    el.style.overflowY = 'hidden'
+    void el.offsetHeight
+    el.style.overflowY = ''
+  }
 
   // Keep it on its value. When the wheel itself moved there, it already is (at most its rows shifted under it:
   // put it back at once). When the value changed elsewhere (typed, reset), it rolls there.
@@ -79,15 +107,10 @@ export function Wheel({
     // The value changed elsewhere while it was still spinning (a tap on Reset mid-fling): that wins. Stop the spin —
     // the mouse's coasting, and a finger's momentum (which only stops when the scroller briefly isn't one) — and
     // forget it was moved, so where it was heading isn't taken as a new value.
-    if (mounted.current && value !== reported.current) {
-      stopCoasting()
-      mouse.current = null
-      moved.current = -Infinity
-      el.style.scrollSnapType = ''
-      el.style.overflowY = 'hidden'
-      void el.offsetHeight
-      el.style.overflowY = ''
-    }
+    if (mounted.current && value !== reported.current) halt(el)
+    // Its rows changed while it's being moved (more were added at its end, or a parent just re-rendered): it's where
+    // the finger or its momentum put it, not on its value — leave it there.
+    else if (mounted.current && (rolling.current || held.current)) return
     if (Math.abs(el.scrollTop - top) >= 1) {
       if (!mounted.current || value === reported.current || reducedMotion()) el.scrollTop = top
       else el.scrollTo({ top, behavior: 'smooth' })
@@ -100,14 +123,9 @@ export function Wheel({
   useLayoutEffect(() => {
     const el = scroller.current
     if (open || !el || !mounted.current) return
-    stopCoasting()
-    mouse.current = null
-    moved.current = -Infinity
-    el.style.scrollSnapType = ''
-    el.style.overflowY = 'hidden'
-    void el.offsetHeight
-    el.style.overflowY = ''
-    el.scrollTop = Math.max(0, live.current.values.indexOf(live.current.value)) * ROW
+    halt(el)
+    const top = Math.max(0, live.current.values.indexOf(live.current.value)) * ROW
+    if (Math.abs(el.scrollTop - top) >= 1) el.scrollTop = top
   }, [open])
 
   // Once it has come to rest on a row, that's its value. "At rest" means nothing is moving it any more: not a
@@ -123,6 +141,7 @@ export function Wheel({
     const spin = (on: boolean) => {
       if (spinning === on) return
       spinning = on
+      rolling.current = on
       live.current.onSpin?.(on)
     }
     /** `sure`: the browser said the scrolling ended (otherwise it's a guess, and recent scrolling means not yet) */
@@ -168,8 +187,18 @@ export function Wheel({
     const native = 'onscrollend' in window
     const ended = () => rested(true)
     const onScroll = () => {
-      lastScroll = performance.now()
+      const now = performance.now()
+      // Scrolling that carries straight on from a touch is still that touch's: a hard fling coasts for longer than
+      // the few seconds `rested` allows between a touch and a new value. (One scroll event out of nowhere — the
+      // browser dropping its scroll position — carries nothing on.)
+      if (now - lastScroll < 250 && now - moved.current < 4000) moved.current = now
+      lastScroll = now
       spin(true)
+      const { values, onNearEnd } = live.current
+      if (onNearEnd && askedFor.current !== values.length && el.scrollTop >= (values.length - 1 - NEAR) * ROW) {
+        askedFor.current = values.length
+        onNearEnd()
+      }
       // (with `scrollend`, a pause is still looked at, a little later: not every scroll event is followed by one —
       // the browser putting the scroller on its snap point as it's laid out, for one)
       clearTimeout(idle)

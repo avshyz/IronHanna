@@ -297,6 +297,105 @@ test.describe('exercise screen', () => {
     await expect.poll(async () => Number(await wheel(page, 'Reps').getAttribute('aria-valuetext'))).toBeGreaterThan(13)
   })
 
+  test('with no weight yet, the weight wheel goes up to 100 kg', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    await expect(wheel(page, 'Weight')).toHaveAttribute('aria-valuemax', '100')
+  })
+
+  test('a heavy lift’s wheel goes 20 steps above the weight, and its top moves up as the weight does', async ({ page }) => {
+    await openWorkout(page, user({ session: running(), weights: { 'BACK SQUAT': 140 } }))
+    await expect(wheel(page, 'Weight')).toHaveAttribute('aria-valuemax', '190')
+    await edit(page)
+    await step(page, 'Weight', 1)
+    await shows(page, 'Weight', '142.5 kg')
+    await expect(wheel(page, 'Weight')).toHaveAttribute('aria-valuemax', '192.5')
+  })
+
+  test('near its last value the weight wheel gets more of them, and stays where it was being moved to', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    await edit(page)
+    const w = wheel(page, 'Weight')
+    await expect(w).toHaveAttribute('aria-valuemax', '100')
+    // a finger moves it to 90 kg, 4 rows from its last (a touch, then the scrolling)
+    await w.evaluate((el) => {
+      el.dispatchEvent(new Event('touchstart'))
+      el.scrollTop = 36 * 38
+    })
+    await expect(w).toHaveAttribute('aria-valuemax', '150')
+    // (still held: the new rows didn't put it back on its value)
+    expect(await w.evaluate((el) => el.scrollTop)).toBe(36 * 38)
+    await w.evaluate((el) => el.dispatchEvent(new Event('touchend')))
+    await shows(page, 'Weight', '90 kg')
+    await expect(w).toHaveAttribute('aria-valuemax', '150')
+  })
+
+  test('a fling that coasts on for seconds is still the finger’s: where it stops is the new value', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    await edit(page)
+    const w = wheel(page, 'Reps')
+    await shows(page, 'Reps', '6')
+    // a touch, then nothing but scrolling for longer than a value may otherwise lag behind a touch
+    await w.evaluate(async (el) => {
+      el.dispatchEvent(new Event('touchstart'))
+      el.dispatchEvent(new Event('touchend'))
+      el.style.scrollSnapType = 'none'
+      const from = el.scrollTop
+      const t0 = performance.now()
+      await new Promise<void>((done) => {
+        const tick = () => {
+          const t = Math.min(1, (performance.now() - t0) / 4600)
+          el.scrollTop = from + t * 3 * 38
+          if (t < 1) requestAnimationFrame(tick)
+          else done()
+        }
+        requestAnimationFrame(tick)
+      })
+      el.style.scrollSnapType = ''
+    })
+    await shows(page, 'Reps', '9')
+  })
+
+  test('a weight that is one side’s says "/ side"; editing, the label’s two words come together', async ({ page }) => {
+    await openWorkout(page, user({ session: running({}, ['DUMBBELL INCLINE PRESS', 'BACK SQUAT']), weights: { 'DUMBBELL INCLINE PRESS': 20, 'BACK SQUAT': 60 } }))
+    const label = page.locator('.wheel-label.unit')
+    await expect(label).toHaveText(/Weight\s*\/ side/i)
+    await shows(page, 'Weight', '20 kg per side')
+    const dx = (sel: string) => label.locator(sel).evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41)
+    // reading: the button's pill is around the word and the unit switch's mark; "/ side" comes after it
+    const pill = (await label.locator('.wheel-label-pill').boundingBox())!
+    const side = (await label.locator('.wheel-label-side').boundingBox())!
+    expect(side.x).toBeGreaterThanOrEqual(pill.x + pill.width + 9)
+    await expect(label.locator('.wheel-unit-mark')).toHaveCSS('opacity', '1')
+    expect(await dx('.wheel-label-side')).toBe(0)
+    // editing: the mark is gone, and the words have closed the gap it left (transforms: nothing jumps)
+    await edit(page)
+    await expect(label.locator('.wheel-unit-mark')).toHaveCSS('opacity', '0')
+    await expect.poll(() => dx('.wheel-label-side')).toBe(-13)
+    await expect.poll(() => dx('.wheel-label-text')).toBe(13)
+    await cancelTab(page).click()
+    await closed(page)
+
+    // a barbell's weight is the whole weight
+    await page.getByRole('button', { name: /^Next/ }).click()
+    await expect(page.locator('.wheel-label.unit')).toHaveCount(1)
+    await expect(page.locator('.wheel-label.unit')).toHaveText(/^Weight$/i)
+    await shows(page, 'Weight', '60 kg')
+  })
+
+  test('a long weight in the other unit fits its box, ≈ included', async ({ page }) => {
+    await openWorkout(page, user({ session: running(), weights: { 'BACK SQUAT': 135 } }))
+    await page.getByRole('button', { name: 'Show this weight in the other unit' }).click()
+    await shows(page, 'Weight', '297.5 lb')
+    const box = (await page.locator('.wheel-figure').boundingBox())!
+    await expect
+      .poll(async () => {
+        const approx = (await page.locator('.wheel-figure-approx > span').boundingBox())!
+        const unit = (await page.locator('.wheel-figure .stat-unit').boundingBox())!
+        return approx.x >= box.x && unit.x + unit.width <= box.x + box.width
+      })
+      .toBe(true)
+  })
+
   test('editing is a draft: Cancel or Escape throws it away; Done, or a tap off the card, keeps it', async ({ page }) => {
     await openWorkout(page, user({ session: running(), weights: { 'BACK SQUAT': 60 } }))
     await edit(page)

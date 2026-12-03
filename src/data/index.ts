@@ -46,6 +46,8 @@ interface ExerciseMeta {
   perSide?: boolean
   /** weight field label override; null hides it */
   weightLabel?: string | null
+  /** the weight is what one side lifts: one of two dumbbells or cable handles, or the one arm or leg that works */
+  weightPerSide?: boolean
 }
 
 const M: Record<string, ExerciseMeta> = {
@@ -54,29 +56,29 @@ const M: Record<string, ExerciseMeta> = {
   'BARBELL BENCH PRESS': { equip: 'bench', muscles: ['Chest', 'Triceps', 'Front delts'], cue: 'Pin your shoulder blades, touch low chest, press up and slightly back.' },
   'BARBELL BENT OVER ROW': { equip: 'barbell', muscles: ['Upper back', 'Lats'], cue: 'Hinge to about 45°, row the bar to your belly button, no swinging.' },
   'BARBELL HIP THRUST': { equip: 'barbell', muscles: ['Glutes'], cue: 'Upper back on the bench, ribs down, finish the rep with your glutes.' },
-  'BENT OVER REVERSE DUMBBELL FLYE': { equip: 'dumbbell', muscles: ['Rear delts'], cue: 'Hinge over, soft elbows, sweep the bells wide — not up.' },
+  'BENT OVER REVERSE DUMBBELL FLYE': { equip: 'dumbbell', muscles: ['Rear delts'], cue: 'Hinge over, soft elbows, sweep the bells wide — not up.', weightPerSide: true },
   'BICYCLE CRUNCH': { equip: 'mat', muscles: ['Abs', 'Obliques'], cue: 'Rotate through the ribcage, slow and deliberate, no neck pulling.', weightLabel: null, perSide: true },
-  'CABLE FLYE': { equip: 'cable', muscles: ['Chest'], cue: 'Lock a slight elbow bend and hug a big tree; squeeze at the middle.' },
-  'CABLE LATERAL RAISE': { equip: 'cable', muscles: ['Side delts'], cue: 'Lead with the elbow and raise out to shoulder height.', perSide: true },
-  'CABLE REVERSE FLYE': { equip: 'cable', muscles: ['Rear delts'], cue: 'Cross the cables and pull out wide at shoulder height.' },
+  'CABLE FLYE': { equip: 'cable', muscles: ['Chest'], cue: 'Lock a slight elbow bend and hug a big tree; squeeze at the middle.', weightPerSide: true },
+  'CABLE LATERAL RAISE': { equip: 'cable', muscles: ['Side delts'], cue: 'Lead with the elbow and raise out to shoulder height.', perSide: true, weightPerSide: true },
+  'CABLE REVERSE FLYE': { equip: 'cable', muscles: ['Rear delts'], cue: 'Cross the cables and pull out wide at shoulder height.', weightPerSide: true },
   'CABLE SEATED ROW': { equip: 'cable', muscles: ['Mid back', 'Lats'], cue: 'Tall chest, pull to your stomach, let the blades reach forward on the way back.' },
-  'CABLE TRICEP KICKBACK': { equip: 'cable', muscles: ['Triceps'], cue: 'Upper arm glued to your side, extend all the way back.', perSide: true },
+  'CABLE TRICEP KICKBACK': { equip: 'cable', muscles: ['Triceps'], cue: 'Upper arm glued to your side, extend all the way back.', perSide: true, weightPerSide: true },
   'CHEST-SUPPORTED T-BAR ROW': { equip: 'machine', muscles: ['Upper back', 'Lats'], cue: 'Chest stays on the pad; drive the elbows back and pause up top.' },
   'CLOSE-GRIP BENCH PRESS': { equip: 'bench', muscles: ['Triceps', 'Chest'], cue: 'Shoulder-width grip, elbows tucked close, touch low chest.' },
   'CRUNCH': { equip: 'mat', muscles: ['Abs'], cue: 'Curl your ribs toward your hips and exhale hard at the top.', weightLabel: null },
   'DEADLIFT': { equip: 'barbell', muscles: ['Hamstrings', 'Glutes', 'Back'], cue: 'Bar over mid-foot, lats tight, push the floor away and keep it close.' },
-  'DUMBBELL FLOOR PRESS': { equip: 'dumbbell', muscles: ['Chest', 'Triceps'], cue: 'Lower until the elbows kiss the floor, then press straight up.' },
-  'DUMBBELL INCLINE PRESS': { equip: 'dumbbell', muscles: ['Upper chest', 'Front delts'], cue: 'Bench around 30–45°, deep stretch at the bottom, press up and in.' },
-  'DUMBBELL LATERAL RAISE': { equip: 'dumbbell', muscles: ['Side delts'], cue: 'Think “out” toward the walls, stop around shoulder height.' },
-  'DUMBBELL ROW': { equip: 'dumbbell', muscles: ['Lats', 'Upper back'], cue: 'Brace on the bench and pull the bell toward your hip.', perSide: true },
-  'DUMBBELL SEATED SHOULDER PRESS': { equip: 'dumbbell', muscles: ['Shoulders', 'Triceps'], cue: 'Back on the pad, full range from shoulders to lockout.' },
-  'DUMBBELL SINGLE-LEG HIP THRUST': { equip: 'dumbbell', muscles: ['Glutes'], cue: 'One foot planted, weight on the hip, drive up and squeeze.', perSide: true },
-  'DUMBBELL SKULL CRUSHER': { equip: 'dumbbell', muscles: ['Triceps'], cue: 'Upper arms stay still; lower beside your head and extend.' },
-  'DUMBBELL SUPINATED CURL': { equip: 'dumbbell', muscles: ['Biceps'], cue: 'Palms up, elbows pinned, hard squeeze at the top.' },
-  'DUMBBELL WALKING LUNGE': { equip: 'dumbbell', muscles: ['Quads', 'Glutes'], cue: 'Medium steps, back knee toward the floor, push through the front foot.', perSide: true },
+  'DUMBBELL FLOOR PRESS': { equip: 'dumbbell', muscles: ['Chest', 'Triceps'], cue: 'Lower until the elbows kiss the floor, then press straight up.', weightPerSide: true },
+  'DUMBBELL INCLINE PRESS': { equip: 'dumbbell', muscles: ['Upper chest', 'Front delts'], cue: 'Bench around 30–45°, deep stretch at the bottom, press up and in.', weightPerSide: true },
+  'DUMBBELL LATERAL RAISE': { equip: 'dumbbell', muscles: ['Side delts'], cue: 'Think “out” toward the walls, stop around shoulder height.', weightPerSide: true },
+  'DUMBBELL ROW': { equip: 'dumbbell', muscles: ['Lats', 'Upper back'], cue: 'Brace on the bench and pull the bell toward your hip.', perSide: true, weightPerSide: true },
+  'DUMBBELL SEATED SHOULDER PRESS': { equip: 'dumbbell', muscles: ['Shoulders', 'Triceps'], cue: 'Back on the pad, full range from shoulders to lockout.', weightPerSide: true },
+  'DUMBBELL SINGLE-LEG HIP THRUST': { equip: 'dumbbell', muscles: ['Glutes'], cue: 'One foot planted, weight on the hip, drive up and squeeze.', perSide: true, weightPerSide: true },
+  'DUMBBELL SKULL CRUSHER': { equip: 'dumbbell', muscles: ['Triceps'], cue: 'Upper arms stay still; lower beside your head and extend.', weightPerSide: true },
+  'DUMBBELL SUPINATED CURL': { equip: 'dumbbell', muscles: ['Biceps'], cue: 'Palms up, elbows pinned, hard squeeze at the top.', weightPerSide: true },
+  'DUMBBELL WALKING LUNGE': { equip: 'dumbbell', muscles: ['Quads', 'Glutes'], cue: 'Medium steps, back knee toward the floor, push through the front foot.', perSide: true, weightPerSide: true },
   'EZ BAR CURL': { equip: 'ezbar', muscles: ['Biceps'], cue: 'Elbows by your sides, no hip swing, control the lowering.' },
   'GOBLET SQUAT': { equip: 'dumbbell', muscles: ['Quads', 'Glutes'], cue: 'Hold the bell at your chest, sit between your knees, stay tall.' },
-  'HAMMER CURL': { equip: 'dumbbell', muscles: ['Biceps', 'Forearms'], cue: 'Neutral grip, thumbs up, curl without rocking.' },
+  'HAMMER CURL': { equip: 'dumbbell', muscles: ['Biceps', 'Forearms'], cue: 'Neutral grip, thumbs up, curl without rocking.', weightPerSide: true },
   'HANGING LEG RAISE': { equip: 'bar', muscles: ['Abs'], cue: 'Kill the swing and tilt your pelvis up as the legs rise.', weightLabel: null },
   'LAT PULLDOWN': { equip: 'cable', muscles: ['Lats', 'Biceps'], cue: 'Chest up, drive the elbows down to your sides.' },
   'LEG CURL': { equip: 'machine', muscles: ['Hamstrings'], cue: 'Curl all the way in and control the way back.' },
@@ -94,11 +96,11 @@ const M: Record<string, ExerciseMeta> = {
   'ROMANIAN DEADLIFT': { equip: 'barbell', muscles: ['Hamstrings', 'Glutes'], cue: 'Push the hips back with a neutral spine until the hamstrings stretch.' },
   'SEATED FACE PULL': { equip: 'cable', muscles: ['Rear delts', 'Upper back'], cue: 'Pull the rope toward your face, hands finishing wide.' },
   'SEATED LEG CURL': { equip: 'machine', muscles: ['Hamstrings'], cue: 'Lean forward slightly for extra stretch, curl fully.' },
-  'SINGLE-ARM CABLE CURL': { equip: 'cable', muscles: ['Biceps'], cue: 'Face away from the stack, arm slightly behind you, curl.', perSide: true },
-  'SINGLE-ARM PULLDOWN': { equip: 'cable', muscles: ['Lats'], cue: 'Weaker arm first, then match those reps with the other.', perSide: true },
-  'SINGLE-ARM ROPE TRICEP EXTENSION': { equip: 'cable', muscles: ['Triceps'], cue: 'Elbow fixed, extend fully and pause at lockout.', perSide: true },
-  'SINGLE-LEG LEG EXTENSION': { equip: 'machine', muscles: ['Quads'], cue: 'One leg at a time, squeeze hard at the top.', perSide: true },
-  'SINGLE-LEG LYING LEG CURL': { equip: 'machine', muscles: ['Hamstrings'], cue: 'One leg at a time, hips down, full curl.', perSide: true },
+  'SINGLE-ARM CABLE CURL': { equip: 'cable', muscles: ['Biceps'], cue: 'Face away from the stack, arm slightly behind you, curl.', perSide: true, weightPerSide: true },
+  'SINGLE-ARM PULLDOWN': { equip: 'cable', muscles: ['Lats'], cue: 'Weaker arm first, then match those reps with the other.', perSide: true, weightPerSide: true },
+  'SINGLE-ARM ROPE TRICEP EXTENSION': { equip: 'cable', muscles: ['Triceps'], cue: 'Elbow fixed, extend fully and pause at lockout.', perSide: true, weightPerSide: true },
+  'SINGLE-LEG LEG EXTENSION': { equip: 'machine', muscles: ['Quads'], cue: 'One leg at a time, squeeze hard at the top.', perSide: true, weightPerSide: true },
+  'SINGLE-LEG LYING LEG CURL': { equip: 'machine', muscles: ['Hamstrings'], cue: 'One leg at a time, hips down, full curl.', perSide: true, weightPerSide: true },
   'STANDING CALF RAISE': { equip: 'machine', muscles: ['Calves'], cue: 'All the way up on your toes, deep stretch at the bottom, no bouncing.' },
   // not in any routine or the book's substitutes: having meta here is what makes it addable to a workout
   'ROMAN CHAIR BACK EXTENSION': { equip: 'machine', muscles: ['Lower back', 'Glutes', 'Hamstrings'], cue: 'Hinge at the hips, round down slowly, squeeze your glutes to come up level — not past it.' },
@@ -120,6 +122,7 @@ export function metaFor(name: string): ExerciseMeta {
       muscles: own?.muscles ?? M[parent]?.muscles ?? [],
       cue: own?.cue ?? '',
       perSide: own?.perSide,
+      weightPerSide: own?.weightPerSide,
       weightLabel: own && own.weightLabel !== undefined ? own.weightLabel : noWeight ? null : undefined,
     }
   }

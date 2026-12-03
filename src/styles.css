@@ -514,7 +514,8 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .sheet-grabber-zone { padding: 0 0 8px; touch-action: none; }
 .sheet-handle { width: 36px; height: 5px; border-radius: 99px; background: var(--dim); margin: 0 auto; }
 .sheet .list, .sheet .cell { background: var(--surface-2); }
-.sheet button.cell:active { background: var(--surface-3); transition: none; }
+.sheet button.cell:active, .sheet .cell[role='button']:active { background: var(--surface-3); transition: none; }
+.cell[role='button'] { cursor: pointer; touch-action: manipulation; }
 .sheet-title { font-size: 20px; font-weight: 700; margin: 6px 4px 4px; }
 
 /* --------------------------------------------------------------- exercise */
@@ -617,27 +618,41 @@ button.cell:active { background: var(--surface-3); transition: none; }
    turns into it rather than being swapped for it. Its words are the same grey as the other labels' (white ones
    look a size bigger next to them). */
 .wheel-label.unit { isolation: isolate; }
-/* (as a button, it's the pill that sits in the middle of the column, so the word is 8px left of where a plain
-   label's is — half of what the mark adds on the right — and glides there as the button appears) */
-.wheel-label.unit .wheel-label-text { transform: translate3d(-8px, 0, 0); transition: transform 0.2s var(--ease-out); }
-.wheel-label.unit:disabled .wheel-label-text { transform: translate3d(0px, 0, 0); }
-.wheel-label.unit .wheel-label-text::before { content: ''; position: absolute; z-index: -1; left: -9px; right: -25px; top: 50%; height: 24px; margin-top: -12px; border-radius: 99px; background: var(--surface-2); transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out), background-color 0.2s var(--ease-out); }
+/* the word and the switch's mark in a row, the pill drawn around the two; "/ side" (a weight that's one side's)
+   comes after the pill, a plain grey word: it isn't part of the button's look */
+.wheel-label-group { display: inline-flex; align-items: center; }
+.wheel-label-pill { position: relative; display: inline-flex; align-items: center; gap: 4px; }
+.wheel-label-pill::before { content: ''; position: absolute; z-index: -1; left: -9px; right: -9px; top: 50%; height: 24px; margin-top: -12px; border-radius: 99px; background: var(--surface-2); transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out), background-color 0.2s var(--ease-out); }
 .wheel-label.unit.on { color: var(--swap); }
-.wheel-label.unit.on .wheel-label-text::before { background: var(--swap-soft); }
-.wheel-unit-mark { position: absolute; left: calc(100% + 4px); top: 50%; margin-top: -6px; display: grid; transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out); }
-.wheel-label.unit:disabled .wheel-label-text::before { opacity: 0; transform: scale(0.9); }
+.wheel-label.unit.on .wheel-label-pill::before { background: var(--swap-soft); }
+.wheel-unit-mark { display: grid; transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out); }
+/* (14px: the pill's 9px past the mark, and 5px clear of it) */
+.wheel-label-side { margin-left: 14px; color: var(--muted); }
+.wheel-label.unit .wheel-label-text, .wheel-label-side { transition: transform 0.2s var(--ease-out); }
+/* A plain label (editing, or no weight yet): the pill and the mark fade away, and the word moves to the middle of
+   the room the mark leaves (its 12px and the 4px gap: 8px) — or, with "/ side", the two words close that room
+   between them to a word's space (30px to 4px: 13px each), so they glide together rather than jump. */
+.wheel-label.unit:disabled .wheel-label-pill::before { opacity: 0; transform: scale(0.9); }
 .wheel-label.unit:disabled .wheel-unit-mark { opacity: 0; transform: scale(0.6); }
+.wheel-label.unit:disabled .wheel-label-text { transform: translate3d(8px, 0, 0); }
+.wheel-label.unit.per-side:disabled .wheel-label-text { transform: translate3d(13px, 0, 0); }
+.wheel-label.unit.per-side:disabled .wheel-label-side { transform: translate3d(-13px, 0, 0); }
 /* Reading, the weight is a figure laid over its wheel (which hides): switching unit rolls the number through the
    box's full height, morphs the unit and brings an ≈ in. Opening the card fades the figure into the wheel's value. */
 .wheel-col.weight .wheel-drum { transition: opacity 0.15s var(--ease-out); }
 .wheel-col.weight:not(.unset) .wheel:not(.open) .wheel-drum { opacity: 0; }
 .wheel-figure { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; clip-path: inset(0); pointer-events: none; white-space: nowrap; font-family: var(--rounded); font-weight: 700; font-size: 30px; line-height: var(--wheel-row); font-variant-numeric: tabular-nums; transition: opacity 0.15s var(--ease-out); }
 .wheel-figure.out { opacity: 0; }
-.wheel-figure-row { display: flex; align-items: baseline; height: var(--wheel-row); }
+/* (a figure too long for its box is scaled to fit — WeightFigure — and glides to that size) */
+.wheel-figure-row { display: flex; align-items: baseline; height: var(--wheel-row); transition: transform 0.25s var(--ease-out); }
 /* ≈ takes no room in the row (so the number doesn't shift when it comes or goes) and no height (so it can't move
    the number's baseline): it hangs to the left of the number, level with the middle of the digits */
 .wheel-figure-approx { align-self: center; width: 0; height: 0; display: inline-flex; align-items: center; justify-content: flex-end; font-size: 18px; font-weight: 600; line-height: 1; color: var(--muted); }
 .wheel-figure-approx > span { display: inline-block; padding-right: 4px; }
+/* the line under the numbers folds open and shut with the card (same time and easing as its wheels) */
+.wheel-notes-fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.32s var(--ease-out), opacity 0.2s var(--ease-out); }
+.wheel-notes-fold.open { grid-template-rows: 1fr; opacity: 1; }
+.wheel-notes-fold > div { min-height: 0; overflow: hidden; }
 .wheel-notes { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 24px; padding: 4px 6px 0; white-space: nowrap; }
 .wheel-slot { position: relative; }
 /* the same wheels in the edit-exercise drawer: always open, no tabs (the drawer has its own Cancel and Done) */
@@ -649,7 +664,7 @@ button.cell:active { background: var(--surface-3); transition: none; }
 /* The words on the tabs and labels are centred by their capitals, not by their line box: a line box has room
    for descenders these words don't have, and browsers round where the text sits in it differently (a pixel high
    in Chrome). Where a browser can't trim the box, a line as tall as the font is the closest. */
-.wheel-tab-text, .wheel-label-text { text-box: trim-both cap alphabetic; }
+.wheel-tab-text, .wheel-label-text, .wheel-label-side { text-box: trim-both cap alphabetic; }
 .wheel-tab.cancel { left: 12px; padding: 0 9px; }
 .wheel-tab.done { right: 12px; background: var(--accent); color: #0b0b0b; }
 
@@ -879,7 +894,7 @@ button.cell:active { background: var(--surface-3); transition: none; }
 
 /* accessibility: gentler motion, solid materials when asked */
 @media (prefers-reduced-motion: reduce) {
-  .cell, .btn, .switch, .wheel, .wheel::before, .wheel::after, .wheel-card { transition: none; }
+  .cell, .btn, .switch, .wheel, .wheel::before, .wheel::after, .wheel-card, .wheel-notes-fold { transition: none; }
   .drawer-actions, .drawer-actions *, .drawer-actions *::after { transition-duration: 0s !important; transition-delay: 0s !important; }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -1048,6 +1063,27 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .row-grip { opacity: 0; transform: scale(0.8) rotate(-90deg); pointer-events: none; }
 .workout-sheet.editing .row-grip { opacity: 1; transform: scale(1) rotate(0deg); pointer-events: auto; }
 .workout-sheet.editing .row-yt { opacity: 0; transform: scale(0.8) rotate(90deg); pointer-events: none; }
+/* A row reads quietly: its icon has no colour, and it says nothing about swaps, additions and changed numbers. One
+   that's done steps back: its name and its check are grey. Editing brings the rest in: every name white — blue for
+   a swap, violet for an addition (--tint, set on the row) — the icon in its colour, changed numbers in lime.
+   (Colours transition; what turns and grows is animated from WorkoutSheet, so those states just flip.) */
+.row-title, .row-sub, .row-icon { transition: color 0.25s var(--ease-out); }
+.row-main.done .row-title { color: var(--muted); }
+.workout-sheet.editing .row-main .row-title { color: var(--tint, var(--text)); }
+.workout-sheet.editing .row-sub.adjusted { color: var(--accent); }
+/* a done row's strikethrough (one per line of its name: RowTitle), not shown while editing */
+.row-strike { position: absolute; height: 1.5px; margin-top: -0.75px; border-radius: 1px; background: currentColor; transform-origin: left center; pointer-events: none; }
+.workout-sheet.editing .row-strike { transform: scaleX(0); }
+.row-icon { position: relative; color: rgba(235, 235, 245, 0.85); }
+.row-main.done .row-icon { color: var(--muted); }
+.workout-sheet.editing .row-main .row-icon { color: var(--tint, var(--accent)); }
+.row-icon-mark, .row-icon-equip { grid-area: 1 / 1; display: grid; }
+/* (a done or skipped row: its equipment is there under the mark, turned away until you edit) */
+.row-icon-equip.over { opacity: 0; transform: scale(0.8) rotate(-90deg); }
+.workout-sheet.editing .row-icon-equip.over { opacity: 1; transform: scale(1) rotate(0deg); }
+.workout-sheet.editing .row-icon-mark { opacity: 0; transform: scale(0.8) rotate(90deg); }
+.ex-badge.row-badge { width: 16px; height: 16px; right: -5px; bottom: -5px; opacity: 0; transform: scale(0.3); }
+.workout-sheet.editing .row-badge { opacity: 1; transform: scale(1); }
 /* a slot in a row that folds open from zero width and shut again, so the text beside it makes room smoothly:
    the edit actions (remove, swap) open while editing, and "Current" (during a workout) folds away */
 .fold { flex: none; display: grid; grid-template-columns: 1fr; transition: grid-template-columns 0.3s var(--ease-out), opacity 0.2s var(--ease-out); }

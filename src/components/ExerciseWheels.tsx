@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { metaFor, type Exercise } from '../data'
 import { debug } from '../lib/debug'
 import { fmtWeight } from '../lib/format'
@@ -8,7 +8,7 @@ import { easeOut } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { actions, useStore, type TweakField } from '../store'
 import { IconCheck, IconConvert, IconPencil, IconUndo } from './Icons'
-import { Btn, Collapse, MorphText, RollingNumber, useFollowNumber } from './UI'
+import { Btn, MorphText, RollingNumber, useFollowNumber } from './UI'
 import { Wheel } from './Wheel'
 
 const range = (from: number, to: number, step = 1) => Array.from({ length: Math.floor((to - from) / step + 1e-9) + 1 }, (_, i) => from + i * step)
@@ -189,6 +189,7 @@ export function ExerciseWheels({
         {hasWeight && (
           <WeightWheel
             label={meta.weightLabel ?? 'Weight'}
+            perSide={!!meta.weightPerSide}
             weight={shown.weight}
             open={editing}
             onOpen={edit}
@@ -200,25 +201,25 @@ export function ExerciseWheels({
           />
         )}
       </div>
-      {/* under the numbers: where a changed one is kept (while editing), and what you lifted before */}
-      <AnimatePresence initial={false}>
-        {((editing && kept) || before) && (
-          <Collapse key="notes">
-            <div className="wheel-notes footnote">
-              <span>
-                <AnimatePresence initial={false}>
-                  {editing && kept && (
-                    <motion.span key="kept" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: easeOut }}>
-                      Kept for every {workout}
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-              </span>
-              <span>{before ? `${before} ${unit}` : ''}</span>
-            </div>
-          </Collapse>
-        )}
-      </AnimatePresence>
+      {/* Under the numbers: where a changed one is kept (while editing), and what you lifted before. The card makes
+          room for the line with a CSS transition, in step with its wheels opening — not `Collapse`, which sets
+          the height from JavaScript every frame: together with the wheels, that dropped frames on a phone. */}
+      <div className={`wheel-notes-fold ${(editing && kept) || before ? 'open' : ''}`}>
+        <div>
+          <div className="wheel-notes footnote">
+            <span>
+              <AnimatePresence initial={false}>
+                {editing && kept && (
+                  <motion.span key="kept" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: easeOut }}>
+                    Kept for every {workout}
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </span>
+            <span>{before ? `${before} ${unit}` : ''}</span>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }
@@ -331,9 +332,11 @@ export function StatWheels({
  * rolls, the unit morphs and an ≈ comes in. Open, it's the wheel, in your unit.
  * With no weight yet it's a pencil, which turns into a dash as the card opens: the wheel's first value, to swipe
  * up from.
+ * `perSide`: the weight is what one side lifts (one of two dumbbells, the arm that works): its label says "/ side".
  */
 export function WeightWheel({
   label,
+  perSide = false,
   weight,
   open,
   onOpen,
@@ -344,6 +347,7 @@ export function WeightWheel({
   onSpin,
 }: {
   label: string
+  perSide?: boolean
   /** in your base unit; 0 for none */
   weight: number
   open: boolean
@@ -359,8 +363,13 @@ export function WeightWheel({
   const shown = alt ? other : base
   const toShown = (w: number) => (alt ? Math.round(w * (base === 'kg' ? 2.20462 : 1 / 2.20462) * 2) / 2 : w)
   const step = base === 'kg' ? 2.5 : 5
-  // every plate step up to more than anyone lifts, plus the weight itself when it isn't on one (an older, typed one)
-  const values = useMemo(() => withAll(range(0, Math.max(base === 'kg' ? 400 : 900, Math.ceil(weight / step) * step + 20 * step), step), weight), [base, step, weight])
+  // Every plate step up to 100 kg (220 lb), or to 20 steps above the weight if that's more — and 20 more whenever
+  // the wheel comes near its last one, so there are rows ahead of it before it gets there. (Not every step anyone
+  // could lift: each is a row the browser lays out and draws, and a few hundred of them made the card's opening
+  // and closing heavier on a phone.) Plus the weight itself when it isn't on a step (an older, typed one).
+  const [grown, setGrown] = useState(0)
+  const end = Math.max(base === 'kg' ? 100 : 220, Math.ceil(weight / step) * step + 20 * step, grown)
+  const values = useMemo(() => withAll(range(0, end, step), weight), [end, step, weight])
   // Always one decimal ("10.0", "12.5") wherever halves occur — kg, and the estimate in the other unit — so
   // stepping keeps the same number of digits. Whole pounds stay whole.
   const figure = (v: number, u: string, estimate = false) => (u === 'lb' && !estimate && Number.isInteger(v) ? String(v) : v.toFixed(1))
@@ -374,7 +383,7 @@ export function WeightWheel({
           values={values}
           value={weight}
           onChange={onChange}
-          text={(w) => (w ? `${toShown(w)} ${shown}` : 'Not set')}
+          text={(w) => (w ? `${toShown(w)} ${shown}${perSide ? ' per side' : ''}` : 'Not set')}
           render={(w) =>
             w ? (
               <>
@@ -397,6 +406,7 @@ export function WeightWheel({
           hintDelay={650}
           onSwiped={actions.learnWheel}
           onSpin={onSpin}
+          onNearEnd={() => setGrown(end + 20 * step)}
         />
         {!!weight && (
           <div className={`wheel-figure ${open ? 'out' : ''}`} aria-hidden>
@@ -407,7 +417,7 @@ export function WeightWheel({
       {/* With a weight to show, its label is the unit switch while reading (this machine labelled in the other unit?
           read the weight there): a plain label turns into the button. */}
       <button
-        className={`wheel-label unit ${alt ? 'on' : ''}`}
+        className={`wheel-label unit ${alt ? 'on' : ''} ${perSide ? 'per-side' : ''}`}
         disabled={open || !weight}
         onClick={(e) => {
           e.stopPropagation()
@@ -418,11 +428,15 @@ export function WeightWheel({
         aria-pressed={alt}
         aria-label="Show this weight in the other unit"
       >
-        <span className="wheel-label-text">
-          {label}
-          <span className="wheel-unit-mark" aria-hidden>
-            <IconConvert size={12} />
+        {/* the word and the unit switch's mark, in the button's pill — and, after it, "/ side" for a weight that's one side's */}
+        <span className="wheel-label-group">
+          <span className="wheel-label-pill">
+            <span className="wheel-label-text">{label}</span>
+            <span className="wheel-unit-mark" aria-hidden>
+              <IconConvert size={12} />
+            </span>
           </span>
+          {perSide && <span className="wheel-label-side">/ side</span>}
         </span>
       </button>
     </div>
@@ -435,9 +449,29 @@ export function WeightWheel({
  * stays centred, so the row is the new width at once and the number's centre never moves; the unit and the ≈,
  * which that width change just displaced by half the difference, glide there instead.
  */
+/** px: how far ≈ hangs out to the left of the figure (its width and the gap after it) */
+const APPROX = 16
+
 function WeightFigure({ text, unit, alt }: { text: string; unit: string; alt: boolean }) {
   const row = useRef<HTMLSpanElement>(null)
   useFollowNumber(row, text, { number: '.wheel-figure-number', after: '.stat-unit', before: '.wheel-figure-approx' })
+  // A long figure (three digits and a decimal, with ≈ hanging in front) is wider than its box: it's scaled down to
+  // fit. A transform, so it glides to its size while the number rolls. (Its own width isn't changed by the scale.)
+  useLayoutEffect(() => {
+    const el = row.current
+    const box = el?.parentElement
+    if (!el || !box) return
+    const fit = () => {
+      // ≈ takes no room in the row, and the row is centred: so room for it on the left is needed on the right too
+      const need = el.offsetWidth + (alt ? 2 * APPROX : 0)
+      el.style.transform = `scale(${Math.min(1, (box.clientWidth - 12) / need).toFixed(3)})`
+    }
+    fit()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(fit)
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [text, unit, alt])
   return (
     <span ref={row} className="wheel-figure-row">
       {/* ≈ hangs to the left of the number (zero width in the row), level with the middle of the digits: it arrives

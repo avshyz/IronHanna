@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { formatRest, metaFor, prettyName, PROGRAMS, setsReps, type Exercise, type ProgramId } from '../data'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { formatRest, metaFor, prettyName, PROGRAMS, setsReps, type Equipment, type Exercise, type ProgramId } from '../data'
 import { SUBS } from '../data/subs'
 import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
@@ -11,9 +11,9 @@ import { actions, getState, moveItem, pinKey, tweaked, plannedWorkout, routineCh
 import { ExercisePicker } from './ExercisePicker'
 import { ConfirmSheet } from './ConfirmSheet'
 import { AppSheet } from './SilkSheet'
-import { ExIcon, VideoButton } from './ExerciseBits'
+import { VideoButton } from './ExerciseBits'
 import { ExerciseTweakSheet } from './ExerciseTweakSheet'
-import { IconPencil, IconPlay, IconPlus, IconRemove, IconSwap } from './Icons'
+import { EquipIcon, IconCheck, IconPencil, IconPlay, IconPlus, IconRemove, IconSkip, IconSwap } from './Icons'
 import { SwapSheet } from './SwapSheet'
 import { Grip, ReorderList, type GripProps } from './Reorder'
 import { SwipeRow, type SwipeAction } from './SwipeRow'
@@ -108,7 +108,9 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
   const [wave, setWave] = useState({ id: 0, from: 0 })
   const swipeLearned = useStore((s) => !!s.drawerSwipeLearned)
   const listEl = useRef<HTMLDivElement>(null)
-  // The video buttons and the grips turn into each other row by row, a beat apart. Driven here rather than by
+  // Row by row, a beat apart: the video buttons and the grips turn into each other, a done or skipped row's mark
+  // turns into its equipment (and back), a done row's strikethrough is wiped away, and a swapped or added row's
+  // badge grows in. Driven here rather than by
   // CSS transitions with a delay each, for the same reason as the wave (see SwipeRow): a delayed start waits for
   // the main thread, which is busy just then. The state itself flips at once (no transitions in CSS).
   const morphed = useRef(editing)
@@ -120,7 +122,8 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
     const step = editing ? 28 : 14
     const gone = (r: number) => ({ opacity: 0, transform: `scale(0.8) rotate(${r}deg)` })
     const here = { opacity: 1, transform: 'scale(1) rotate(0deg)' }
-    list.querySelectorAll<HTMLElement>('.row-swap-slot').forEach((slot, i) => {
+    const small = { opacity: 0, transform: 'scale(0.3) rotate(0deg)' }
+    list.querySelectorAll<HTMLElement>('.sheet-swipe-body').forEach((row, i) => {
       const hold = Math.min(i, 8) * step
       const total = hold + 260
       const morph = (from: Keyframe, to: Keyframe) => [
@@ -128,11 +131,31 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
         { ...from, offset: hold / total, easing: 'cubic-bezier(0.34, 1.26, 0.64, 1)' },
         { ...to, offset: 1 },
       ]
-      const yt = slot.querySelector<HTMLElement>('.row-yt')
-      const grip = slot.querySelector<HTMLElement>('.row-grip')
-      for (const el of [yt, grip]) el?.getAnimations().forEach((a) => a.cancel())
-      yt?.animate(editing ? morph(here, gone(90)) : morph(gone(90), here), { duration: total })
-      grip?.animate(editing ? morph(gone(-90), here) : morph(here, gone(-90)), { duration: total })
+      /** `inEdit`: it's there while editing (otherwise while viewing); it turns by `r` degrees, or grows from small */
+      const turn = (sel: string, inEdit: boolean, r: number | null) => {
+        const el = row.querySelector<HTMLElement>(sel)
+        if (!el) return
+        el.getAnimations().forEach((a) => a.cancel())
+        const away = r == null ? small : gone(r)
+        el.animate(inEdit === editing ? morph(away, here) : morph(here, away), { duration: total })
+      }
+      turn('.row-yt', false, 90)
+      turn('.row-grip', true, -90)
+      turn('.row-icon-mark', false, 90)
+      turn('.row-icon-equip.over', true, -90)
+      turn('.row-badge', true, null)
+      // a done row's strikethrough: drawn from the left as you go back to reading, wiped away to the right as you
+      // start editing (a line that shrinks towards its right end: it moves right as it gets shorter)
+      const drawn = { transform: 'translateX(0%) scaleX(1)' }
+      const strike = (from: Keyframe, to: Keyframe) => [
+        { ...from, offset: 0 },
+        { ...from, offset: hold / (hold + 320), easing: easeOutCSS },
+        { ...to, offset: 1 },
+      ]
+      row.querySelectorAll<HTMLElement>('.row-strike').forEach((el) => {
+        el.getAnimations().forEach((a) => a.cancel())
+        el.animate(editing ? strike(drawn, { transform: 'translateX(100%) scaleX(0)' }) : strike({ transform: 'translateX(0%) scaleX(0)' }, drawn), { duration: hold + 320 })
+      })
     })
   }, [editing, open])
   // every opening starts in its own mode (normally viewing)
@@ -438,7 +461,19 @@ function Row({
   const adjusted = r.ex.sets !== r.plan.sets || r.ex.reps !== r.plan.reps || r.ex.rest[0] !== r.plan.rest[0]
   // while viewing (during a workout), a tap jumps to it
   const tap = !editing && src.onRowTap ? () => src.onRowTap!(i) : undefined
-  const Body = tap ? 'button' : 'div'
+  // (One element in both modes, a button only by its role: as a <button> while viewing and a <div> while editing,
+  // everything in it was rebuilt on the way in and out of edit mode — and what's rebuilt can't change colour
+  // smoothly, or have its strikethrough wiped away.)
+  const asButton = tap && {
+    role: 'button',
+    tabIndex: 0,
+    onClick: tap,
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      e.preventDefault()
+      tap()
+    },
+  }
   // the exercise changed under this row (a swap, or Reset swapping it back): the old one rolls up and out, the
   // new one rolls in from below, and the row flashes its new colour. A beat late — so it plays as the sheet
   // that made the change gets out of the way — and a touch later per row, so a Reset ripples down the list.
@@ -482,27 +517,27 @@ function Row({
       {/* (the reorder list animates a row's leaving itself) */}
       <SwipeRow className="sheet-swipe" trailing={behind} disabled={!editing} wave={wave} collapseOnExit={false}>
         <span className="sheet-swipe-body">
-          <Body className="cell" style={{ flex: 1, minWidth: 0, background: 'transparent', paddingRight: 4 }} onClick={tap}>
+          <div className="cell" style={{ flex: 1, minWidth: 0, background: 'transparent', paddingRight: 4 }} {...asButton}>
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.span
                 key={r.name}
-                className="row-main"
+                className={`row-main ${st === 'done' ? 'done' : ''}`}
+                // (what it's tinted with while editing: see .row-title, .row-icon)
+                style={{ ['--tint' as string]: tint } as CSSProperties}
                 initial={{ opacity: 0, transform: 'translate3d(0px, 18px, 0)' }}
                 animate={{ opacity: 1, transform: 'translate3d(0px, 0px, 0)', transition: { duration: 0.34, ease: easeOut, delay: delay + 0.06 } }}
                 exit={{ opacity: 0, transform: 'translate3d(0px, -18px, 0)', transition: { duration: 0.22, ease: easeOut, delay } }}
               >
-                <ExIcon equip={meta.equip} status={st} swapped={r.swapped} added={r.added} current={r.current} />
+                <RowIcon equip={meta.equip} status={st} swapped={r.swapped} added={r.added} />
                 <span className="grow" style={{ minWidth: 0, textAlign: 'left' }}>
-                  <span className="cell-title" style={{ display: 'block', fontSize: 16, fontWeight: r.current ? 600 : 400, color: tint ?? (st === 'skipped' ? 'var(--skip)' : undefined) }}>
-                    {name}
-                  </span>
-                  <span className="cell-sub" style={{ display: 'block', color: adjusted ? 'var(--accent)' : undefined }}>
+                  <RowTitle name={name} done={st === 'done'} bold={r.current} />
+                  <span className={`cell-sub row-sub ${adjusted ? 'adjusted' : ''}`} style={{ display: 'block' }}>
                     {setsReps(r.ex, r.name)} · {formatRest(r.ex.rest)} rest
                   </span>
                 </span>
               </motion.span>
             </AnimatePresence>
-          </Body>
+          </div>
           {/* where you are (during a workout) — folds away while editing to make room */}
           {r.current && (
             <span className="row-chip fold">
@@ -526,6 +561,66 @@ function Row({
         </span>
       </SwipeRow>
     </>
+  )
+}
+
+/**
+ * A row's name. One that's done is struck through while reading: a line over each line of the name (a long one
+ * wraps), drawn as its own element so it can be drawn and wiped away with a transform — WorkoutSheet does that on
+ * the way into and out of edit mode, where the line isn't shown.
+ */
+function RowTitle({ name, done, bold = false }: { name: string; done: boolean; bold?: boolean }) {
+  const text = useRef<HTMLSpanElement>(null)
+  const [lines, setLines] = useState<{ left: number; top: number; width: number }[]>([])
+  useLayoutEffect(() => {
+    const el = text.current
+    const box = el?.parentElement
+    if (!el || !box || !done) return setLines((was) => (was.length ? [] : was))
+    const measure = () => {
+      const b = box.getBoundingClientRect()
+      // (through the middle of the lowercase letters, a little below the line's own middle)
+      const now = [...el.getClientRects()].map((r) => ({ left: Math.round(r.left - b.left), top: Math.round(r.top - b.top + r.height * 0.54), width: Math.round(r.width) }))
+      setLines((was) => (JSON.stringify(was) === JSON.stringify(now) ? was : now))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [name, done])
+  return (
+    <span className="cell-title row-title" style={{ display: 'block', position: 'relative', fontSize: 16, fontWeight: bold ? 600 : 400 }}>
+      <span ref={text}>{name}</span>
+      {lines.map((l, i) => (
+        <span key={i} className="row-strike" style={l} aria-hidden />
+      ))}
+    </span>
+  )
+}
+
+/**
+ * A row's icon. Reading, the list is quiet: the equipment with no colour — or, for an exercise that's done or
+ * skipped, that mark in its place (a done row is greyed, name and all) — and nothing about swaps and additions. Editing is where the workout's make-up matters:
+ * the mark turns into the equipment, it takes its colour (lime; blue for a swap, violet for an addition), and a
+ * swap's or an addition's badge grows in. (The two states are in `.workout-sheet.editing`'s CSS; WorkoutSheet
+ * animates between them, row by row.)
+ */
+function RowIcon({ equip, status, swapped, added }: { equip: Equipment; status?: ExStatus; swapped?: boolean; added?: boolean }) {
+  const mark = status === 'done' || status === 'skipped' ? status : null
+  return (
+    <span className="cell-icon row-icon">
+      {mark && (
+        <span className="row-icon-mark" data-status={mark}>
+          {mark === 'done' ? <IconCheck size={16} /> : <IconSkip size={14} />}
+        </span>
+      )}
+      <span className={`row-icon-equip ${mark ? 'over' : ''}`}>
+        <EquipIcon type={equip} size={20} />
+      </span>
+      {(swapped || added) && (
+        <span className={`ex-badge row-badge ${swapped ? '' : 'added'}`}>{swapped ? <IconSwap size={9} /> : <IconPlus size={10} />}</span>
+      )}
+    </span>
   )
 }
 
