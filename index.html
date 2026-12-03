@@ -7,14 +7,22 @@
     <meta name="color-scheme" content="dark" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="IronHanna" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon-180.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <title>IronHanna</title>
+    <!-- Opened from the home-screen icon? (navigator.standalone is Apple's documented check; the manifest's display
+         mode covers other systems.) Set before the first paint, for the styles under html.standalone.
+         No apple-mobile-web-app-status-bar-style: with the default style iOS lays the page out below the status
+         bar, down to the bottom edge of the screen (black-translucent left a band under the sheets). -->
+    <script>
+      if (navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) document.documentElement.classList.add('standalone')
+    </script>
   </head>
   <body>
+    <!-- home-screen app only: the strip along the top that keeps iOS from blurring the page there (see .edge-top) -->
+    <div class="edge-top" aria-hidden="true"></div>
     <div id="root"></div>
     <script type="module" src="./src/main.tsx"></script>
   </body>

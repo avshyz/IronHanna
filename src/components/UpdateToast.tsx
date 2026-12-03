@@ -51,8 +51,19 @@ export function UpdateToast() {
   const reload = () => {
     haptic('success')
     setShown(false)
-    if (needRefresh) void updateServiceWorker(true)
-    else location.reload()
+    if (!needRefresh) return location.reload()
+    // Tell the waiting version to take over, and reload once it has. (The plugin reloads when the new worker says
+    // it's in control — an event a home-screen app on iOS doesn't always pass on — so the page waits for the
+    // worker to change hands itself, and reloads regardless after a moment.)
+    let done = false
+    const go = () => {
+      if (done) return
+      done = true
+      location.reload()
+    }
+    navigator.serviceWorker?.addEventListener('controllerchange', go, { once: true })
+    setTimeout(go, 1500)
+    void updateServiceWorker(true)
   }
 
   return (

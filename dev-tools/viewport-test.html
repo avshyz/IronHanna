@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="VP test" />
+    <title>Viewport test</title>
+    <style>
+      html, body { margin: 0; background: #400; color: #fff; font: 13px/1.35 ui-monospace, monospace; }
+      /* a fixed element pinned to all four edges: in a full-screen app it should cover the whole screen */
+      #fixed { position: fixed; inset: 0; background: #123; }
+      #fixed::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: #d4ff3a; }
+      #out { position: fixed; left: 12px; right: 12px; top: 120px; z-index: 2; white-space: pre; }
+      /* (fixed: an absolute 100lvh probe makes the document taller, and iOS then gives a taller viewport) */
+      .probe { position: fixed; top: 0; left: 0; width: 1px; visibility: hidden; }
+      #safe { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+    </style>
+  </head>
+  <body>
+    <!-- The page background is red, a fixed full-screen layer dark blue with a lime line along its bottom edge:
+         any red at the bottom is where the page doesn't reach. -->
+    <div id="fixed"></div>
+    <div class="probe" id="vh" style="height: 100vh"></div>
+    <div class="probe" id="dvh" style="height: 100dvh"></div>
+    <div class="probe" id="svh" style="height: 100svh"></div>
+    <div class="probe" id="lvh" style="height: 100lvh"></div>
+    <div class="probe" id="safe"></div>
+    <div id="out"></div>
+    <script>
+      const h = (id) => document.getElementById(id).getBoundingClientRect().height
+      const safe = getComputedStyle(document.getElementById('safe'))
+      const r = document.getElementById('fixed').getBoundingClientRect()
+      document.getElementById('out').textContent = [
+        `standalone: ${matchMedia('(display-mode: standalone)').matches} / ${navigator.standalone}`,
+        `screen: ${screen.width}×${screen.height}`,
+        `innerHeight: ${innerHeight}  outerHeight: ${outerHeight}`,
+        `visualViewport: ${visualViewport?.height}`,
+        `clientHeight: ${document.documentElement.clientHeight}`,
+        `100vh ${h('vh')}  dvh ${h('dvh')}  svh ${h('svh')}  lvh ${h('lvh')}`,
+        `safe top ${safe.paddingTop}  bottom ${safe.paddingBottom}`,
+        `fixed inset:0 → top ${r.top} bottom ${r.bottom}`,
+      ].join('\n')
+    </script>
+  </body>
+</html>

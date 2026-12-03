@@ -3,6 +3,7 @@ import { Scroll, Sheet as Silk, SheetStack } from '@silk-hq/components'
 import { useCallback, useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { debug } from '../lib/debug'
 import { cancelHaptics, isHapticSwitch } from '../lib/haptics'
+import { homeScreen } from '../lib/homeScreen'
 import { Sheet, type SheetProps } from './UI'
 
 /*
@@ -33,7 +34,7 @@ export type AppSheetProps = SheetProps & {
 // the receded card: Silk's numbers (0.91, nudged below the status bar), corners rounding as it goes back
 const depth = (progress: number) => Math.min(1, progress)
 const sceneryAnimation = {
-  translateY: ({ progress }: { progress: number }) => `calc((env(safe-area-inset-top, 0px) + 6px) * ${depth(progress)})`,
+  translateY: ({ progress }: { progress: number }) => `calc((var(--safe-t) + 6px) * ${depth(progress)})`,
   scale: ({ progress }: { progress: number }) => 1 - 0.09 * depth(progress),
   borderRadius: ({ progress }: { progress: number }) => `${28 * depth(progress)}px`,
 }
@@ -60,7 +61,8 @@ export function SilkDepth({ children }: { children: ReactNode }) {
 const upSheets = new Set<string>()
 let tintStrip: HTMLDivElement | null = null
 function restingUp(id: string, up: boolean) {
-  if (up === upSheets.has(id)) return
+  // (the home-screen app has no toolbar: a sheet goes down to the edge of the screen by itself)
+  if (homeScreen || up === upSheets.has(id)) return
   if (up) upSheets.add(id)
   else upSheets.delete(id)
   if (!tintStrip) {
@@ -78,6 +80,10 @@ function restingUp(id: string, up: boolean) {
  * the grey, coming in with the page sheet's travel, and dimmed as a regular sheet's backdrop comes over it (the strip
  * lies above every sheet, since Safari takes the topmost). Safari reads a strip's colour once, when the strip appears —
  * later changes to it are ignored — so every step of colour is a new strip in place of the last.
+ *
+ * In the home-screen app there's no such sampling: the page lies below the status bar, and iOS gives the status bar
+ * the body's background colour (as it fills every inset area), following it live. So there the same grey goes
+ * straight onto the body — and the strip along the page's top (.edge-top) inherits it.
  */
 const BACKDROP = 0.5
 const travels = new Map<string, { page: boolean; progress: number }>()
@@ -94,6 +100,10 @@ function travelled(id: string, page: boolean, progress: number | null) {
   const grey = Math.round(receded * (1 - BACKDROP * dimmed) * 100)
   if (grey === statusGrey) return
   statusGrey = grey
+  if (homeScreen) {
+    document.body.style.backgroundColor = grey ? `color-mix(in srgb, var(--behind-app) ${grey}%, #000)` : ''
+    return
+  }
   let next: HTMLDivElement | null = null
   if (grey) {
     next = document.createElement('div')

@@ -53,6 +53,15 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* The home-screen app (html.standalone, set in index.html). iOS lays the page out below the status bar and gives
+   the status bar the body's background colour. It also blurs the top of the page — unless something opaque and
+   fixed lies along the page's top edge (WebKit's rule, not a documented one: fixed, the full width, more than 10px
+   tall, no transparency, no backdrop-filter). So: a 12px strip in the body's colour, and everything starts below it.
+   If iOS ever changes that rule the blur comes back, and nothing else here depends on it. */
+html.standalone { --safe-t: max(env(safe-area-inset-top, 0px), 12px); }
+.edge-top { display: none; }
+html.standalone .edge-top { display: block; position: fixed; top: 0; left: 0; right: 0; height: 12px; z-index: 100; background-color: inherit; pointer-events: none; }
+
 html, body {
   margin: 0;
   height: 100%;
@@ -1083,7 +1092,7 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .toast-container { position: fixed; z-index: 60; }
 /* (the content is as tall as the card plus its margins: Silk's view would otherwise stretch it to the screen) */
 .toast-view { --toast-pad: 10px; --toast-card: 58px; }
-.toast-content { box-sizing: border-box; width: 100%; max-width: 480px; height: calc(max(env(safe-area-inset-top, 0px), var(--toast-pad)) + var(--toast-card) + 28px); display: grid; align-items: start; background: transparent; padding: max(env(safe-area-inset-top, 0px), var(--toast-pad)) 12px 28px; }
+.toast-content { box-sizing: border-box; width: 100%; max-width: 480px; height: calc(max(var(--safe-t), var(--toast-pad)) + var(--toast-card) + 28px); display: grid; align-items: start; background: transparent; padding: max(var(--safe-t), var(--toast-pad)) 12px 28px; }
 .toast-card { box-sizing: border-box; height: var(--toast-card); display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; border-radius: 22px; background: var(--surface-2); box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 12px 32px rgba(0, 0, 0, 0.55); color: var(--text); }
 .toast-icon { flex: none; width: 34px; height: 34px; border-radius: 99px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
 .toast-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
