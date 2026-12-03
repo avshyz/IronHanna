@@ -358,7 +358,8 @@ export async function tapWheel(scope: Scope, name: string, where: 'below' | 'abo
     const box = JSON.stringify(await card.boundingBox())
     if (box === last) break
     last = box
-    await card.page().waitForTimeout(250)
+    // (longer than the card waits after a wheel stops before it resizes)
+    await card.page().waitForTimeout(450)
   }
   // (the drum's own box: its full height even while only its value shows)
   const box = (await wheel(scope, name).boundingBox())!

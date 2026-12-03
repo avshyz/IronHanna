@@ -875,10 +875,11 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .queue-row { display: flex; align-items: stretch; gap: 10px; }
 .queue-row > .next-up { flex: 1 1 0; min-width: 0; position: relative; }
 /* beside the tile there's no room for the big video button: a small one sits in the corner, on the "Next up" line */
-.next-up .next-up-yt { position: absolute; top: 8px; right: 10px; width: 30px; height: 30px; }
-.next-up .next-up-yt::after { content: ''; position: absolute; inset: -7px; }
+/* (small, so the name can sit close under the "Next up" line) */
+.next-up .next-up-yt { position: absolute; top: 8px; right: 9px; width: 24px; height: 24px; }
+.next-up .next-up-yt::after { content: ''; position: absolute; inset: -10px; }
 .next-up-name { font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.next-up-name.two-lines { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.2; }
+.next-up-name.two-lines { font-size: 15px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.2; }
 .skipped-tile {
   flex: none;
   display: flex;
@@ -892,7 +893,7 @@ button.cell:active { background: var(--surface-3); transition: none; }
   text-align: left;
 }
 /* same line as the "Next up" label beside it */
-.skipped-tile-label { display: flex; gap: 4px; margin-bottom: 10px; font-size: 13px; line-height: 1.38; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
+.skipped-tile-label { display: flex; gap: 4px; margin-bottom: 4px; font-size: 13px; line-height: 1.38; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
 /* same row as the next exercise's icon */
 .skipped-tile-action { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; font-weight: 600; white-space: nowrap; }
 /* same size and corner radius as the next exercise's icon beside it */

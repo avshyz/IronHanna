@@ -595,10 +595,10 @@ function NextUpCard({
   const meta = metaFor(ex.name)
   // full width: a round button at the end of the row. Compact: a small one in the top-right corner, on the
   // "Next up" line, where it costs the name no room.
-  const video = <VideoButton name={ex.name} iconSize={compact ? 16 : 20} className={compact ? 'next-up-yt' : ''} style={compact ? undefined : { width: 40, height: 40 }} />
+  const video = <VideoButton name={ex.name} iconSize={compact ? 13 : 20} className={compact ? 'next-up-yt' : ''} style={compact ? undefined : { width: 40, height: 40 }} />
   const body = (
     <>
-      <div className="footnote next-up-label" style={{ textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div className="footnote next-up-label" style={{ textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: compact ? 4 : 10, display: 'flex', alignItems: 'center', gap: 6 }}>
         {skipped && <IconRewind size={13} />}
         {skipped ? 'Skipped earlier · do it now' : 'Next up'}
       </div>
