@@ -1,4 +1,5 @@
 import raw from './program.json'
+import { ALT_META } from './alternatives'
 import { ALT_PARENT, guessEquip, SUBS } from './subs'
 
 export type ProgramId = 'fullbody' | 'upperlower' | 'bodypart'
@@ -107,12 +108,20 @@ const FALLBACK: ExerciseMeta = { equip: 'machine', muscles: [], cue: '' }
 
 export function metaFor(name: string): ExerciseMeta {
   if (M[name]) return M[name]
-  // substitutes from the book: guess equipment, borrow muscles from the exercise they replace
+  // substitutes from the book: their own cue and muscles (alternatives.ts), the equipment guessed from the name;
+  // one without its own (a newer substitute) borrows the muscles of the exercise it replaces
   const parent = ALT_PARENT[name]
   if (parent) {
     const equip = guessEquip(name)
     const noWeight = equip === 'bodyweight' && /CRUNCH|SIT-UP|HOLD|BAND WALK|PUSH-UP/.test(name)
-    return { equip, muscles: M[parent]?.muscles ?? [], cue: '', weightLabel: noWeight ? null : undefined }
+    const own = ALT_META[name]
+    return {
+      equip,
+      muscles: own?.muscles ?? M[parent]?.muscles ?? [],
+      cue: own?.cue ?? '',
+      perSide: own?.perSide,
+      weightLabel: own && own.weightLabel !== undefined ? own.weightLabel : noWeight ? null : undefined,
+    }
   }
   return FALLBACK
 }
