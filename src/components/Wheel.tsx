@@ -4,7 +4,7 @@ import { easeOutCSS } from '../lib/motion'
 import { sfx } from '../lib/sound'
 
 /** px: the height of one value's row (`--wheel-row` in styles.css) */
-const ROW = 34
+const ROW = 38
 const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 /**
@@ -12,8 +12,8 @@ const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: redu
  * values before and after it show above and below, fading out — which is what says it can be swiped.
  * Swipe up for more, down for less; a tap on the value above or below steps to it; the arrow keys step too.
  * (A mouse can't swipe a scroller, so a mouse drags it, or turns it with its wheel.)
- * Closed (`open={false}`) it's just its value, one row tall, and can't be moved: opening it grows its box into
- * the drum around that value, which stays where it is.
+ * Closed (`open={false}`) it's just its value in its box, and can't be moved: opening it grows the box into the
+ * drum around that value, which stays where it is. (Closed, Enter or Space on it asks to be opened: `onOpen`.)
  *
  * It moves by NATIVE SCROLLING (a scroller that snaps to each value), not by JavaScript, so the finger is tracked
  * at the display's rate and keeps being so in Low Power Mode (see the swipe rows, `SwipeRow.tsx`).
@@ -28,10 +28,11 @@ export function Wheel({
   text = String,
   changed = false,
   open = true,
-  onTap,
+  onOpen,
   hint = false,
   hintDelay = 0,
   onSwiped,
+  onSpin,
 }: {
   /** every value it can rest on, ascending (`value` is one of them) */
   values: number[]
@@ -46,19 +47,21 @@ export function Wheel({
   changed?: boolean
   /** closed, only its value shows and it can't be moved */
   open?: boolean
-  /** a tap on the value in the middle */
-  onTap?: () => void
+  /** closed, it was asked to open (from the keyboard; a tap is its card's business) */
+  onOpen?: () => void
   /** teach the gesture: it bobs up and back (after `hintDelay` ms), as if nudged by a finger */
   hint?: boolean
   hintDelay?: number
   /** a finger (or a tap, or a key) moved it to another value */
   onSwiped?: () => void
+  /** it started moving (true), or came to rest (false) — whoever moved it */
+  onSpin?: (spinning: boolean) => void
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   const index = Math.max(0, values.indexOf(value))
   // the latest props, for the listeners below
-  const live = useRef({ values, value, onChange, onSwiped })
-  live.current = { values, value, onChange, onSwiped }
+  const live = useRef({ values, value, onChange, onSwiped, onSpin })
+  live.current = { values, value, onChange, onSwiped, onSpin }
   /** the value the wheel itself last reported (so a change that comes from anywhere else can be told apart) */
   const reported = useRef(value)
   const mounted = useRef(false)
@@ -93,12 +96,39 @@ export function Wheel({
     reported.current = value
   }, [index, value, values.length])
 
-  // once it has come to rest on a row, that's its value
+  // Closed, it stops wherever it was going and sits on its value (a wheel still rolling when its card closes).
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (open || !el || !mounted.current) return
+    stopCoasting()
+    mouse.current = null
+    moved.current = -Infinity
+    el.style.scrollSnapType = ''
+    el.style.overflowY = 'hidden'
+    void el.offsetHeight
+    el.style.overflowY = ''
+    el.scrollTop = Math.max(0, live.current.values.indexOf(live.current.value)) * ROW
+  }, [open])
+
+  // Once it has come to rest on a row, that's its value. "At rest" means nothing is moving it any more: not a
+  // finger or the mouse (even paused on a row mid-drag), not its own coasting, not the browser's scrolling.
+  /** look again whether it has come to rest (for when no scroll event will say so: it was let go exactly on a row) */
+  const check = useRef(() => {})
   useEffect(() => {
     const el = scroller.current
     if (!el) return
     let idle: ReturnType<typeof setTimeout> | undefined
-    const rested = () => {
+    let lastScroll = -Infinity
+    let spinning = false
+    const spin = (on: boolean) => {
+      if (spinning === on) return
+      spinning = on
+      live.current.onSpin?.(on)
+    }
+    /** `sure`: the browser said the scrolling ended (otherwise it's a guess, and recent scrolling means not yet) */
+    const rested = (sure: boolean) => {
+      if (held.current || mouse.current || coasting.current) return
+      if (!sure && performance.now() - lastScroll < 150) return
       const { values, value, onChange, onSwiped } = live.current
       const i = Math.min(values.length - 1, Math.max(0, Math.round(el.scrollTop / ROW)))
       // Nobody moved it (the browser dropped its scroll position: its element was rebuilt, or hidden): that's not
@@ -106,15 +136,16 @@ export function Wheel({
       if (performance.now() - moved.current > 4000) {
         const top = Math.max(0, values.indexOf(value)) * ROW
         if (Math.abs(el.scrollTop - top) >= 1) el.scrollTop = top
+        spin(false)
         return
       }
-      // Between two rows. Something still holds it (a finger, the mouse, its own coasting): it's on its way.
-      // Nothing does: the browser left it there (WebKit can miss the snap when a finger catches it mid-roll), so
-      // it rolls onto the nearest value.
+      // Left between two rows (WebKit can miss the snap when a finger catches it mid-roll): it rolls onto the
+      // nearest (so it isn't at rest yet).
       if (Math.abs(el.scrollTop - i * ROW) > 1) {
-        if (!held.current && !mouse.current && !coasting.current) el.scrollTo({ top: i * ROW, behavior: reducedMotion() ? 'instant' : 'smooth' })
+        el.scrollTo({ top: i * ROW, behavior: reducedMotion() ? 'instant' : 'smooth' })
         return
       }
+      spin(false)
       const v = values[i]
       if (v === value) return
       reported.current = v
@@ -122,24 +153,48 @@ export function Wheel({
       sfx.select()
       onChange(v)
       onSwiped?.()
+      // Not taken (whoever owns the value had stopped listening: its card was just closed)? Then it isn't on its
+      // value: back it goes.
+      setTimeout(() => {
+        const { values, value } = live.current
+        if (value === v) return
+        reported.current = value
+        moved.current = -Infinity
+        el.scrollTo({ top: Math.max(0, values.indexOf(value)) * ROW, behavior: reducedMotion() ? 'instant' : 'smooth' })
+      }, 60)
     }
+    check.current = () => rested(false)
     // (no `scrollend` before Safari 26.2: a pause in the scroll events stands in for it)
-    const onScroll = () => {
-      clearTimeout(idle)
-      idle = setTimeout(rested, 120)
-    }
     const native = 'onscrollend' in window
-    el.addEventListener(native ? 'scrollend' : 'scroll', native ? rested : onScroll, { passive: true })
+    const ended = () => rested(true)
+    const onScroll = () => {
+      lastScroll = performance.now()
+      spin(true)
+      // (with `scrollend`, a pause is still looked at, a little later: not every scroll event is followed by one —
+      // the browser putting the scroller on its snap point as it's laid out, for one)
+      clearTimeout(idle)
+      idle = setTimeout(native ? () => rested(false) : ended, native ? 300 : 120)
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    if (native) el.addEventListener('scrollend', ended, { passive: true })
+    let lifted: ReturnType<typeof setTimeout> | undefined
     const touch = (e: Event) => {
       moved.current = performance.now()
       if (e.type === 'touchstart') held.current = true
-      if (e.type === 'touchend' || e.type === 'touchcancel') held.current = false
+      if (e.type === 'touchend' || e.type === 'touchcancel') {
+        held.current = false
+        clearTimeout(lifted)
+        lifted = setTimeout(() => rested(false), 250)
+      }
     }
     const touches = ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'wheel'] as const
     for (const t of touches) el.addEventListener(t, touch, { passive: true })
     return () => {
       clearTimeout(idle)
-      el.removeEventListener(native ? 'scrollend' : 'scroll', native ? rested : onScroll)
+      clearTimeout(lifted)
+      spin(false)
+      el.removeEventListener('scroll', onScroll)
+      el.removeEventListener('scrollend', ended)
       for (const t of touches) el.removeEventListener(t, touch)
     }
   }, [])
@@ -225,11 +280,13 @@ export function Wheel({
         el.style.scrollSnapType = ''
         moved.current = performance.now()
         el.scrollTop = to
+        setTimeout(() => check.current(), 200)
       }
       if (Math.abs(v) < 0.15) {
         // not thrown: it just rolls onto the nearest value
         el.style.scrollSnapType = ''
         go(to / ROW)
+        setTimeout(() => check.current(), 250)
         return
       }
       if (reducedMotion()) return land()
@@ -255,26 +312,31 @@ export function Wheel({
     if (!row || !open) return
     const i = Number(row.dataset.i)
     // a tap on the value above or below steps to it
-    if (i === at()) onTap?.()
-    else go(i)
+    if (i !== at()) go(i)
   }
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!open) {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      e.preventDefault()
+      onOpen?.()
+      return
+    }
     const d = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0
-    if (!d || !open) return
+    if (!d) return
     e.preventDefault()
     go(at() + d)
   }
 
   return (
     <div className={`wheel ${open ? 'open' : ''} ${changed ? 'changed' : ''}`}>
-      {/* the drum is always its full height, centred on the value: closed, the box around it is one row tall and
-          shows only that (so nothing scrolls or moves inside as the box grows) */}
+      {/* the drum is always its full height, centred on the value: closed, the box around it is just tall enough
+          for that (so nothing scrolls or moves inside as the box grows) */}
       <div className="wheel-drum">
         <div
           ref={scroller}
           className="wheel-scroll"
           role="spinbutton"
-          tabIndex={open ? 0 : -1}
+          tabIndex={0}
           aria-readonly={!open || undefined}
           aria-label={label}
           aria-valuenow={value}

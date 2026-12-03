@@ -339,5 +339,39 @@ export async function swipe(page: Page, row: Locator, dx: number) {
   await drag(page, c, { x: c.x + dx, y: c.y })
 }
 
+/* ------------------------------------------------------------------ an exercise's wheels */
+
+/** where a wheel is: on the page (the exercise's card), or in one sheet (the edit drawer) */
+type Scope = Page | Locator
+/** one of an exercise's wheels: Sets, Reps, Rest, Weight */
+export const wheel = (scope: Scope, name: string) => scope.getByRole('spinbutton', { name, exact: true })
+export const shows = (scope: Scope, name: string, text: string) => expect(wheel(scope, name)).toHaveAttribute('aria-valuetext', text)
+/** a real tap on a wheel: on the value below it (one step up), above it (one step down), or on the value itself */
+export async function tapWheel(scope: Scope, name: string, where: 'below' | 'above' | 'value') {
+  const card = scope.locator('.wheel-card')
+  // Once it's where it will be: the exercise's card slides in (and a sheet slides up — which a locator's own
+  // click would scroll, see tapIn), and the card grows or shrinks a moment after a wheel stops, when the line
+  // under the numbers comes or goes.
+  if ('page' in scope) await settled(scope)
+  else await card.click({ trial: true })
+  for (let last = ''; ; ) {
+    const box = JSON.stringify(await card.boundingBox())
+    if (box === last) break
+    last = box
+    await card.page().waitForTimeout(250)
+  }
+  // (the drum's own box: its full height even while only its value shows)
+  const box = (await wheel(scope, name).boundingBox())!
+  await card.page().mouse.click(box.x + box.width / 2, where === 'below' ? box.y + box.height - 12 : where === 'above' ? box.y + 12 : box.y + box.height / 2)
+}
+/** step a wheel up (or, negative, down) that many values, one tap each */
+export async function step(scope: Scope, name: string, by: number) {
+  for (let i = 0; i < Math.abs(by); i++) {
+    const before = (await wheel(scope, name).getAttribute('aria-valuetext'))!
+    await tapWheel(scope, name, by > 0 ? 'below' : 'above')
+    await expect(wheel(scope, name)).not.toHaveAttribute('aria-valuetext', before)
+  }
+}
+
 export const test = base
 export { expect }

@@ -343,6 +343,10 @@ export const actions = {
       return { tweaks: putKey(s.tweaks, key, Object.keys(t).length ? t : undefined) }
     })
   },
+  /** put every exercise's weight back as it was (a cancelled edit) */
+  restoreWeights(weights: State['weights']) {
+    setState({ weights })
+  },
   setWeight(name: string, w: number) {
     setState((s) => ({ weights: { ...s.weights, [name]: Math.max(0, Math.round(w * 100) / 100) } }))
   },

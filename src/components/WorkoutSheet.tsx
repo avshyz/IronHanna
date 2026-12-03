@@ -77,6 +77,16 @@ const fade = { duration: 0.22, ease: easeOut }
  * Home and All workouts use it for a routine's workout (useRoutineSource); a running workout uses it for its
  * overview, with the exercises' progress on the rows and Finish Workout Now instead of Start.
  */
+/** remember where an edit starts — weights included: they're the exercises', not the workout's, but an edit can change one */
+const snapshotOf = (source: WorkoutSource) => {
+  const weights = getState().weights
+  const undo = source.snapshot()
+  return () => {
+    undo()
+    actions.restoreWeights(weights)
+  }
+}
+
 export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { open: boolean; onClose: () => void; source: WorkoutSource | null; startInEdit?: boolean }) {
   const [editing, setEditing] = useState(false)
   const [picker, setPicker] = useState(false)
@@ -95,7 +105,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
   if (open && !wasOpen.current) {
     wasOpen.current = true
     if (editing !== startInEdit) setEditing(startInEdit)
-    undo.current = startInEdit && source ? source.snapshot() : null
+    undo.current = startInEdit && source ? snapshotOf(source) : null
   }
   if (!open) wasOpen.current = false
   if (!source) return null
@@ -121,7 +131,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
   const startEditing = () => {
     haptic('select')
     sfx.select()
-    undo.current = src.snapshot()
+    undo.current = snapshotOf(src)
     touched.current = false
     setEditing(true)
   }
@@ -279,7 +289,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
       {/* swap: the planned exercise, or one of the book's alternatives */}
       <SwapSheet planned={swapRow?.ex.name ?? null} selected={swapRow?.swapped ? swapRow.name : null} onPick={pick} onClose={() => setSwapAt(null)} />
 
-      {/* a row's sets, reps and rest (tap a row while editing) */}
+      {/* a row's sets, reps, rest and weight (its edit button, while editing) */}
       <ExerciseTweakSheet
         open={tweakRow != null}
         onClose={() => setTweakAt(null)}
@@ -287,6 +297,11 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
         plan={tweakRow?.plan ?? null}
         workout={src.title}
         onTweak={(field, plan, value) => tweakAt != null && src.tweak(tweakAt, field, plan, value)}
+        // (a weight is the exercise's, wherever it's done — but it's still part of this edit: Cancel takes it back)
+        onWeight={(name, weight) => {
+          touched.current = true
+          actions.setWeight(name, weight)
+        }}
       />
 
       {/* resetting everything can't be undone from here (Cancel only covers this edit) — ask first */}

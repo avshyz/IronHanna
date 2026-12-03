@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { appRecedes, cardOnGrey, centre, drag, expect, firstDone, type Json, LOWER_1, noSheet, open, openWorkout, pinFor, ROUTINE, running, saved, savedSession, sessionLog, settled, sheetBox, sheets, swipe, tapAbove, tapIn, test, topSheet, toAllWorkouts, user, workoutRow } from './fixtures'
+import { appRecedes, cardOnGrey, centre, drag, expect, firstDone, type Json, LOWER_1, noSheet, open, openWorkout, pinFor, ROUTINE, running, saved, savedSession, sessionLog, settled, sheetBox, sheets, shows, step, swipe, tapAbove, tapIn, test, topSheet, toAllWorkouts, user, workoutRow } from './fixtures'
 
 /*
  * The workout drawer (a page sheet): looking at a workout's exercises, editing a routine's workout from Home,
@@ -214,33 +214,43 @@ test.describe('Home: a workout’s drawer', () => {
     await expect(sheetRow(sheet, 'Romanian Deadlift')).toContainText('3 × 10 reps')
   })
 
-  test('while editing, a row’s edit button changes its sets, reps and rest for every Lower Body #1', async ({ page }) => {
+  test('while editing, a row’s edit button opens its numbers as wheels: sets, reps and rest for every Lower Body #1, and its weight', async ({ page }) => {
     await open(page, user())
     const sheet = await openExercises(page, 'Lower Body #1')
     await startEditing(sheet)
     await sheet.getByRole('button', { name: 'Change sets, reps and rest of Back Squat' }).click()
     const tweakSheet = sheetWith(page, 'Kept for every Lower Body #1.')
-    await tapIn(tweakSheet, 'More sets')
+    // the same wheels as on the exercise's page, open already; Cancel and Done are the drawer's own buttons
+    await expect(tweakSheet.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible()
+    await shows(tweakSheet, 'Sets', '3')
+    await shows(tweakSheet, 'Weight', 'Not set')
+    await step(tweakSheet, 'Sets', 1)
+    await step(tweakSheet, 'Weight', 2)
+    // a draft: nothing is kept until Done
+    expect((await saved(page)).tweaks ?? {}).toEqual({})
     await tapIn(tweakSheet, 'Done')
+    await expect(tweakSheet).toHaveCount(0)
     await expect(sheetRow(sheet, 'Back Squat')).toContainText('4 × 6 reps')
     await expect(subLine(sheet)).toContainText('1 adjusted')
     expect((await saved(page)).tweaks).toEqual({ [pinFor('BACK SQUAT')]: { sets: { plan: 3, value: 4 } } })
+    expect((await saved(page)).weights).toEqual({ 'BACK SQUAT': 5 })
 
-    // Cancel takes it back with the rest of the edit
+    // Cancel takes it back with the rest of the edit — the weight too
     await cancelPill(sheet).click()
     await expect(sheetRow(sheet, 'Back Squat')).toContainText('3 × 6 reps')
     await expect.poll(async () => (await saved(page)).tweaks ?? {}).toEqual({})
+    expect((await saved(page)).weights ?? {}).toEqual({})
   })
 
-  test('the sets, reps and rest drawer is a draft: closing it without Done keeps nothing; its undo, and its limits', async ({ page }) => {
+  test('the numbers drawer is a draft: Cancel, or closing it without Done, keeps nothing; a changed number’s label puts it back', async ({ page }) => {
     await open(page, user())
     const sheet = await openExercises(page, 'Lower Body #1')
     await startEditing(sheet)
     const change = sheet.getByRole('button', { name: 'Change sets, reps and rest of Back Squat' })
     await change.click()
     const tweakSheet = sheetWith(page, 'Kept for every Lower Body #1.')
-    await tapIn(tweakSheet, 'More reps')
-    await tapIn(tweakSheet, 'Less sets')
+    await step(tweakSheet, 'Reps', 1)
+    await step(tweakSheet, 'Sets', -1)
     await expect(tweakSheet.getByRole('button', { name: 'Reset reps to 6' })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(tweakSheet).toHaveCount(0)
@@ -249,18 +259,24 @@ test.describe('Home: a workout’s drawer', () => {
 
     // it opens again on the exercise as it is, not on what was thrown away
     await change.click()
-    await expect(tweakSheet.getByLabel('6 reps', { exact: true })).toBeVisible()
+    await shows(tweakSheet, 'Reps', '6')
+    await shows(tweakSheet, 'Sets', '3')
     await expect(tweakSheet.getByRole('button', { name: 'Reset reps to 6' })).toHaveCount(0)
-    // the undo puts the program's number back, and so does stepping back to it
-    await tapIn(tweakSheet, 'More reps')
+    // a changed number's label puts the program's number back, and so does stepping back to it
+    await step(tweakSheet, 'Reps', 1)
     await tapIn(tweakSheet, 'Reset reps to 6')
+    await shows(tweakSheet, 'Reps', '6')
     await expect(tweakSheet.getByRole('button', { name: 'Reset reps to 6' })).toHaveCount(0)
-    await tapIn(tweakSheet, 'Less sets')
-    await tapIn(tweakSheet, 'More sets')
+    await step(tweakSheet, 'Sets', -1)
+    await step(tweakSheet, 'Sets', 1)
     await expect(tweakSheet.getByRole('button', { name: 'Reset sets to 3' })).toHaveCount(0)
-    // one set at least
-    for (let i = 0; i < 2; i++) await tapIn(tweakSheet, 'Less sets')
-    await expect(tweakSheet.getByRole('button', { name: 'Less sets' })).toBeDisabled()
+
+    // Cancel throws the draft away too
+    await step(tweakSheet, 'Rest', 1)
+    await tapIn(tweakSheet, 'Cancel')
+    await expect(tweakSheet).toHaveCount(0)
+    await expect(sheetRow(sheet, 'Back Squat')).toContainText('3 × 6 reps')
+    expect((await saved(page)).tweaks ?? {}).toEqual({})
   })
 
   test('a not-done row has Exercises on both sides, and nothing else', async ({ page }) => {

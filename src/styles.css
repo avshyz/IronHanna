@@ -535,20 +535,29 @@ button.cell:active { background: var(--surface-3); transition: none; }
 
 .stat-unit { font-size: 14px; font-weight: 600; color: var(--muted); margin-left: 1px; }
 
-/* An exercise's numbers (sets, reps, rest, weight) on one card (ExerciseWheels, Wheel). It starts as plain numbers;
-   Edit grows each number's box into a wheel: a short drum with its value in the middle and the values before and
-   after it fading out above and below — that's what says "swipe me". A wheel moves by native scrolling (scroll snap). */
-.wheel-card { --wheel-row: 34px; --wheel-peek: 28px; --wheel-well: #121214; position: relative; padding: 16px 10px 8px; margin-top: 14px; }
+/* An exercise's numbers (sets, reps, rest, weight) on one card (ExerciseWheels, Wheel). Each number sits in its
+   box, a field: that's what says the card can be tapped. A tap grows each box into a wheel: a short drum with its
+   value in the middle and the values before and after it fading out above and below — that's what says "swipe me".
+   A wheel moves by native scrolling (scroll snap). */
+.wheel-card { --wheel-row: 38px; --wheel-peek: 30px; --wheel-well: #121214; position: relative; padding: 12px 12px 10px; transition: padding-top 0.32s var(--ease-out), margin-top 0.32s var(--ease-out); }
 .wheel-card:not(.editing) { cursor: pointer; }
+/* (editing, room for its tabs on the top edge, and between them and the card above) */
+.wheel-card.editing { padding-top: 24px; margin-top: 14px; }
 .wheels { display: grid; gap: 6px; }
 .wheel-col { position: relative; min-width: 0; }
-/* a number's box: one row tall, and the whole drum's height once open (the card grows with it). Rounded with a
-   static clip-path: iOS Safari lets a GPU-animated child (the hint's bob) escape a rounded overflow clip. */
-.wheel { position: relative; height: var(--wheel-row); overflow: hidden; clip-path: inset(0 round 12px); transition: height 0.32s var(--ease-out); }
+/* a number's box: just taller than its number, and the whole drum's height once open (the card grows with it).
+   Rounded with a static clip-path: iOS Safari lets a GPU-animated child (the hint's bob) escape a rounded overflow clip. */
+.wheel { position: relative; height: calc(var(--wheel-row) + 8px); overflow: hidden; clip-path: inset(0 round 12px); transition: height 0.32s var(--ease-out); }
 .wheel.open { height: calc(var(--wheel-row) + 2 * var(--wheel-peek)); }
-/* the box itself (a dark well) only shows once it's a wheel */
-.wheel::before { content: ''; position: absolute; inset: 0; border-radius: 12px; background: var(--wheel-well); box-shadow: inset 0 0 0 1px var(--surface-3); opacity: 0; transition: opacity 0.25s var(--ease-out); }
+/* Two looks, cross-faded. At rest the box is quiet: the card's own colour inside a dashed outline (like the Next up
+   card's: "this can change"). Open, it's the wheel's dark well. */
+.wheel::before, .wheel::after { content: ''; position: absolute; inset: 0; border-radius: 12px; pointer-events: none; transition: opacity 0.25s var(--ease-out), border-color 0.15s var(--ease-out); }
+.wheel::before { background: var(--wheel-well); box-shadow: inset 0 0 0 1px var(--surface-3); opacity: 0; }
+.wheel::after { border: 1px dashed rgba(235, 235, 245, 0.2); }
 .wheel.open::before { opacity: 1; }
+.wheel.open::after { opacity: 0; }
+/* (pressed, the outlines light up before the boxes grow) */
+.wheel-card:not(.editing):active .wheel::after { border-color: var(--accent); }
 .wheel-drum { position: absolute; left: 0; right: 0; top: 50%; height: calc(var(--wheel-row) + 2 * var(--wheel-peek)); margin-top: calc(var(--wheel-row) / -2 - var(--wheel-peek)); }
 .wheel-scroll { height: 100%; overflow-x: hidden; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; outline: none; user-select: none; -webkit-user-select: none; }
 .wheel-scroll::-webkit-scrollbar { display: none; }
@@ -556,7 +565,10 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .wheel:not(.open) .wheel-scroll { pointer-events: none; }
 /* room for the first and last value to reach the middle */
 .wheel-scroll::before, .wheel-scroll::after { content: ''; display: block; height: var(--wheel-peek); }
-.wheel-row { height: var(--wheel-row); scroll-snap-align: center; display: flex; align-items: baseline; justify-content: center; white-space: nowrap; font-family: var(--rounded); font-weight: 700; font-size: 24px; line-height: var(--wheel-row); font-variant-numeric: tabular-nums; cursor: pointer; transition: color 0.2s var(--ease-out); }
+.wheel-row { height: var(--wheel-row); scroll-snap-align: center; display: flex; align-items: baseline; justify-content: center; white-space: nowrap; font-family: var(--rounded); font-weight: 700; font-size: 22px; color: rgba(235, 235, 245, 0.82); line-height: var(--wheel-row); font-variant-numeric: tabular-nums; cursor: pointer; transition: color 0.2s var(--ease-out); }
+/* the weight is the number you change most: it's bigger and brighter than sets, reps and rest */
+.wheel-col.weight .wheel-row { font-size: 30px; color: var(--text); }
+.wheel-col.weight .stat-unit { font-size: 16px; }
 /* a changed number is lime — the value it rests on, not the ones passing by */
 .wheel.changed .wheel-row.on { color: var(--accent); }
 /* the values above and below fade into the well */
@@ -564,59 +576,58 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .wheel-drum::before { top: 0; background: linear-gradient(var(--wheel-well), rgba(18, 18, 20, 0.3)); }
 .wheel-drum::after { bottom: 0; background: linear-gradient(rgba(18, 18, 20, 0.3), var(--wheel-well)); }
 .wheel.open .wheel-scroll:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 12px; }
-.wheel-unset { align-self: center; display: grid; color: var(--muted); }
+/* no weight yet: a pencil while reading, a dash once the box is a wheel — one turns into the other, like a
+   switching button's icons (`MorphLabel`) */
+.wheel-unset { align-self: center; display: grid; place-items: center; color: var(--muted); line-height: 1; }
+.wheel-unset > * { grid-area: 1 / 1; display: grid; transition: opacity 0.22s var(--ease-out), transform 0.42s cubic-bezier(0.34, 1.4, 0.64, 1); }
+.wheel:not(.open) .wheel-unset .b { opacity: 0; transform: rotate(-90deg) scale(0.3); }
+.wheel.open .wheel-unset .a { opacity: 0; transform: rotate(90deg) scale(0.3); }
 /* a wheel's label; while editing, a changed number's label is the way back (an undo mark hangs after it, taking no room) */
-.wheel-label { position: relative; width: 100%; height: 24px; margin-top: 2px; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); transition: color 0.2s var(--ease-out), background-color 0.2s var(--ease-out); }
+.wheel-label { position: relative; width: 100%; height: 24px; margin-top: 7px; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); transition: color 0.2s var(--ease-out), background-color 0.2s var(--ease-out); }
 .wheel-label:disabled { pointer-events: none; }
 .wheel-label-text { position: relative; }
 .wheel-label.changed { color: var(--accent); }
 .wheel-label-mark { position: absolute; left: calc(100% + 3px); top: 0; bottom: 0; display: grid; place-items: center; }
-/* the weight's label is a small button while reading: it shows the weight in the other unit */
-.wheel-label.unit { width: fit-content; margin-left: auto; margin-right: auto; padding: 0 8px 0 9px; border-radius: 99px; background: var(--surface-2); color: var(--text); }
-.wheel-label.unit::before { content: ''; position: absolute; inset: -6px -8px -10px; }
-.wheel-label.unit.on { background: var(--swap-soft); color: var(--swap); }
-.wheel-label.unit:disabled { background: transparent; color: var(--muted); }
-.wheel-unit-mark { display: grid; transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out); }
+/* The weight's label is a small button while reading a weight: it shows it in the other unit. The button is drawn
+   around the word (its pill and its mark hang off the word) and comes and goes with a fade, so a plain label
+   turns into it rather than being swapped for it. Its words are the same grey as the other labels' (white ones
+   look a size bigger next to them). */
+.wheel-label.unit { isolation: isolate; }
+/* (as a button, it's the pill that sits in the middle of the column, so the word is 8px left of where a plain
+   label's is — half of what the mark adds on the right — and glides there as the button appears) */
+.wheel-label.unit .wheel-label-text { transform: translate3d(-8px, 0, 0); transition: transform 0.2s var(--ease-out); }
+.wheel-label.unit:disabled .wheel-label-text { transform: translate3d(0px, 0, 0); }
+.wheel-label.unit .wheel-label-text::before { content: ''; position: absolute; z-index: -1; left: -9px; right: -25px; top: 50%; height: 24px; margin-top: -12px; border-radius: 99px; background: var(--surface-2); transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out), background-color 0.2s var(--ease-out); }
+.wheel-label.unit.on { color: var(--swap); }
+.wheel-label.unit.on .wheel-label-text::before { background: var(--swap-soft); }
+.wheel-unit-mark { position: absolute; left: calc(100% + 4px); top: 50%; margin-top: -6px; display: grid; transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out); }
+.wheel-label.unit:disabled .wheel-label-text::before { opacity: 0; transform: scale(0.9); }
 .wheel-label.unit:disabled .wheel-unit-mark { opacity: 0; transform: scale(0.6); }
 /* Reading, the weight is a figure laid over its wheel (which hides): switching unit rolls the number through the
    box's full height, morphs the unit and brings an ≈ in. Opening the card fades the figure into the wheel's value. */
 .wheel-col.weight .wheel-drum { transition: opacity 0.15s var(--ease-out); }
-.wheel-col.weight .wheel:not(.open) .wheel-drum { opacity: 0; }
-.wheel-figure { position: absolute; left: 0; right: 0; top: 50%; height: var(--wheel-row); margin-top: calc(var(--wheel-row) / -2); display: flex; align-items: center; justify-content: center; overflow: hidden; clip-path: inset(0); pointer-events: none; white-space: nowrap; font-family: var(--rounded); font-weight: 700; font-size: 24px; line-height: var(--wheel-row); font-variant-numeric: tabular-nums; transition: opacity 0.15s var(--ease-out); }
+.wheel-col.weight:not(.unset) .wheel:not(.open) .wheel-drum { opacity: 0; }
+.wheel-figure { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; clip-path: inset(0); pointer-events: none; white-space: nowrap; font-family: var(--rounded); font-weight: 700; font-size: 30px; line-height: var(--wheel-row); font-variant-numeric: tabular-nums; transition: opacity 0.15s var(--ease-out); }
 .wheel-figure.out { opacity: 0; }
 .wheel-figure-row { display: flex; align-items: baseline; height: var(--wheel-row); }
 /* ≈ takes no room in the row (so the number doesn't shift when it comes or goes) and no height (so it can't move
    the number's baseline): it hangs to the left of the number, level with the middle of the digits */
-.wheel-figure-approx { align-self: center; width: 0; height: 0; display: inline-flex; align-items: center; justify-content: flex-end; font-size: 16px; font-weight: 600; line-height: 1; color: var(--muted); }
+.wheel-figure-approx { align-self: center; width: 0; height: 0; display: inline-flex; align-items: center; justify-content: flex-end; font-size: 18px; font-weight: 600; line-height: 1; color: var(--muted); }
 .wheel-figure-approx > span { display: inline-block; padding-right: 4px; }
-.wheel-notes { display: flex; justify-content: space-between; gap: 8px; padding: 4px 6px 2px; white-space: nowrap; }
-/* (centred on the weight's box, whatever its height: it can open while the box is still growing) */
+.wheel-notes { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 24px; padding: 4px 6px 0; white-space: nowrap; }
 .wheel-slot { position: relative; }
-.wheel-input { position: absolute; left: 0; right: 0; top: 50%; margin-top: calc(var(--wheel-row) / -2 - 4px); height: calc(var(--wheel-row) + 8px); z-index: 2; width: 100%; text-align: center; background: var(--surface-2); border: 2px solid var(--accent); border-radius: 12px; font-family: var(--rounded); font-weight: 700; font-size: 22px; outline: none; }
-/* the card's buttons: small tabs on its top edge, a corner each (a black ring sets them off). Edit ⇄ Done is one
-   tab, on the right; Cancel comes in on the left while editing */
+/* the same wheels in the edit-exercise drawer: always open, no tabs (the drawer has its own Cancel and Done) */
+.wheel-card.in-sheet { padding: 12px 12px 10px; margin-top: 0; }
+.wheel-sheet-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+/* the card's buttons while editing: small tabs on its top edge, a corner each (a black ring sets them off) */
 .wheel-tab { position: absolute; top: -9px; z-index: 2; height: 22px; padding: 0 9px 0 7px; display: inline-flex; align-items: center; gap: 4px; border-radius: 99px; background: var(--surface-3); color: var(--text); font-size: 11px; font-weight: 700; letter-spacing: 0.02em; line-height: 1; white-space: nowrap; box-shadow: 0 0 0 3px var(--bg); transition: background-color 0.25s var(--ease-out), color 0.25s var(--ease-out); }
 .wheel-tab::before { content: ''; position: absolute; inset: -11px -8px; }
-.wheel-tab .morph-label { column-gap: 4px; }
 /* The words on the tabs and labels are centred by their capitals, not by their line box: a line box has room
    for descenders these words don't have, and browsers round where the text sits in it differently (a pixel high
    in Chrome). Where a browser can't trim the box, a line as tall as the font is the closest. */
-.wheel-tab .morph-text, .wheel-tab-text, .wheel-label-text { text-box: trim-both cap alphabetic; }
-.wheel-tab.edit { right: 12px; }
+.wheel-tab-text, .wheel-label-text { text-box: trim-both cap alphabetic; }
 .wheel-tab.cancel { left: 12px; padding: 0 9px; }
-.wheel-tab.done { background: var(--accent); color: #0b0b0b; }
-/* the edit-exercise drawer: label (and its undo), then − value + */
-.tweak-row { gap: 10px; min-height: 56px; }
-.tweak-label { display: inline-flex; align-items: center; gap: 8px; font-size: 17px; }
-.tweak-undo-slot { display: grid; }
-/* spans the row's full height (over its padding) and clips there, so the number rolls through all of it */
-.tweak-value { align-self: stretch; margin: -10px 0; clip-path: inset(0 -0.4em); display: inline-flex; align-items: center; justify-content: center; width: 5.2em; font-family: var(--rounded); font-weight: 700; font-size: 22px; font-variant-numeric: tabular-nums; transition: color 0.2s var(--ease-out); }
-.tweak-value.changed { color: var(--accent); }
-.stat-step { position: relative; flex: none; width: 32px; height: 32px; border-radius: 99px; background: var(--surface-3); color: var(--text); display: grid; place-items: center; }
-.stat-step::before { content: ''; position: absolute; inset: -6px; }
-.stat-step:disabled { opacity: 0.35; }
-.stat-undo { position: relative; width: 24px; height: 24px; border-radius: 99px; display: grid; place-items: center; color: var(--accent); background: var(--accent-soft); }
-.stat-undo::before { content: ''; position: absolute; inset: -10px; }
+.wheel-tab.done { right: 12px; background: var(--accent); color: #0b0b0b; }
 
 /* swapped exercise: cyan ring + badge on the icon, and an "always swap?" note right after swapping */
 .ex-icon { position: relative; }
@@ -842,7 +853,7 @@ button.cell:active { background: var(--surface-3); transition: none; }
 
 /* accessibility: gentler motion, solid materials when asked */
 @media (prefers-reduced-motion: reduce) {
-  .cell, .btn, .switch, .wheel, .wheel::before { transition: none; }
+  .cell, .btn, .switch, .wheel, .wheel::before, .wheel::after, .wheel-card { transition: none; }
   .drawer-actions, .drawer-actions *, .drawer-actions *::after { transition-duration: 0s !important; transition-delay: 0s !important; }
 }
 @media (prefers-reduced-transparency: reduce) {
