@@ -5,6 +5,7 @@ import { setMuted } from './lib/sound'
 import { debug } from './lib/debug'
 import { FpsMeter } from './components/FpsMeter'
 import { SilkDepth } from './components/SilkSheet'
+import { UpdateToast } from './components/UpdateToast'
 import { useStore, type SessionLog } from './store'
 import { NavCtx, type NavTransition } from './components/UI'
 import { Setup, type SetupMode } from './screens/Setup'
@@ -104,6 +105,8 @@ export default function App() {
             {route.name === 'exercise' && <ExerciseProgress key={keyOf(route)} nav={nav} program={route.program} exercise={route.exercise} />}
           </AnimatePresence>
         </SilkDepth>
+        {/* (outside the app's frame: it doesn't recede with it behind a page sheet) */}
+        <UpdateToast />
       </NavCtx.Provider>
     </MotionConfig>
   )

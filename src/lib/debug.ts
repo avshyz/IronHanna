@@ -19,6 +19,8 @@ export const debug = {
   freeze: flags.has('freeze'),
   /** ?debug=peek — the gesture hints play every time, even after they've been learned (Home's swipe, the wheels' bob, the drawer's edit-mode wave) */
   peek: flags.has('peek'),
+  /** ?debug=update — the "New version" toast shows (as if an update were waiting) */
+  update: flags.has('update'),
   /** ?debug=oursheet — every sheet is our own hand-built one (UI's Sheet) instead of Silk's, to compare the two */
   ourSheet: flags.has('oursheet'),
   /** time stretch for animations: 5 with ?debug=slow, otherwise 1 */

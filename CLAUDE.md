@@ -26,5 +26,6 @@ A mobile workout web app (Vite + React 19 + TypeScript + framer-motion), used mo
 - `npm run dev`: dev server.
 - `npm run build`: type-check and build.
 - `npm run test:e2e`: Playwright end-to-end suite (WebKit, iPhone-sized), in `e2e/`. Add or update tests with every user-facing change.
+- `npm run test:pwa`: the installable app, on a build: it opens offline, and a new deploy shows the "New version" toast.
 - `npm run test:accel`: animation acceleration test in the iOS Simulator.
 - `npm run storybook`: component stories.

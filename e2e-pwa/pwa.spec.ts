@@ -1,0 +1,95 @@
+import { expect, test, type Page } from '@playwright/test'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+/*
+ * The installable app, on the BUILT app (the dev server has no service worker): it opens with no connection, and
+ * when a new version is deployed the "New version" toast offers it. Run with `npm run test:pwa`.
+ * The build is served from a folder of its own, so a "new deploy" is a changed copy of it.
+ */
+const PORT = 5299
+const ROOT = mkdtempSync(join(tmpdir(), 'ironhanna-pwa-'))
+let server: ChildProcess | null = null
+
+/** serve the built app — or take it down (no connection: Playwright's offline switch breaks WebKit's reload) */
+async function serve(on: boolean) {
+  server?.kill()
+  server = null
+  if (!on) {
+    for (let i = 0; i < 50; i++) {
+      try {
+        await fetch(`http://localhost:${PORT}/`)
+      } catch {
+        return
+      }
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    throw new Error('the built app is still served')
+  }
+  server = spawn('npx', ['--yes', 'http-server', join(ROOT, 'site'), '-p', String(PORT), '-c-1', '-s'], { stdio: 'ignore' })
+  for (let i = 0; i < 100; i++) {
+    try {
+      if ((await fetch(`http://localhost:${PORT}/`)).ok) return
+    } catch {}
+    await new Promise((r) => setTimeout(r, 200))
+  }
+  throw new Error('the built app was not served')
+}
+
+test.beforeAll(async () => {
+  execFileSync('npx', ['vite', 'build', '--outDir', join(ROOT, 'dist'), '--emptyOutDir'], { stdio: 'ignore' })
+})
+test.beforeEach(async () => {
+  rmSync(join(ROOT, 'site'), { recursive: true, force: true })
+  cpSync(join(ROOT, 'dist'), join(ROOT, 'site'), { recursive: true })
+  await serve(true)
+})
+test.afterAll(async () => {
+  await serve(false)
+  rmSync(ROOT, { recursive: true, force: true })
+})
+
+const url = `http://localhost:${PORT}/`
+/** open the app, let its service worker install, and come back: the worker is now in charge of the page */
+async function installed(page: Page) {
+  await page.goto(url)
+  await expect.poll(() => page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.active), { timeout: 15_000 }).toBe(true)
+  await page.reload()
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 15_000 }).toBe(true)
+}
+
+test('the built app opens with no connection, once it has been opened once', async ({ page }) => {
+  await installed(page)
+
+  // the connection's gone (the site is down): the app still opens, from the phone
+  await serve(false)
+  await page.reload()
+  await expect(page.getByText('IronHanna').first()).toBeVisible()
+  // the home-screen icon is a PNG (iOS doesn't use an SVG one), and it's there offline too
+  const icon = await page.evaluate(async () => {
+    const href = document.querySelector('link[rel="apple-touch-icon"]')!.getAttribute('href')!
+    const r = await fetch(href)
+    return { href, ok: r.ok, type: r.headers.get('content-type') }
+  })
+  expect(icon).toMatchObject({ href: './icon-180.png', ok: true, type: expect.stringContaining('image/png') })
+})
+
+test('a new deploy shows the "New version" toast; Reload switches to it', async ({ page }) => {
+  await installed(page)
+  await expect(page.getByText('New version')).toHaveCount(0)
+
+  // deploy a new version: a changed build (new files, new precache list)
+  const index = join(ROOT, 'site', 'index.html')
+  writeFileSync(index, readFileSync(index, 'utf8').replace('</body>', '<!-- v2 --></body>'))
+  const sw = join(ROOT, 'site', 'sw.js')
+  writeFileSync(sw, readFileSync(sw, 'utf8').replace(/url:"index\.html",revision:"[^"]+"/, 'url:"index.html",revision:"v2"'))
+
+  // the app comes back to the front: it looks for a new version, and offers it
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(page.getByText('New version', { exact: true })).toBeVisible({ timeout: 15_000 })
+  await page.getByRole('button', { name: 'Reload', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => document.documentElement.outerHTML.includes('<!-- v2 -->')), { timeout: 15_000 }).toBe(true)
+  await expect(page.getByText('New version')).toHaveCount(0)
+})

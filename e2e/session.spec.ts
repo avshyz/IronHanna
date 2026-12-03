@@ -768,11 +768,14 @@ test.describe('workout overview', () => {
     const sheet = topSheet(page)
     await expect(sheet.getByRole('button', { name: /^Leg Extension/ })).toBeVisible()
 
-    await sheet.getByRole('button', { name: 'Edit' }).click()
+    // (real taps, once the sheet is still: Playwright's click scrolls into view, which can swipe a sheet away)
+    await tapIn(sheet, 'Edit')
     await expect(sheet.getByRole('button', { name: /^Leg Extension/ })).toHaveCount(0)
-    await sheet.getByText('Leg Extension', { exact: true }).click()
+    await settled(sheet)
+    const row = (await sheet.getByText('Leg Extension', { exact: true }).boundingBox())!
+    await page.mouse.click(row.x + row.width / 2, row.y + row.height / 2)
     await expect(sheet).toBeVisible()
-    await sheet.getByRole('button', { name: 'Cancel editing' }).click()
+    await tapIn(sheet, 'Cancel editing')
     await expect(sheet.getByRole('button', { name: /^Leg Extension/ })).toBeVisible()
     expect(await savedSession(page)).toMatchObject({ current: 0 })
   })
