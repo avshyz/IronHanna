@@ -34,8 +34,9 @@ file; read them for the reasoning and the Sonner / Vaul details. This page is ho
 ## Staggers and waves
 
 - Keep each item's motion short compared with the whole run, so the eye follows one moving front down the list
-  instead of seeing everything move at once. The drawer's wave: ~520ms per row, 65ms apart, open only a little.
-- Small steps between items: 15–30ms for a morph, 50–70ms for a wave. Cap how many items get a delay.
+  instead of seeing everything move at once. The drawer's wave: ~650ms per row, 80ms apart, open only a little.
+- Small steps between items: 15–30ms for a morph, 50–80ms for a wave. Cap how many items get a delay, and write
+  it into the keyframes, not `delay` (see the `ios-animation-perf` skill).
 - Leaving can be quicker than arriving (half the stagger, or none).
 
 ## Gestures

@@ -81,9 +81,21 @@ async function moveRow(sheet: Locator, name: string, onto: string) {
   await page.waitForTimeout(400)
 }
 
+/** While editing, a row's actions are behind a swipe: drag it open with the mouse, then tap the action. */
+async function rowAction(sheet: Locator, name: string, action: string) {
+  const page = sheet.page()
+  const row = sheetRow(sheet, name).locator('.swipe-scroll')
+  await settled(sheet)
+  const box = (await row.boundingBox())!
+  await drag(page, { x: box.x + box.width * 0.7, y: box.y + box.height / 2 }, { x: box.x + box.width * 0.7 - 180, y: box.y + box.height / 2 }, 12)
+  const button = sheet.getByRole('button', { name: action, exact: true })
+  await expect.poll(async () => (await button.boundingBox())?.x ?? -1).toBeGreaterThan(box.x)
+  await tapIn(sheet, action)
+}
+
 /** swap a program exercise in the drawer for one of its alternatives */
 async function swapIn(page: Page, sheet: Locator, planned: string, alt: string) {
-  await sheet.getByRole('button', { name: `Swap ${pretty(planned)} for an alternative` }).click()
+  await rowAction(sheet, pretty(planned), `Swap ${pretty(planned)} for an alternative`)
   const swapSheet = sheetWith(page, `Swap ${pretty(planned)}`)
   await expect(swapSheet.getByText(`Swap ${pretty(planned)}`, { exact: true })).toBeVisible()
   await swapSheet.getByRole('button', { name: new RegExp(`^${pretty(alt)}`) }).click()
@@ -218,7 +230,7 @@ test.describe('Home: a workout’s drawer', () => {
     await open(page, user())
     const sheet = await openExercises(page, 'Lower Body #1')
     await startEditing(sheet)
-    await sheet.getByRole('button', { name: 'Change sets, reps and rest of Back Squat' }).click()
+    await rowAction(sheet, 'Back Squat', 'Change sets, reps and rest of Back Squat')
     const tweakSheet = sheetWith(page, 'Kept for every Lower Body #1.')
     // the same wheels as on the exercise's page, open already; Cancel and Done are the drawer's own buttons
     await expect(tweakSheet.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible()
@@ -246,8 +258,8 @@ test.describe('Home: a workout’s drawer', () => {
     await open(page, user())
     const sheet = await openExercises(page, 'Lower Body #1')
     await startEditing(sheet)
-    const change = sheet.getByRole('button', { name: 'Change sets, reps and rest of Back Squat' })
-    await change.click()
+    const change = () => rowAction(sheet, 'Back Squat', 'Change sets, reps and rest of Back Squat')
+    await change()
     const tweakSheet = sheetWith(page, 'Kept for every Lower Body #1.')
     await step(tweakSheet, 'Reps', 1)
     await step(tweakSheet, 'Sets', -1)
@@ -258,7 +270,7 @@ test.describe('Home: a workout’s drawer', () => {
     expect((await saved(page)).tweaks ?? {}).toEqual({})
 
     // it opens again on the exercise as it is, not on what was thrown away
-    await change.click()
+    await change()
     await shows(tweakSheet, 'Reps', '6')
     await shows(tweakSheet, 'Sets', '3')
     await expect(tweakSheet.getByRole('button', { name: 'Reset reps to 6' })).toHaveCount(0)
@@ -277,6 +289,80 @@ test.describe('Home: a workout’s drawer', () => {
     await expect(tweakSheet).toHaveCount(0)
     await expect(sheetRow(sheet, 'Back Squat')).toContainText('3 × 6 reps')
     expect((await saved(page)).tweaks ?? {}).toEqual({})
+  })
+
+  test('a row shows only its grip while editing; its edit and swap are behind a swipe, and only while editing', async ({ page }) => {
+    await open(page, user())
+    const sheet = await openExercises(page, 'Lower Body #1')
+    const edit = sheet.getByRole('button', { name: 'Change sets, reps and rest of Back Squat' })
+    const swapBtn = sheet.getByRole('button', { name: 'Swap Back Squat for an alternative' })
+    // viewing: nothing behind the row (and it doesn't swipe)
+    await expect(edit).toHaveCount(0)
+    await expect(swapBtn).toHaveCount(0)
+    await startEditing(sheet)
+    // editing: there, but out of sight until the row is swiped
+    await expect(edit).toHaveCount(1)
+    const row = (await sheetRow(sheet, 'Back Squat').boundingBox())!
+    expect((await edit.boundingBox())!.x).toBeGreaterThanOrEqual(row.x + row.width - 1)
+    await expect(sheetRow(sheet, 'Back Squat').getByRole('button', { name: 'Reorder Back Squat' })).toBeVisible()
+    await rowAction(sheet, 'Back Squat', 'Change sets, reps and rest of Back Squat')
+    await expect(sheetWith(page, 'Kept for every Lower Body #1.')).toBeVisible()
+  })
+
+  test.describe('going into edit mode', () => {
+    test.use({ contextOptions: { reducedMotion: 'no-preference' } })
+    test('the rows slide open and closed again, one after the other down the list', async ({ page }) => {
+      await open(page, user())
+      const sheet = await openExercises(page, 'Lower Body #1')
+      await settled(sheet)
+      await editPill(sheet).click()
+      // each row's content is moved by its own animation, starting a beat after the row above
+      await expect.poll(() => sheet.evaluate((el) => el.querySelectorAll('.sheet-swipe .swipe-content').length && [...el.querySelectorAll('.sheet-swipe .swipe-content')].every((c) => c.getAnimations().length > 0))).toBe(true)
+      // (its turn is held at the start of its keyframes, not a delay: the later the row, the longer the hold)
+      const waves = await sheet.evaluate((el) =>
+        [...el.querySelectorAll('.sheet-swipe .swipe-content')].map((c) => {
+          const a = c.getAnimations()[0]
+          if (!a) return null
+          const timing = (a.effect as KeyframeEffect).getTiming()
+          if (Number(timing.delay)) return -1
+          return Number(timing.duration)
+        }),
+      )
+      expect(waves.length).toBe(PLAN.length)
+      expect(waves.every((d) => d != null)).toBe(true)
+      for (let i = 1; i < waves.length; i++) expect(waves[i]!).toBeGreaterThan(waves[i - 1]!)
+      // …and when it's over, every row is closed and still swipes
+      await settled(sheet)
+      await expect.poll(() => sheet.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length), { timeout: 4000 }).toBe(0)
+      await rowAction(sheet, 'Back Squat', 'Change sets, reps and rest of Back Squat')
+      await expect(sheetWith(page, 'Kept for every Lower Body #1.')).toBeVisible()
+      // having used one of the actions, the rows stop showing them off
+      await expect.poll(async () => (await saved(page)).drawerSwipeLearned).toBe(true)
+    })
+
+    test('once a row’s action has been used, the rows don’t open by themselves any more', async ({ page }) => {
+      await open(page, user({ drawerSwipeLearned: true }))
+      const sheet = await openExercises(page, 'Lower Body #1')
+      await settled(sheet)
+      await editPill(sheet).click()
+      await expect(cancelPill(sheet)).toBeVisible()
+      await page.waitForTimeout(300)
+      expect(await sheet.evaluate((el) => [...el.querySelectorAll('.sheet-swipe .swipe-content')].filter((c) => c.getAnimations().length).length)).toBe(0)
+    })
+
+    test('the wave opens a row only a little', async ({ page }) => {
+      await open(page, user())
+      const sheet = await openExercises(page, 'Lower Body #1')
+      await settled(sheet)
+      await editPill(sheet).click()
+      await expect.poll(() => sheet.evaluate((el) => el.querySelector('.sheet-swipe .swipe-content')?.getAnimations().length ?? 0)).toBeGreaterThan(0)
+      const furthest = await sheet.evaluate((el) => {
+        const a = el.querySelector('.sheet-swipe .swipe-content')!.getAnimations()[0]
+        const frames = (a.effect as KeyframeEffect).getKeyframes()
+        return Math.min(...frames.map((f) => Number(/translate3d\((-?[\d.]+)px/.exec(String(f.transform))?.[1] ?? 0)))
+      })
+      expect(furthest).toBe(-56)
+    })
   })
 
   test('a not-done row has Exercises on both sides, and nothing else', async ({ page }) => {
@@ -346,10 +432,11 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 swapped')
 
     // the swap sheet ticks the alternative in use
-    await sheet.getByRole('button', { name: 'Swap Back Squat for an alternative' }).click()
+    await rowAction(sheet, 'Hack Squat', 'Swap Back Squat for an alternative')
     const swapSheet = sheetWith(page, 'Swap Back Squat')
     await expect(swapSheet.getByRole('button', { name: /^Hack Squat/ })).toHaveAttribute('aria-pressed', 'true')
     await expect(swapSheet.getByRole('button', { name: /^Back Squat/ })).toHaveAttribute('aria-pressed', 'false')
+    await settled(swapSheet)
     await page.keyboard.press('Escape')
     await expect(page.getByText('Swap Back Squat', { exact: true })).toHaveCount(0)
 
@@ -362,8 +449,10 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     await open(page, user())
     const sheet = await openExercises(page, 'Lower Body #1')
     await startEditing(sheet)
-    await sheet.getByRole('button', { name: 'Swap Back Squat for an alternative' }).click()
+    await rowAction(sheet, 'Back Squat', 'Swap Back Squat for an alternative')
     await expect(sheetWith(page, 'Swap Back Squat')).toBeVisible()
+    // (once it has arrived: Escape while it's still sliding in is lost)
+    await settled(sheetWith(page, 'Swap Back Squat'))
     await page.keyboard.press('Escape')
     await expect(page.getByText('Swap Back Squat', { exact: true })).toHaveCount(0)
     await expect(cancelPill(sheet)).toBeVisible()
@@ -425,7 +514,7 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     // additions have no swap — they're removed instead
     await expect(sheet.getByRole('button', { name: 'Swap Cable Curl for an alternative' })).toHaveCount(0)
 
-    await sheet.getByRole('button', { name: 'Remove Cable Curl' }).click()
+    await rowAction(sheet, 'Cable Curl', 'Remove Cable Curl')
     await expect.poll(() => rowNames(sheet)).toEqual(PLAN.map(pretty))
     expect((await saved(page)).routines[ROUTINE]).toMatchObject({ added: [] })
     await expect(subLine(sheet)).toHaveText('Drag to reorder')
@@ -584,6 +673,51 @@ test.describe('Home: swipe actions', () => {
     await swipeAction(row, 'leading', 'Exercises').click()
     await expect(drawer(page).getByText('Upper / Lower · Week 1')).toBeVisible()
     await expect.poll(at).toBe(84)
+  })
+
+  test('one row is open at a time; a tap elsewhere closes it, and a tap on another row only closes it', async ({ page }) => {
+    await open(page, user())
+    const first = workoutRow(page, 'Upper Body #1')
+    const second = workoutRow(page, 'Lower Body #2')
+    const at = (row: Locator) => row.locator('.swipe-scroll').evaluate((el) => el.scrollLeft)
+    await first.locator('.swipe-scroll').evaluate((el) => {
+      el.dispatchEvent(new Event('touchstart'))
+      el.scrollTo({ left: 168 })
+    })
+    await expect.poll(() => at(first)).toBe(168)
+    await expect(swipeAction(first, 'trailing', 'Exercises')).toBeInViewport({ ratio: 1 })
+
+    // opening another closes the first
+    await second.locator('.swipe-scroll').evaluate((el) => {
+      el.dispatchEvent(new Event('touchstart'))
+      el.scrollTo({ left: 168 })
+    })
+    await expect.poll(() => at(second)).toBe(168)
+    await expect.poll(() => at(first)).toBe(84)
+
+    // a tap on another row closes the open one, and doesn't start that row's workout
+    await first.getByText('Upper Body #1', { exact: true }).click()
+    await expect.poll(() => at(second)).toBe(84)
+    expect(await savedSession(page)).toBeNull()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+
+    // a tap anywhere else closes it too
+    await second.locator('.swipe-scroll').evaluate((el) => el.scrollTo({ left: 168 }))
+    await expect.poll(() => at(second)).toBe(168)
+    await page.getByText('This week', { exact: false }).first().click()
+    await expect.poll(() => at(second)).toBe(84)
+  })
+
+  test('a row dragged halfway by a mouse and let go goes the rest of the way, and snaps again once there', async ({ page }) => {
+    await open(page, user())
+    const row = workoutRow(page, 'Upper Body #1')
+    const scroller = row.locator('.swipe-scroll')
+    const c = await centre(row)
+    await drag(page, c, { x: c.x - 60, y: c.y }, 8)
+    // (Playwright's WebKit scrolls `smooth` at once, so the slide itself can't be seen here: it gets there, and
+    // snapping is back on once it has)
+    await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBe(168)
+    await expect.poll(() => scroller.evaluate((el) => el.style.scrollSnapType)).toBe('')
   })
 })
 

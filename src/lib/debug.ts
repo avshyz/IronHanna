@@ -17,7 +17,7 @@ export const debug = {
   fps: flags.has('fps'),
   noTouch: flags.has('notouch'),
   freeze: flags.has('freeze'),
-  /** ?debug=peek — Home's swipe hint plays every time, even after you've learned the swipe */
+  /** ?debug=peek — the gesture hints play every time, even after they've been learned (Home's swipe, the wheels' bob, the drawer's edit-mode wave) */
   peek: flags.has('peek'),
   /** ?debug=oursheet — every sheet is our own hand-built one (UI's Sheet) instead of Silk's, to compare the two */
   ourSheet: flags.has('oursheet'),

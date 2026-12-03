@@ -90,6 +90,8 @@ export interface State {
   swipeLearned?: boolean
   /** you've swiped one of an exercise's wheels (sets, reps, rest, weight) at least once — they stop showing how */
   wheelLearned?: boolean
+  /** you've used a row's swipe action in a workout's drawer at least once — its rows stop showing what's behind them */
+  drawerSwipeLearned?: boolean
   /** sets and reps you've changed in a workout: pinKey(program, day, exercise as done — a swap is its own) */
   tweaks?: Record<string, Tweaks>
 }
@@ -333,6 +335,9 @@ export const actions = {
   },
   learnWheel() {
     if (!getState().wheelLearned) setState({ wheelLearned: true })
+  },
+  learnDrawerSwipe() {
+    if (!getState().drawerSwipeLearned) setState({ drawerSwipeLearned: true })
   },
   /** change an exercise's sets or reps in a workout from the program's `plan` (back to `plan` drops the change) */
   tweak(program: ProgramId, day: number, name: string, field: TweakField, plan: number, value: number) {

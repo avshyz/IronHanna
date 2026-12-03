@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { formatRest, metaFor, prettyName, PROGRAMS, setsReps, type Exercise, type ProgramId } from '../data'
 import { SUBS } from '../data/subs'
+import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
 import { easeOut, easeOutCSS } from '../lib/motion'
 import { sfx } from '../lib/sound'
@@ -15,6 +16,7 @@ import { ExerciseTweakSheet } from './ExerciseTweakSheet'
 import { IconPencil, IconPlay, IconPlus, IconRemove, IconSwap } from './Icons'
 import { SwapSheet } from './SwapSheet'
 import { Grip, ReorderList, type GripProps } from './Reorder'
+import { SwipeRow, type SwipeAction } from './SwipeRow'
 import { Btn, Collapse, MorphLabel } from './UI'
 import { workoutSize } from './WeekRow'
 
@@ -100,10 +102,44 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
   const undo = useRef<(() => void) | null>(null)
   const touched = useRef(false)
   const scroller = useRef<HTMLDivElement>(null)
+  // Going into edit mode, the rows show what a swipe on them holds: they slide open a little and close again, one
+  // after the other down the list — until you've used one of those actions once. (Opening straight into edit
+  // mode, it waits for the drawer to arrive first.)
+  const [wave, setWave] = useState({ id: 0, from: 0 })
+  const swipeLearned = useStore((s) => !!s.drawerSwipeLearned)
+  const listEl = useRef<HTMLDivElement>(null)
+  // The video buttons and the grips turn into each other row by row, a beat apart. Driven here rather than by
+  // CSS transitions with a delay each, for the same reason as the wave (see SwipeRow): a delayed start waits for
+  // the main thread, which is busy just then. The state itself flips at once (no transitions in CSS).
+  const morphed = useRef(editing)
+  useLayoutEffect(() => {
+    if (morphed.current === editing) return
+    morphed.current = editing
+    const list = listEl.current
+    if (!list || !open || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const step = editing ? 28 : 14
+    const gone = (r: number) => ({ opacity: 0, transform: `scale(0.8) rotate(${r}deg)` })
+    const here = { opacity: 1, transform: 'scale(1) rotate(0deg)' }
+    list.querySelectorAll<HTMLElement>('.row-swap-slot').forEach((slot, i) => {
+      const hold = Math.min(i, 8) * step
+      const total = hold + 260
+      const morph = (from: Keyframe, to: Keyframe) => [
+        { ...from, offset: 0 },
+        { ...from, offset: hold / total, easing: 'cubic-bezier(0.34, 1.26, 0.64, 1)' },
+        { ...to, offset: 1 },
+      ]
+      const yt = slot.querySelector<HTMLElement>('.row-yt')
+      const grip = slot.querySelector<HTMLElement>('.row-grip')
+      for (const el of [yt, grip]) el?.getAnimations().forEach((a) => a.cancel())
+      yt?.animate(editing ? morph(here, gone(90)) : morph(gone(90), here), { duration: total })
+      grip?.animate(editing ? morph(gone(-90), here) : morph(here, gone(-90)), { duration: total })
+    })
+  }, [editing, open])
   // every opening starts in its own mode (normally viewing)
   const wasOpen = useRef(false)
   if (open && !wasOpen.current) {
     wasOpen.current = true
+    if (startInEdit && (debug.peek || !getState().drawerSwipeLearned)) setWave((w) => ({ id: w.id + 1, from: 560 }))
     if (editing !== startInEdit) setEditing(startInEdit)
     undo.current = startInEdit && source ? snapshotOf(source) : null
   }
@@ -134,6 +170,9 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
     undo.current = snapshotOf(src)
     touched.current = false
     setEditing(true)
+    // (in the same render as editing: no second pass over every row as the wave starts)
+    // (?debug=peek shows it again after it's been learned)
+    if (debug.peek || !getState().drawerSwipeLearned) setWave((w) => ({ id: w.id + 1, from: 120 }))
   }
   const leaveEditing = () => {
     setEditing(false)
@@ -211,14 +250,25 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
           </div>
 
           {/* only the list scrolls; the title above and the buttons below stay put */}
-          <div className="sheet-scroll workout-sheet-list" ref={scroller}>
+          <div className="sheet-scroll workout-sheet-list" ref={(el) => { scroller.current = el; listEl.current = el }}>
             <ReorderList
               items={rows}
               keyOf={(r) => r.ex.name}
               labelOf={(r) => prettyName(r.name)}
               style={{ ['--sep-inset' as string]: '58px' }}
               onReorder={src.reorder}
-              renderRow={(r, i, grip) => <Row r={r} i={i} src={src} editing={editing} grip={grip} onSwap={() => setSwapAt(i)} onTweak={() => setTweakAt(i)} />}
+              renderRow={(r, i, grip) => (
+                <Row
+                  r={r}
+                  i={i}
+                  src={src}
+                  editing={editing}
+                  grip={grip}
+                  onSwap={() => setSwapAt(i)}
+                  onTweak={() => setTweakAt(i)}
+                  wave={editing && wave.id && (debug.peek || !swipeLearned) ? { id: wave.id, delay: wave.from + i * 80, reveal: 56 } : null}
+                />
+              )}
             />
           </div>
 
@@ -358,13 +408,34 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
   )
 }
 
-function Row({ r, i, src, editing, grip, onSwap, onTweak }: { r: SheetRow; i: number; src: WorkoutSource; editing: boolean; grip: GripProps; onSwap: () => void; onTweak: () => void }) {
+function Row({
+  r,
+  i,
+  src,
+  editing,
+  grip,
+  onSwap,
+  onTweak,
+  wave,
+}: {
+  r: SheetRow
+  i: number
+  src: WorkoutSource
+  editing: boolean
+  grip: GripProps
+  onSwap: () => void
+  onTweak: () => void
+  /** going into edit mode: its turn in the wave down the list */
+  wave: { id: number; delay: number; reveal?: number } | null
+}) {
   const meta = metaFor(r.name)
   const tint = r.swapped ? 'var(--swap)' : r.added ? 'var(--added)' : undefined
   const st = r.status
   const canSwap = !r.added && !!SUBS[r.ex.name]?.length
   // an addition can come out again, unless you've already done it
   const canRemove = r.added && st !== 'done'
+  // its sets, reps or rest aren't the program's (they show in lime)
+  const adjusted = r.ex.sets !== r.plan.sets || r.ex.reps !== r.plan.reps || r.ex.rest[0] !== r.plan.rest[0]
   // while viewing (during a workout), a tap jumps to it
   const tap = !editing && src.onRowTap ? () => src.onRowTap!(i) : undefined
   const Body = tap ? 'button' : 'div'
@@ -384,98 +455,76 @@ function Row({ r, i, src, editing, grip, onSwap, onTweak }: { r: SheetRow; i: nu
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r.name])
+  const name = prettyName(r.name)
+  // what a swipe on it holds, while editing: change its numbers; then swap a program exercise, or take an
+  // addition out again
+  const behind: SwipeAction[] = [
+    {
+      label: 'Edit',
+      icon: <IconPencil size={18} />,
+      tone: 'accent',
+      ariaLabel: `Change sets, reps and rest of ${name}`,
+      onPress: () => {
+        sfx.select()
+        actions.learnDrawerSwipe()
+        onTweak()
+      },
+    },
+    ...(canRemove
+      ? [{ label: 'Remove', icon: <IconRemove size={20} />, tone: 'danger' as const, ariaLabel: `Remove ${name}`, onPress: () => (sfx.skip(), actions.learnDrawerSwipe(), src.remove(i)) }]
+      : canSwap
+        ? [{ label: 'Swap', icon: <IconSwap size={18} />, tone: 'swap' as const, ariaLabel: `Swap ${prettyName(r.ex.name)} for an alternative`, onPress: () => (sfx.select(), actions.learnDrawerSwipe(), onSwap()) }]
+        : []),
+  ]
   return (
     <>
       <span ref={flash} className="row-flash" style={{ background: tint ?? 'var(--text)' }} />
-      <Body
-        className="cell"
-        style={{ flex: 1, minWidth: 0, background: 'transparent', paddingRight: 4 }}
-        onClick={tap}
-      >
-        <AnimatePresence mode="popLayout" initial={false}>
-          <motion.span
-            key={r.name}
-            className="row-main"
-            initial={{ opacity: 0, transform: 'translate3d(0px, 18px, 0)' }}
-            animate={{ opacity: 1, transform: 'translate3d(0px, 0px, 0)', transition: { duration: 0.34, ease: easeOut, delay: delay + 0.06 } }}
-            exit={{ opacity: 0, transform: 'translate3d(0px, -18px, 0)', transition: { duration: 0.22, ease: easeOut, delay } }}
-          >
-            <ExIcon equip={meta.equip} status={st} swapped={r.swapped} added={r.added} current={r.current} />
-            <span className="grow" style={{ minWidth: 0, textAlign: 'left' }}>
-              <span className="cell-title" style={{ display: 'block', fontSize: 16, fontWeight: r.current ? 600 : 400, color: tint ?? (st === 'skipped' ? 'var(--skip)' : undefined) }}>
-                {prettyName(r.name)}
-              </span>
-              <span className="cell-sub" style={{ display: 'block' }}>
-                {setsReps(r.ex, r.name)} · {formatRest(r.ex.rest)} rest
+      {/* (the reorder list animates a row's leaving itself) */}
+      <SwipeRow className="sheet-swipe" trailing={behind} disabled={!editing} wave={wave} collapseOnExit={false}>
+        <span className="sheet-swipe-body">
+          <Body className="cell" style={{ flex: 1, minWidth: 0, background: 'transparent', paddingRight: 4 }} onClick={tap}>
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.span
+                key={r.name}
+                className="row-main"
+                initial={{ opacity: 0, transform: 'translate3d(0px, 18px, 0)' }}
+                animate={{ opacity: 1, transform: 'translate3d(0px, 0px, 0)', transition: { duration: 0.34, ease: easeOut, delay: delay + 0.06 } }}
+                exit={{ opacity: 0, transform: 'translate3d(0px, -18px, 0)', transition: { duration: 0.22, ease: easeOut, delay } }}
+              >
+                <ExIcon equip={meta.equip} status={st} swapped={r.swapped} added={r.added} current={r.current} />
+                <span className="grow" style={{ minWidth: 0, textAlign: 'left' }}>
+                  <span className="cell-title" style={{ display: 'block', fontSize: 16, fontWeight: r.current ? 600 : 400, color: tint ?? (st === 'skipped' ? 'var(--skip)' : undefined) }}>
+                    {name}
+                  </span>
+                  <span className="cell-sub" style={{ display: 'block', color: adjusted ? 'var(--accent)' : undefined }}>
+                    {setsReps(r.ex, r.name)} · {formatRest(r.ex.rest)} rest
+                  </span>
+                </span>
+              </motion.span>
+            </AnimatePresence>
+          </Body>
+          {/* where you are (during a workout) — folds away while editing to make room */}
+          {r.current && (
+            <span className="row-chip fold">
+              <span>
+                <span className="chip" style={{ height: 22, fontSize: 11, background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+                  Current
+                </span>
               </span>
             </span>
-          </motion.span>
-        </AnimatePresence>
-      </Body>
-      {/* where you are (during a workout) — folds away while editing to make room */}
-      {r.current && (
-        <span className="row-chip fold">
-          <span>
-            <span className="chip" style={{ height: 22, fontSize: 11, background: 'var(--accent-soft)', color: 'var(--accent)' }}>
-              Current
+          )}
+          {/* the video button and the drag grip share one slot and morph into each other (the grip slides with
+              the row: its actions come in from the row's edge, past it) */}
+          <span className="row-swap-slot">
+            <span className="row-yt">
+              <VideoButton name={r.name} hidden={editing} iconSize={20} />
+            </span>
+            <span className="row-grip">
+              <Grip {...grip} />
             </span>
           </span>
         </span>
-      )}
-      {/* edit mode only: change its sets, reps and rest; then remove an addition, or swap a program exercise */}
-      <span className="row-extra fold" aria-hidden={!editing}>
-        <span>
-          <button
-            className={`row-action edit ${r.ex.sets !== r.plan.sets || r.ex.reps !== r.plan.reps || r.ex.rest[0] !== r.plan.rest[0] ? 'on' : ''}`}
-            tabIndex={editing ? 0 : -1}
-            aria-label={`Change sets, reps and rest of ${prettyName(r.name)}`}
-            onClick={() => {
-              haptic('tap')
-              sfx.select()
-              onTweak()
-            }}
-          >
-            <IconPencil size={16} />
-          </button>
-          {(canRemove || canSwap) &&
-            (canRemove ? (
-              <button
-                className="row-action remove"
-                tabIndex={editing ? 0 : -1}
-                aria-label={`Remove ${prettyName(r.name)}`}
-                onClick={() => {
-                  haptic('warning')
-                  sfx.skip()
-                  src.remove(i)
-                }}
-              >
-                <IconRemove size={21} />
-              </button>
-            ) : (
-              <button
-                className={`row-action swap ${r.swapped ? 'on' : ''}`}
-                tabIndex={editing ? 0 : -1}
-                aria-label={`Swap ${prettyName(r.ex.name)} for an alternative`}
-                onClick={() => {
-                  haptic('tap')
-                  sfx.select()
-                  onSwap()
-                }}
-              >
-                <IconSwap size={17} />
-              </button>
-            ))}
-        </span>
-      </span>
-      {/* the video button and the drag grip share one slot and morph into each other */}
-      <span className="row-swap-slot">
-        <span className="row-yt">
-          <VideoButton name={r.name} hidden={editing} />
-        </span>
-        <span className="row-grip">
-          <Grip {...grip} />
-        </span>
-      </span>
+      </SwipeRow>
     </>
   )
 }

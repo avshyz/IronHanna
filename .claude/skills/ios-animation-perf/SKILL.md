@@ -156,7 +156,8 @@ truth; this table is a summary of them:
 | `transform` / `opacity` with a `cubic-bezier()` easing, including overshoot (y > 1) | any `linear(…)` easing with points — this is what Motion compiles a **spring** into |
 | CSS transitions | `steps()` easings |
 | explicit keyframes, with offsets (`times`) and a cubic-bezier per keyframe | Motion `type: 'spring'`, on a transform string or on independent `x` |
-| `iterations: Infinity` / Motion `repeat: Infinity` | |
+| `iterations: Infinity` / Motion `repeat: Infinity` | a start `delay` (or `transition-delay`) that runs out while the main thread is busy: it doesn't start until the thread is free |
+| a stagger held at the start of the keyframes, with no delay | |
 | transforms in px, % or em; `scale(x, y)` squash; translate + scale + rotate in one string | |
 | opacity keyframes in the same animation as transform, or as a separate animation | |
 | `filter: blur()` with a `cubic-bezier()` easing, in the same animation as `transform` or separate | |
@@ -172,6 +173,9 @@ Rules this repo follows as a result (tokens and reasons in `src/lib/motion.ts`):
   off large or many elements at once: that cost is GPU fill, which the freeze test does not measure.
 - Animated shapes are HTML boxes, not SVG. Motion animates SVG shapes in JS on the main thread.
 - Long continuous animations (rest bar, swipe settle) are a single native `element.animate()` call.
+- Staggers go in the keyframes, not in `delay`: each item's animation starts at once and holds still for its
+  turn (`offset`), then moves. A delayed start waits for the main thread, and right after a tap it's busy, so the
+  later items start late and skip (the drawer's edit-mode wave, the grip morph).
 
 Motion gotchas that look like performance bugs but are not:
 

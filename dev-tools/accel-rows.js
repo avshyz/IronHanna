@@ -129,6 +129,30 @@ export const rows = [
     },
   },
   {
+    id: 'waapi-in-scroller',
+    label: 'WAAPI transform on the content of a sideways scroller, snapping off (the drawer rows’ swipe wave)',
+    expect: 'gpu',
+    run: (box) => {
+      const scroller = document.createElement('div')
+      scroller.style.cssText = 'overflow-x: auto; scroll-snap-type: none; width: 100%; height: 100%'
+      box.replaceWith(scroller)
+      scroller.append(box)
+      box.animate({ transform: [from, to] }, waapi())
+    },
+  },
+  {
+    id: 'waapi-delay-during-freeze',
+    label: 'WAAPI with a delay that runs out while the main thread is busy (a stagger’s late rows) — never starts',
+    expect: 'main',
+    run: (box) => box.animate({ transform: [from, to] }, waapi({ delay: 2500 })),
+  },
+  {
+    id: 'waapi-stagger-in-keyframes',
+    label: 'WAAPI with no delay, the stagger held at the start of its keyframes instead (the drawer’s wave)',
+    expect: 'gpu',
+    run: (box) => box.animate([{ transform: from, offset: 0 }, { transform: from, offset: 0.15 }, { transform: to }], waapi({ easing: 'linear' })),
+  },
+  {
     id: 'waapi-playback-rate',
     label: 'WAAPI with playbackRate changed after it starts (so ?debug=slow stretches durations instead)',
     expect: 'main',
