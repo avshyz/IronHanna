@@ -2,7 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { IconNext, IconRewind, IconSkip, IconTimer } from '../../components/Icons'
 import { AppSheet } from '../../components/SilkSheet'
-import { Btn, RollingNumber, Switch } from '../../components/UI'
+import { Btn, Switch } from '../../components/UI'
+import { Wheel } from '../../components/Wheel'
 import { Segmented } from '../../screens/Home'
 import { Canvas } from '../helpers'
 
@@ -75,19 +76,37 @@ export const SwitchToggle: StoryObj = {
   },
 }
 
-/** Weight stepper numbers roll when they change. */
-export const RollingNumbers: StoryObj = {
+/** Numbers you swipe up or down (the exercise page's sets, reps, rest and weight). A tap on the value above or below steps to it. */
+export const Wheels: StoryObj = {
   render: () => {
+    const [reps, setReps] = useState(8)
     const [w, setW] = useState(60)
     return (
       <Canvas>
-        <div className="stepper">
-          <button className="stepper-btn" onClick={() => setW(w - 2.5)}>−</button>
-          <div className="stepper-value">
-            <RollingNumber value={w} />
-            <span style={{ fontSize: 17, color: 'var(--muted)', alignSelf: 'flex-end', marginBottom: 10 }}>kg</span>
+        <div className="card wheel-card">
+          <div className="wheels" style={{ gridTemplateColumns: '1fr 1.6fr' }}>
+            <div className="wheel-col">
+              <Wheel label="Reps" values={Array.from({ length: 50 }, (_, i) => i + 1)} value={reps} onChange={setReps} changed={reps !== 8} hint />
+              <div className="wheel-label">Reps</div>
+            </div>
+            <div className="wheel-col">
+              <Wheel
+                label="Weight"
+                values={Array.from({ length: 161 }, (_, i) => i * 2.5)}
+                value={w}
+                onChange={setW}
+                render={(v) => (
+                  <>
+                    {v.toFixed(1)}
+                    <span className="stat-unit">kg</span>
+                  </>
+                )}
+                hint
+                hintDelay={90}
+              />
+              <div className="wheel-label">Weight</div>
+            </div>
           </div>
-          <button className="stepper-btn" onClick={() => setW(w + 2.5)}>+</button>
         </div>
       </Canvas>
     )

@@ -498,8 +498,8 @@ function RollItem({ centerExit, children, ...rest }: Omit<HTMLMotionProps<'span'
 
 /**
  * Number that rolls to its new value: down when it grows, up when it shrinks.
- * `clip={false}` lets the digits roll out to whatever clips the parent (e.g. the weight field's rounded
- * edge) instead of vanishing at the number's own line box; `travel` is how far they roll (% of their height).
+ * `clip={false}` lets the digits roll out to whatever clips the parent (e.g. the edit-exercise
+ * drawer's row) instead of vanishing at the number's own line box; `travel` is how far they roll (% of their height).
  * `centerExit`: the box is the new number's width from the first frame, instead of the wider of the two until
  * the old one is gone — so a change in digit count doesn't snap whatever sits next to it at the end of the roll.
  */

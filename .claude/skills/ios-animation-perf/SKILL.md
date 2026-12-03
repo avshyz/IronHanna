@@ -99,7 +99,8 @@ scrolling and compositor animations run at the display's rate — so a JS-driven
 rate next to them. In Low Power Mode Safari halves the page's rate to 30, which makes it obvious (this is how
 it was first noticed: ask whether Low Power Mode is on, or read the meter's Hz, before hunting for a
 regression). The fix is to let native scrolling follow the finger (a scroller with scroll snap), as the
-swipe rows (`src/components/SwipeRow.tsx`) and Silk's sheets do. Things learned doing that:
+swipe rows (`src/components/SwipeRow.tsx`), the exercise page's number wheels (`src/components/Wheel.tsx`) and Silk's
+sheets do. Things learned doing that:
 
 - A scroller with `pointer-events: none` does not scroll on iOS, even from a child that takes touches.
 - Don't animate a transform on a snap scroller's content: the browser re-snaps as the content moves. Scroll

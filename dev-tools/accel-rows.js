@@ -118,6 +118,17 @@ export const rows = [
     },
   },
   {
+    id: 'waapi-snap-scroller',
+    label: 'WAAPI transform on a scroll-snap scroller itself (the wheels’ hint bobs the drum, not its rows)',
+    expect: 'gpu',
+    run: (box) => {
+      box.style.overflowY = 'auto'
+      box.style.scrollSnapType = 'y mandatory'
+      box.innerHTML = '<div style="height: 16px; scroll-snap-align: center"></div>'.repeat(4)
+      box.animate({ transform: [from, to] }, waapi())
+    },
+  },
+  {
     id: 'waapi-playback-rate',
     label: 'WAAPI with playbackRate changed after it starts (so ?debug=slow stretches durations instead)',
     expect: 'main',

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { appRecedes, atHome, DAY, expect, firstDone, lift, LOWER_1, noSheet, open, openWorkout, pinFor, running, saved, savedSession, sessionLog, settled, type Status, tapAbove, tapIn, test, topSheet, user, workoutRow } from './fixtures'
+import { appRecedes, atHome, DAY, expect, firstDone, lift, LOWER_1, noSheet, open, openWorkout, pinFor, running, saved, savedSession, sessionLog, settled, type Status, tapIn, test, topSheet, user, workoutRow } from './fixtures'
 
 /**
  * The in-workout flow: the warm-up, the exercise screen (weight, rest, next), skipping and swapping, the
@@ -27,7 +27,32 @@ const resumeCard = (page: Page) => page.getByRole('button', { name: /Lower Body 
 const nextBtn = (page: Page) => page.getByRole('button', { name: 'Next', exact: true })
 const finishBtn = (page: Page) => page.getByRole('button', { name: 'Finish', exact: true })
 const restBtn = (page: Page) => page.getByRole('button', { name: /^(Start rest|End rest early|Rest over)/ })
-const weightBtn = (page: Page) => page.locator('button.stepper-value')
+/** one of the exercise's wheels: Sets, Reps, Rest, Weight */
+const wheel = (page: Page, name: string) => page.getByRole('spinbutton', { name, exact: true })
+const shows = (page: Page, name: string, text: string) => expect(wheel(page, name)).toHaveAttribute('aria-valuetext', text)
+/** the numbers' card: its Edit tab opens the numbers into wheels (a draft: Done keeps it, Cancel doesn't); the weight's label converts it */
+const editTab = (page: Page) => page.getByRole('button', { name: 'Change sets, reps, rest and weight' })
+const doneTab = (page: Page) => page.getByRole('button', { name: 'Done', exact: true })
+const cancelTab = (page: Page) => page.getByRole('button', { name: 'Cancel', exact: true })
+const unitTab = (page: Page) => page.getByRole('button', { name: 'Show this weight in the other unit' })
+const edit = (page: Page) => editTab(page).click()
+const done = (page: Page) => doneTab(page).click()
+/** a real tap on a wheel: on the value below it (one step up), above it (one step down), or on the value itself */
+const tapWheel = async (page: Page, name: string, where: 'below' | 'above' | 'value') => {
+  // (once it's where it will be: the exercise's card slides in)
+  await page.locator('.wheel-card').click({ trial: true })
+  // (the drum's own box: its full height even while only its value shows)
+  const box = (await wheel(page, name).boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, where === 'below' ? box.y + box.height - 12 : where === 'above' ? box.y + 12 : box.y + box.height / 2)
+}
+/** step a wheel up (or, negative, down) that many values, one tap each */
+const step = async (page: Page, name: string, by: number) => {
+  for (let i = 0; i < Math.abs(by); i++) {
+    const before = (await wheel(page, name).getAttribute('aria-valuetext'))!
+    await tapWheel(page, name, by > 0 ? 'below' : 'above')
+    await expect(wheel(page, name)).not.toHaveAttribute('aria-valuetext', before)
+  }
+}
 /** the "Next up" card showing `name` (the card it replaces may still be fading out next to it) */
 const nextUp = (page: Page, name: string) => page.locator('.next-up', { hasText: 'Next up' }).filter({ hasText: name })
 
@@ -174,101 +199,176 @@ test.describe('exercise screen', () => {
     await openWorkout(page, user({ session: running() }))
     await expect(heading(page, 'Back Squat')).toBeVisible()
     await expect(page.getByText('Quads · Glutes')).toBeVisible()
-    const stats = page.locator('.stats-cell')
-    await expect(stats.filter({ hasText: 'Sets' })).toContainText('3')
-    await expect(stats.filter({ hasText: 'Reps' })).toContainText('6')
-    await expect(stats.filter({ hasText: 'Rest' })).toContainText('3min')
+    await shows(page, 'Sets', '3')
+    await shows(page, 'Reps', '6')
+    await shows(page, 'Rest', '3 min')
     await expect(segment(page, 1, 'pending')).toBeVisible()
   })
 
-  test('the stats card opens a drawer to change sets, reps and rest: kept for this workout on Done, logged with the exercise', async ({ page }) => {
+  test('the numbers read as plain numbers; Edit grows each one into a wheel, Done shrinks them back', async ({ page }) => {
+    await openWorkout(page, user({ session: running(), weights: { 'BACK SQUAT': 60 } }))
+    const box = page.locator('.wheel').first()
+    const height = async () => Math.round((await box.boundingBox())!.height)
+    // reading: one row each, nothing to move
+    expect(await height()).toBe(34)
+    await expect(wheel(page, 'Reps')).toHaveAttribute('aria-readonly', 'true')
+    await expect(doneTab(page)).toHaveCount(0)
+
+    // a tap on a number opens the card too (it doesn't change the number)
+    await tapWheel(page, 'Reps', 'value')
+    await expect(doneTab(page)).toBeVisible()
+    await expect(editTab(page)).toHaveCount(0)
+    await expect.poll(height).toBe(90)
+    await expect(wheel(page, 'Reps')).not.toHaveAttribute('aria-readonly', 'true')
+    await shows(page, 'Reps', '6')
+    await step(page, 'Reps', 1)
+
+    await doneTab(page).click()
+    await expect(editTab(page)).toBeVisible()
+    await expect.poll(height).toBe(34)
+    await shows(page, 'Reps', '7')
+    // closed, the arrow keys don't move it
+    await wheel(page, 'Reps').press('ArrowUp')
+    await shows(page, 'Reps', '7')
+    // a changed number stays lime, but its way back is only there while editing
+    await expect(page.locator('.wheel.changed')).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Reset reps to 6' })).toHaveCount(0)
+    await expect(page.getByText('Kept for every Lower Body #1', { exact: true })).toHaveCount(0)
+  })
+
+  test('sets, reps and rest are wheels: a step on one is kept for this workout and logged with the exercise', async ({ page }) => {
     await openWorkout(page, user({ session: running() }))
-    const stats = page.locator('.stats-cell')
-    await page.getByRole('button', { name: 'Change sets, reps and rest' }).click()
-    const sheet = topSheet(page)
-    await expect(sheet.getByText('Kept for every Lower Body #1.')).toBeVisible()
-    // (all of it fits: nothing fades out at the bottom)
-    await expect(sheet.locator('.silk-fade')).toHaveCSS('opacity', '0')
-    await tapIn(sheet, 'More reps')
-    await tapIn(sheet, 'More reps')
-    await tapIn(sheet, 'Less sets')
-    await tapIn(sheet, 'More rest')
-    // a changed one gets an undo by its label
-    await expect(sheet.getByRole('button', { name: 'Reset reps to 6' })).toBeVisible()
-    await expect(sheet.getByRole('button', { name: 'Reset sets to 3' })).toBeVisible()
-    await expect(sheet.getByRole('button', { name: 'Reset rest to 3 min' })).toBeVisible()
-    // a draft: nothing is kept (or shown on the card) until Done
+    await edit(page)
+    await step(page, 'Reps', 2)
+    await step(page, 'Sets', -1)
+    await step(page, 'Rest', 1)
+    await shows(page, 'Reps', '8')
+    await shows(page, 'Sets', '2')
+    await shows(page, 'Rest', '4 min')
+    // a changed one's label is the way back, and the card says where it's kept
+    await expect(page.getByRole('button', { name: 'Reset reps to 6' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Reset sets to 3' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Reset rest to 3 min' })).toBeVisible()
+    await expect(page.getByText('Kept for every Lower Body #1', { exact: true })).toBeVisible()
+    // a draft: nothing is kept until Done
     expect((await saved(page)).tweaks ?? {}).toEqual({})
-    await expect(stats.filter({ hasText: 'Reps' })).toContainText('6')
-    await tapIn(sheet, 'Done')
-    await noSheet(page)
+    await expect(restBtn(page)).toContainText('Rest 3:00')
+    await done(page)
     // kept for Lower Body #1, against the prescription it was changed from
     await expect.poll(async () => (await saved(page)).tweaks).toEqual({ [pinFor('BACK SQUAT')]: { sets: { plan: 3, value: 2 }, reps: { plan: 6, value: 8 }, rest: { plan: 3, value: 4 } } })
-    await expect(stats.filter({ hasText: 'Reps' })).toContainText('8')
-    await expect(stats.filter({ hasText: 'Sets' })).toContainText('2')
-    await expect(stats.filter({ hasText: 'Rest' })).toContainText('4min')
+    // the rest timer counts the new rest
+    await expect(restBtn(page)).toContainText('Rest 4:00')
 
     // still there after a reload, and logged with the exercise
     await page.reload()
     await workoutRow(page, 'In progress').click()
-    await expect(stats.filter({ hasText: 'Reps' })).toContainText('8')
+    await shows(page, 'Reps', '8')
     await nextBtn(page).click()
     await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
     expect((await saved(page)).history).toEqual([expect.objectContaining({ ex: 'BACK SQUAT', sets: 2, reps: 8 })])
   })
 
-  test('closing the drawer without Done (Escape, a tap above it) throws the changes away', async ({ page }) => {
+  test('a wheel scrolled by a finger rests on a value and keeps it; the arrow keys step it too', async ({ page }) => {
     await openWorkout(page, user({ session: running() }))
-    const stats = page.locator('.stats-cell')
-    const change = page.getByRole('button', { name: 'Change sets, reps and rest' })
-    await change.click()
-    const sheet = topSheet(page)
-    await tapIn(sheet, 'More reps')
-    await tapIn(sheet, 'Less sets')
-    await expect(sheet.getByRole('button', { name: 'Reset reps to 6' })).toBeVisible()
-    await page.keyboard.press('Escape')
-    await noSheet(page)
-    expect((await saved(page)).tweaks ?? {}).toEqual({})
-    await expect(stats.filter({ hasText: 'Reps' })).toContainText('6')
-    await expect(stats.filter({ hasText: 'Sets' })).toContainText('3')
+    await edit(page)
+    // (Playwright's WebKit can't scroll by touch: a finger lands, and the wheel is left between two values)
+    await wheel(page, 'Reps').evaluate((el) => {
+      el.dispatchEvent(new Event('touchstart'))
+      el.scrollTo({ top: el.scrollTop + 2 * 34 + 10 })
+    })
+    await shows(page, 'Reps', '8')
 
-    // it opens again on the exercise as it is, not on what was thrown away
-    await change.click()
-    await expect(sheet.getByText('Kept for every Lower Body #1.')).toBeVisible()
-    await expect(sheet.getByLabel('6 reps', { exact: true })).toBeVisible()
-    await expect(sheet.getByLabel('3 sets', { exact: true })).toBeVisible()
-    await expect(sheet.getByRole('button', { name: 'Reset reps to 6' })).toHaveCount(0)
-    await tapIn(sheet, 'More rest')
-    await expect(sheet.getByRole('button', { name: 'Reset rest to 3 min' })).toBeVisible()
-    await tapAbove(page, sheet)
-    await noSheet(page)
-    expect((await saved(page)).tweaks ?? {}).toEqual({})
-    await expect(stats.filter({ hasText: 'Rest' })).toContainText('3min')
+    await wheel(page, 'Reps').press('ArrowDown')
+    await shows(page, 'Reps', '7')
+    await wheel(page, 'Reps').press('ArrowUp')
+    await wheel(page, 'Reps').press('ArrowUp')
+    await shows(page, 'Reps', '9')
+
+    // a mouse drags it: up by two values and a bit
+    const box = (await wheel(page, 'Reps').boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 40, { steps: 4 })
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 2 * 34 - 8, { steps: 4 })
+    // (held still, then let go: it rolls onto the nearest value)
+    await page.waitForTimeout(150)
+    await page.mouse.up()
+    await shows(page, 'Reps', '11')
+
+    // thrown, it coasts on past where the mouse let go
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 40, { steps: 5 })
+    await page.mouse.up()
+    await expect.poll(async () => Number(await wheel(page, 'Reps').getAttribute('aria-valuetext'))).toBeGreaterThan(13)
   })
 
-  test('in the drawer, the undo or stepping back to the plan drops the change on Done; the steppers stop at their limits', async ({ page }) => {
+  test('editing is a draft: Cancel, a tap off the card or Escape throws it away', async ({ page }) => {
+    await openWorkout(page, user({ session: running(), weights: { 'BACK SQUAT': 60 } }))
+    await edit(page)
+    await step(page, 'Reps', 2)
+    await step(page, 'Weight', 1)
+    await cancelTab(page).click()
+    await expect(editTab(page)).toBeVisible()
+    await expect(cancelTab(page)).toHaveCount(0)
+    await shows(page, 'Reps', '6')
+    await shows(page, 'Weight', '60 kg')
+
+    // a tap anywhere else
+    await edit(page)
+    await step(page, 'Sets', 1)
+    await heading(page, 'Back Squat').click()
+    await expect(editTab(page)).toBeVisible()
+    await shows(page, 'Sets', '3')
+
+    await edit(page)
+    await step(page, 'Rest', 1)
+    await page.keyboard.press('Escape')
+    await expect(editTab(page)).toBeVisible()
+    await shows(page, 'Rest', '3 min')
+    const s = await saved(page)
+    expect(s.tweaks ?? {}).toEqual({})
+    expect(s.weights).toEqual({ 'BACK SQUAT': 60 })
+
+    // each edit starts from what's kept, not from what was thrown away
+    await edit(page)
+    await shows(page, 'Reps', '6')
+    await expect(page.getByRole('button', { name: /^Reset / })).toHaveCount(0)
+  })
+
+  test('a wheel that loses its place without being touched goes back to its value instead of taking a new one', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    await edit(page)
+    // (what a browser does to a rebuilt or hidden scroller: its scroll position is gone)
+    await wheel(page, 'Reps').evaluate((el) => el.scrollTo({ top: 0 }))
+    await expect.poll(() => wheel(page, 'Reps').evaluate((el) => el.scrollTop)).toBe(5 * 34)
+    await shows(page, 'Reps', '6')
+    expect((await saved(page)).tweaks ?? {}).toEqual({})
+  })
+
+  test('a changed wheel’s label, or stepping back to the plan, drops the change; a wheel stops at its ends', async ({ page }) => {
     const tweaks = { [pinFor('BACK SQUAT')]: { sets: { plan: 3, value: 2 }, reps: { plan: 6, value: 9 } } }
     await openWorkout(page, user({ session: running(), tweaks }))
-    const change = page.getByRole('button', { name: 'Change sets, reps and rest' })
-    await change.click()
-    const sheet = topSheet(page)
-    // the undo puts the program's number back
-    await tapIn(sheet, 'Reset reps to 6')
-    await expect(sheet.getByRole('button', { name: 'Reset reps to 6' })).toHaveCount(0)
+    await shows(page, 'Reps', '9')
+    await expect(page.locator('.wheel.changed')).toHaveCount(2)
+    await edit(page)
+    // the label puts the program's number back
+    await page.getByRole('button', { name: 'Reset reps to 6' }).click()
+    await shows(page, 'Reps', '6')
+    await expect(page.getByRole('button', { name: 'Reset reps to 6' })).toHaveCount(0)
     // so does stepping back to it
-    await tapIn(sheet, 'More sets')
-    await expect(sheet.getByRole('button', { name: 'Reset sets to 3' })).toHaveCount(0)
-    // (still a draft) — Done drops both changes
-    expect((await saved(page)).tweaks).toEqual(tweaks)
-    await tapIn(sheet, 'Done')
-    await noSheet(page)
+    await step(page, 'Sets', 1)
+    await expect(page.getByRole('button', { name: 'Reset sets to 3' })).toHaveCount(0)
+    await expect(page.getByText('Kept for every Lower Body #1', { exact: true })).toHaveCount(0)
+    await done(page)
     await expect.poll(async () => (await saved(page)).tweaks ?? {}).toEqual({})
 
-    // one set at least
-    await change.click()
-    await expect(sheet.getByText('Kept for every Lower Body #1.')).toBeVisible()
-    for (let i = 0; i < 2; i++) await tapIn(sheet, 'Less sets')
-    await expect(sheet.getByRole('button', { name: 'Less sets' })).toBeDisabled()
+    // one set at least: there's nothing above it to step to
+    await edit(page)
+    await step(page, 'Sets', -2)
+    await shows(page, 'Sets', '1')
+    await tapWheel(page, 'Sets', 'above')
+    await shows(page, 'Sets', '1')
   })
 
   test('a change applies to this workout only, and only while the program still prescribes what it changed', async ({ page }) => {
@@ -284,92 +384,111 @@ test.describe('exercise screen', () => {
         },
       }),
     )
-    const stats = page.locator('.stats-cell')
-    await expect(stats.filter({ hasText: 'Reps' })).toContainText('6')
-    await expect(stats.filter({ hasText: 'Sets' })).toContainText('3')
-    await expect(page.locator('.stat-changed')).toHaveCount(0)
+    await shows(page, 'Reps', '6')
+    await shows(page, 'Sets', '3')
+    await expect(page.locator('.wheel.changed')).toHaveCount(0)
   })
 
-  test('the weight stepper steps by 2.5 kg and never goes below zero', async ({ page }) => {
+  test('the weight wheel steps by 2.5 kg and never goes below zero', async ({ page }) => {
     await openWorkout(page, user({ session: running() }))
-    await expect(weightBtn(page)).toHaveAccessibleName('Tap to type a weight')
-    await expect(weightBtn(page)).toContainText('Tap to set (kg)')
+    await shows(page, 'Weight', 'Not set')
 
-    const plus = page.getByRole('button', { name: 'Increase by 2.5' })
-    const minus = page.getByRole('button', { name: 'Decrease by 2.5 kg' })
-    await plus.click()
-    await expect(weightBtn(page)).toHaveAccessibleName('Weight 2.5 kg, tap to type')
-    await plus.click()
-    await plus.click()
-    await expect(weightBtn(page)).toHaveAccessibleName('Weight 7.5 kg, tap to type')
-    await minus.click()
-    await expect(weightBtn(page)).toHaveAccessibleName('Weight 5 kg, tap to type')
-    expect((await saved(page)).weights).toEqual({ 'BACK SQUAT': 5 })
+    await edit(page)
+    await step(page, 'Weight', 1)
+    await shows(page, 'Weight', '2.5 kg')
+    await step(page, 'Weight', 2)
+    await shows(page, 'Weight', '7.5 kg')
+    await step(page, 'Weight', -1)
+    await shows(page, 'Weight', '5 kg')
+    await done(page)
+    await expect.poll(async () => (await saved(page)).weights).toEqual({ 'BACK SQUAT': 5 })
 
-    await minus.click()
-    await minus.click()
-    await minus.click()
-    await expect(weightBtn(page)).toHaveAccessibleName('Tap to type a weight')
-    expect((await saved(page)).weights).toEqual({ 'BACK SQUAT': 0 })
+    await edit(page)
+    await step(page, 'Weight', -2)
+    await shows(page, 'Weight', 'Not set')
+    // nothing above nothing
+    await tapWheel(page, 'Weight', 'above')
+    await shows(page, 'Weight', 'Not set')
+    await done(page)
+    await expect.poll(async () => (await saved(page)).weights).toEqual({ 'BACK SQUAT': 0 })
   })
 
-  test('tapping the weight lets you type one (a decimal comma works too)', async ({ page }) => {
+  test('with no weight yet, a tap on its pencil types one and keeps it; a tap on an open weight types into the draft', async ({ page }) => {
     await openWorkout(page, user({ session: running() }))
-    await weightBtn(page).click()
+    await tapWheel(page, 'Weight', 'value')
     const field = page.getByRole('textbox', { name: 'Weight in kg' })
     await expect(field).toBeFocused()
-    await field.fill('100')
-    await field.press('Enter')
-    await expect(weightBtn(page)).toHaveAccessibleName('Weight 100 kg, tap to type')
-    await expect(field).toHaveCount(0)
-
-    await weightBtn(page).click()
+    // the number pad, with a decimal key — and digits and one separator, nothing else
+    await expect(field).toHaveAttribute('inputmode', 'decimal')
+    await expect(doneTab(page)).toBeVisible()
+    await field.pressSequentially('1a0 0')
     await expect(field).toHaveValue('100')
-    await field.fill('102,5')
+    // typing was the whole edit: Enter keeps it and closes the card
     await field.press('Enter')
-    await expect(weightBtn(page)).toHaveAccessibleName('Weight 102.5 kg, tap to type')
-    expect((await saved(page)).weights).toEqual({ 'BACK SQUAT': 102.5 })
+    await expect(field).toHaveCount(0)
+    await expect(editTab(page)).toBeVisible()
+    await shows(page, 'Weight', '100 kg')
+    await expect.poll(async () => (await saved(page)).weights).toEqual({ 'BACK SQUAT': 100 })
+
+    await edit(page)
+    await tapWheel(page, 'Weight', 'value')
+    await expect(field).toHaveValue('100')
+    // a decimal comma works; a weight between two steps gets its own place on the wheel
+    await field.fill('101,3')
+    await field.press('Enter')
+    await shows(page, 'Weight', '101.3 kg')
+    await expect(doneTab(page)).toBeVisible()
+    expect((await saved(page)).weights).toEqual({ 'BACK SQUAT': 100 })
+    await step(page, 'Weight', 1)
+    await shows(page, 'Weight', '102.5 kg')
+    await done(page)
+    await expect.poll(async () => (await saved(page)).weights).toEqual({ 'BACK SQUAT': 102.5 })
   })
 
-  test('the kg ⇄ lb toggle shows (and takes) the weight in the other unit, saving it in yours', async ({ page }) => {
+  test('while reading, the weight’s label shows it in the other unit; Edit switches that off', async ({ page }) => {
     await openWorkout(page, user({ session: running(), weights: { 'BACK SQUAT': 60 } }))
-    const toggle = page.getByRole('button', { name: 'Show this weight in the other unit' })
-    await expect(weightBtn(page)).toHaveAccessibleName('Weight 60 kg, tap to type')
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await shows(page, 'Weight', '60 kg')
+    await expect(unitTab(page)).toHaveAttribute('aria-pressed', 'false')
+    const figure = page.locator('.wheel-figure')
+    await expect(figure).toContainText('60.0')
 
-    await toggle.click()
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
-    await expect(weightBtn(page)).toHaveAccessibleName('Weight 132.5 lb, tap to type')
-    // + still steps in your own unit
-    await page.getByRole('button', { name: 'Increase by 2.5' }).click()
-    await expect(weightBtn(page)).toHaveAccessibleName('Weight 138 lb, tap to type')
-    expect((await saved(page)).weights).toEqual({ 'BACK SQUAT': 62.5 })
+    await unitTab(page).click()
+    await expect(unitTab(page)).toHaveAttribute('aria-pressed', 'true')
+    await shows(page, 'Weight', '132.5 lb')
+    await expect(figure).toContainText('≈132.5')
+    // (only how it's shown: nothing is saved in the other unit, and it isn't a way into editing)
+    expect((await saved(page)).weights).toEqual({ 'BACK SQUAT': 60 })
+    expect((await saved(page)).unit).toBe('kg')
+    await expect(editTab(page)).toBeVisible()
 
-    // typed in lb, stored in kg
-    await weightBtn(page).click()
-    const field = page.getByRole('textbox', { name: 'Weight in lb' })
-    await field.fill('100')
-    await field.press('Enter')
-    await expect(weightBtn(page)).toHaveAccessibleName('Weight 100 lb, tap to type')
-    const s = await saved(page)
-    expect(s.unit).toBe('kg')
-    expect(s.weights['BACK SQUAT']).toBeCloseTo(45.36, 2)
+    // editing is in your own unit: the conversion goes, and its button with it
+    await edit(page)
+    await shows(page, 'Weight', '60 kg')
+    await expect(unitTab(page)).toBeDisabled()
+    await step(page, 'Weight', 1)
+    await shows(page, 'Weight', '62.5 kg')
 
-    await toggle.click()
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
-    await expect(weightBtn(page)).toHaveAccessibleName('Weight 45.36 kg, tap to type')
+    await done(page)
+    await expect(unitTab(page)).toHaveAttribute('aria-pressed', 'false')
+    await shows(page, 'Weight', '62.5 kg')
+    await unitTab(page).click()
+    await shows(page, 'Weight', '138 lb')
   })
 
   test('"Last …" shows only while today’s weight differs from the last one logged', async ({ page }) => {
     await openWorkout(page, user({ session: running(), weights: { 'BACK SQUAT': 60 }, history: [lift('BACK SQUAT', Date.now() - 2 * DAY, 60)] }))
-    await expect(weightBtn(page)).toHaveAccessibleName('Weight 60 kg, tap to type')
+    await shows(page, 'Weight', '60 kg')
     await expect(page.getByText(/^Last /)).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Increase by 2.5' }).click()
+    await edit(page)
+    await step(page, 'Weight', 1)
+    await done(page)
     await expect(page.getByText('Last 60 kg', { exact: true })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Decrease by 2.5 kg' }).click()
-    await expect(weightBtn(page)).toHaveAccessibleName('Weight 60 kg, tap to type')
+    await edit(page)
+    await step(page, 'Weight', -1)
+    await done(page)
+    await shows(page, 'Weight', '60 kg')
     await expect(page.getByText(/^Last /)).toHaveCount(0)
   })
 
@@ -377,6 +496,32 @@ test.describe('exercise screen', () => {
     await openWorkout(page, user({ session: running(), history: [lift('BACK SQUAT', Date.now() - 3 * DAY, 80), lift('BACK SQUAT', Date.now() - DAY, 75)] }))
     // last is 75; the best (80) shows next to it since it's different
     await expect(page.getByText('Last 75 · Best 80 kg', { exact: true })).toBeVisible()
+  })
+})
+
+test.describe('a wheel still spinning', () => {
+  // (with reduced motion a thrown wheel lands at once: there's no spin to interrupt)
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } })
+
+  test('a tap on its Reset stops it and puts the program’s number back', async ({ page }) => {
+    const tweaks = { [pinFor('BACK SQUAT')]: { reps: { plan: 6, value: 9 } } }
+    await openWorkout(page, user({ session: running(), tweaks }))
+    await edit(page)
+    await shows(page, 'Reps', '9')
+    // (once the boxes have grown)
+    await expect.poll(async () => Math.round((await page.locator('.wheel').first().boundingBox())!.height)).toBe(90)
+    const box = (await wheel(page, 'Reps').boundingBox())!
+    // thrown hard with the mouse: it coasts for a second or so
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 60, { steps: 5 })
+    await page.mouse.up()
+    await page.getByRole('button', { name: 'Reset reps to 6' }).click()
+    await shows(page, 'Reps', '6')
+    // …and it stays there: where it was heading isn't taken as a new value
+    await page.waitForTimeout(1800)
+    await shows(page, 'Reps', '6')
+    await expect.poll(() => wheel(page, 'Reps').evaluate((el) => el.scrollTop)).toBe(5 * 34)
   })
 })
 
@@ -518,7 +663,7 @@ test.describe('swap sheet', () => {
     await expect(heading(page, 'Hack Squat')).toBeVisible()
     await expect(heading(page, 'Back Squat')).toHaveCount(0)
     // same sets / reps / rest as the planned one
-    await expect(page.locator('.stats-cell').filter({ hasText: 'Reps' })).toContainText('6')
+    await shows(page, 'Reps', '6')
     const note = page.locator('.swap-note')
     await expect(note).toContainText('Exercise swapped')
     await expect(note).toContainText('Use it every time?')
@@ -623,7 +768,7 @@ test.describe('a sheet sliding away', () => {
 
   test('lets a tap through to the screen it uncovers, before it is all the way down', async ({ page }) => {
     await openWorkout(page, user({ session: running() }))
-    await page.getByRole('button', { name: 'Change sets, reps and rest' }).click()
+    await page.getByRole('button', { name: 'Swap or skip this exercise' }).click()
     await settled(topSheet(page))
     // (measured now that the screen has finished sliding in; the sheet hides it from getByRole)
     const overview = (await page.locator('[aria-label="Workout overview"]').boundingBox())!
@@ -812,7 +957,9 @@ test.describe('leaving a workout', () => {
     await page.getByText('Lower Body #1', { exact: true }).first().click()
     await page.getByRole('button', { name: 'Skip the warm-up' }).click()
     await expect(heading(page, 'Back Squat')).toBeVisible()
-    await page.getByRole('button', { name: 'Increase by 2.5' }).click()
+    await edit(page)
+    await step(page, 'Weight', 1)
+    await done(page)
     await nextBtn(page).click()
     await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
     await restBtn(page).click()

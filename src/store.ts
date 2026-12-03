@@ -88,6 +88,8 @@ export interface State {
   routines: Record<string, RoutineEdit>
   /** you've swiped a workout row open at least once — Home stops showing how */
   swipeLearned?: boolean
+  /** you've swiped one of an exercise's wheels (sets, reps, rest, weight) at least once — they stop showing how */
+  wheelLearned?: boolean
   /** sets and reps you've changed in a workout: pinKey(program, day, exercise as done — a swap is its own) */
   tweaks?: Record<string, Tweaks>
 }
@@ -328,6 +330,9 @@ export const actions = {
   },
   learnSwipe() {
     if (!getState().swipeLearned) setState({ swipeLearned: true })
+  },
+  learnWheel() {
+    if (!getState().wheelLearned) setState({ wheelLearned: true })
   },
   /** change an exercise's sets or reps in a workout from the program's `plan` (back to `plan` drops the change) */
   tweak(program: ProgramId, day: number, name: string, field: TweakField, plan: number, value: number) {

@@ -15,9 +15,11 @@ A mobile workout web app (Vite + React 19 + TypeScript + framer-motion), used mo
 5. **Switching states morph, never swap.** A button that switches state (Pause ⇄ Resume, Edit ⇄ Cancel) keeps one button: its icon and text morph into each other (`MorphLabel` in `src/components/UI.tsx`) and its colours transition. Text that switches (kg ⇄ lb, s ⇄ min) morphs in place (`MorphText`), and numbers roll (`RollingNumber`).
    When a drawer's or surface's set of buttons changes (view ⇄ edit), its primary button morphs into the new primary: it stays one button, its shape moves to where the new primary sits, its label turns into the new one and its colour transitions, while the other buttons come and go around it. See the workout drawer's Start ⇄ Done (`.drawer-actions` in `src/styles.css`).
 
-6. **Numbers with − / + controls are steppers.** The number rolls when stepped (`RollingNumber` with `clip={false}`), and the roll spans the full height of its nearest container (the field or row it sits in), clipped at that container's edge rather than at the number's own line box. See the weight field (`.stepper-figure-slot`) and the edit-exercise drawer's rows (`.tweak-value`).
+6. **Numbers with − / + controls are steppers.** The number rolls when stepped (`RollingNumber` with `clip={false}`), and the roll spans the full height of its nearest container (the field or row it sits in), clipped at that container's edge rather than at the number's own line box. See the edit-exercise drawer's rows (`.tweak-value`).
 
 7. **New animations go into the acceleration test.** Animations must run on the compositor in iOS WebKit: transform and opacity, cubic-bezier easings (no springs or `linear()`). When you add an animation, or a technique the test doesn't cover yet, add a row to `dev-tools/accel-rows.js` and run `npm run test:accel` (it drives the iOS Simulator). See `.claude/skills/ios-animation-perf/SKILL.md`.
+
+8. **A word next to an icon is centred by its capitals.** A label in a pill, tab or button is centred on its capital letters, not on its line box: the line box keeps room for descenders the word doesn't have, and browsers place text in it differently (a pixel high in Chrome), so the word ends up off the icon's middle. Give the word its own element with `text-box: trim-both cap alphabetic` and centre it and the icon with flex or grid (`align-items: center`); don't nudge it with padding or a relative offset. See the numbers card's tabs and labels (`.wheel-tab`, `.wheel-label-text` in `src/styles.css`).
 
 ## Commands
 

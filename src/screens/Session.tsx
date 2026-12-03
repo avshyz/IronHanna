@@ -1,20 +1,20 @@
 import { AnimatePresence, motion, type Variants } from 'framer-motion'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { Nav } from '../App'
 import { metaFor, prettyName, setsReps, type Exercise } from '../data'
 import { SUBS } from '../data/subs'
-import { IconClose, IconConvert, IconFire, IconInfo, IconList, IconNext, IconPause, IconPencil, IconPlayHi, IconRewind, IconSkip, IconSwap } from '../components/Icons'
+import { IconClose, IconFire, IconInfo, IconList, IconNext, IconPause, IconPlayHi, IconRewind, IconSkip, IconSwap } from '../components/Icons'
 import { WorkoutSheet, type WorkoutSource } from '../components/WorkoutSheet'
-import { ExerciseTweakSheet } from '../components/ExerciseTweakSheet'
+import { ExerciseWheels } from '../components/ExerciseWheels'
 import { ConfirmSheet } from '../components/ConfirmSheet'
 import { ExIcon, VideoButton } from '../components/ExerciseBits'
 import { SwapSheet } from '../components/SwapSheet'
 import { useLastDefined } from '../lib/useLastDefined'
 import { RestButton, RestTrack, useRestClock } from '../components/RestTimer'
 import { AppSheet } from '../components/SilkSheet'
-import { Btn, Collapse, MorphLabel, MorphText, RollingNumber, Screen, useFollowNumber } from '../components/UI'
+import { Btn, Collapse, MorphLabel, RollingNumber, Screen } from '../components/UI'
 import { actions, changeSummary, doneAs, getState, isNaturalOrder, pinKey, plannedWorkout, programWorkout, ofWorkout, sessionExercises, tweaked, useStore, weekComplete, type ExStatus, type TweakField } from '../store'
-import { fmtWeight, mmss } from '../lib/format'
+import { mmss } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { sfx, unlockAudio } from '../lib/sound'
 import { useWakeLock } from '../lib/wakeLock'
@@ -726,18 +726,6 @@ function ExerciseCard({
 }) {
   const backExt = !!swappedFrom && !!SUBS[swappedFrom]?.find((a) => a.name === ex.name)?.backExt
   const meta = metaFor(ex.name)
-  const [editStats, setEditStats] = useState(false)
-  const history = useStore((s) => s.history)
-  const unit = useStore((s) => s.unit)
-  const past = useMemo(() => history.filter((h) => h.ex === ex.name && h.t < sessionStart && h.weight), [history, ex.name, sessionStart])
-  const last = past[past.length - 1]?.weight
-  const best = past.length ? Math.max(...past.map((p) => p.weight as number)) : null
-  const showBest = best != null && meta.weightLabel === undefined && best !== last
-  // "Last" only says something when today's weight differs from it
-  const current = useStore((s) => s.weights[ex.name])
-  const showLast = last != null && (current == null || Math.abs(current - last) > 0.001)
-  const hint = [showLast ? `Last ${fmtWeight(last)}` : '', showBest ? `Best ${fmtWeight(best)}` : ''].filter(Boolean).join(' · ')
-  const [altUnit, setAltUnit] = useState(false)
 
   return (
     // read-once info at the top, the things you touch every set at the bottom (thumb zone)
@@ -756,33 +744,6 @@ function ExerciseCard({
         </div>
         <VideoButton name={ex.name} iconSize={24} />
       </div>
-
-      {/* sets, reps and rest: tap to change them for this workout (a changed one shows in lime) */}
-      <Btn className="stats-row stats-edit" press={0.98} hapticKind="tap" onClick={() => setEditStats(true)} aria-label="Change sets, reps and rest">
-        <div className="stats-cell">
-          <div className={`stats-value ${ex.sets !== plannedEx.sets ? 'stat-changed' : ''}`}>{ex.sets}</div>
-          <div className="stat-label">Sets</div>
-        </div>
-        <div className="stats-cell">
-          <div className={`stats-value ${ex.reps !== plannedEx.reps ? 'stat-changed' : ''}`}>
-            {ex.reps}
-            {ex.unit === 'sec' && <span className="stat-unit">s</span>}
-          </div>
-          <div className="stat-label">{ex.unit === 'sec' ? 'Hold' : meta.perSide ? 'Reps / side' : 'Reps'}</div>
-        </div>
-        <div className="stats-cell">
-          <div className={`stats-value ${ex.rest[0] !== plannedEx.rest[0] ? 'stat-changed' : ''}`}>
-            {ex.rest[0] < 1 ? ex.rest[0] * 60 : ex.rest[0]}
-            <MorphText text={ex.rest[0] < 1 ? 's' : 'min'} sizer="min" className="stat-unit" />
-          </div>
-          <div className="stat-label">Rest</div>
-        </div>
-        <span className="stats-edit-mark" aria-hidden>
-          <IconPencil size={11} />
-          <span>Edit</span>
-        </span>
-      </Btn>
-      <ExerciseTweakSheet open={editStats} onClose={() => setEditStats(false)} ex={ex} plan={plannedEx} workout={workoutTitle} onTweak={tweak} />
 
       <AnimatePresence initial={false}>
         {showNote && (swappedFrom || pinnedAlt) && (
@@ -880,211 +841,8 @@ function ExerciseCard({
         </div>
       )}
 
-      {meta.weightLabel !== null && (
-        <div className="card stack gap-12" style={{ padding: 14 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{meta.weightLabel ?? 'Weight'}</span>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-              <AnimatePresence mode="popLayout" initial={false}>
-                {hint && (
-                  <motion.span
-                    key={hint}
-                    className="footnote"
-                    style={{ whiteSpace: 'nowrap' }}
-                    initial={{ opacity: 0, transform: 'translate3d(6px, 0px, 0)' }}
-                    animate={{ opacity: 1, transform: 'translate3d(0px, 0px, 0)' }}
-                    exit={{ opacity: 0, transform: 'translate3d(6px, 0px, 0)', transition: { duration: 0.15, ease: easeOut } }}
-                    transition={{ duration: 0.25, ease: easeOut }}
-                  >
-                    {hint} {unit}
-                  </motion.span>
-                )}
-              </AnimatePresence>
-              {/* this machine labelled in the other unit? view/edit there; saved in your base unit */}
-              <button
-                className={`unit-toggle ${altUnit ? 'on' : ''}`}
-                onClick={() => {
-                  haptic('select')
-                  sfx.select()
-                  setAltUnit((v) => !v)
-                }}
-                aria-pressed={altUnit}
-                aria-label="Show this weight in the other unit"
-              >
-                {unit}
-                <IconConvert size={13} />
-                {unit === 'kg' ? 'lb' : 'kg'}
-              </button>
-            </span>
-          </div>
-          <WeightStepper name={ex.name} alt={altUnit} />
-        </div>
-      )}
-    </div>
-  )
-}
-
-/**
- * Weight is always stored in your base unit (Settings). `alt` shows/edits it in the other unit
- * for a machine labelled differently — converted on the fly, never saved as a preference.
- */
-type FigKind = 'roll' | 'unit'
-const FIG_REST = 'translate3d(0, 0px, 0) scale(1)'
-const FIG_ABOVE = 'translate3d(0, -40px, 0) scale(1)' // ≈ the stepper roll's travel (1.1em of the 36px digits)
-const FIG_SMALL = 'translate3d(0, 0px, 0) scale(0.94)'
-/** the weight (number + unit) */
-const figureVariants: Variants = {
-  enter: (kind: FigKind) => ({ opacity: 0, transform: kind === 'roll' ? FIG_ABOVE : FIG_SMALL }),
-  center: (kind: FigKind) => ({ opacity: 1, transform: FIG_REST, transition: { duration: kind === 'roll' ? 0.32 : 0.25, ease: easeOut } }),
-  exit: (kind: FigKind) => ({ opacity: 0, transform: kind === 'roll' ? FIG_ABOVE : FIG_SMALL, transition: { duration: kind === 'roll' ? 0.24 : 0.15, ease: easeOut } }),
-}
-/** "Tap to set": never moves, only fades — a beat late when the number is rolling away */
-const placeholderVariants: Variants = {
-  enter: { opacity: 0, transform: FIG_REST },
-  center: (kind: FigKind) => ({ opacity: 1, transform: FIG_REST, transition: { duration: 0.22, ease: easeOut, delay: kind === 'roll' ? 0.08 : 0 } }),
-  exit: { opacity: 0, transform: FIG_REST, transition: { duration: 0.15, ease: easeOut } },
-}
-
-/**
- * ≈ number unit, on one baseline, centred in the field.
- * Nothing jumps sideways when the number changes width (97.5 → 100, or 47.5 kg → 104.5 lb): the leaving number
- * takes no room and stays centred, so the row is the new width at once and the number's centre never moves;
- * the unit and the ≈, which that width change just displaced by half the difference, glide there instead.
- */
-function WeightFigure({ text, unit, alt }: { text: string; unit: string; alt: boolean }) {
-  const row = useRef<HTMLSpanElement>(null)
-  useFollowNumber(row, text, { number: '.stepper-number', after: '.stepper-unit', before: '.stepper-approx' })
-  return (
-    <span ref={row} className="stepper-row">
-      {/* ≈ hangs to the left of the number (zero width in the row): it arrives a beat after the number starts
-          rolling (it qualifies it) and leaves first */}
-      <AnimatePresence initial={false}>
-        {alt && (
-          <span key="approx" className="stepper-approx">
-            <motion.span
-              initial={{ opacity: 0, transform: 'translate3d(6px, 0, 0) scale(0.7)' }}
-              animate={{ opacity: 1, transform: 'translate3d(0px, 0, 0) scale(1)' }}
-              exit={{ opacity: 0, transform: 'translate3d(6px, 0, 0) scale(0.7)', transition: { duration: 0.12, ease: easeOut } }}
-              transition={{ duration: 0.25, ease: easeOut, delay: 0.12 }}
-            >
-              ≈
-            </motion.span>
-          </span>
-        )}
-      </AnimatePresence>
-      <RollingNumber value={text} className="stepper-number" clip={false} travel={110} duration={0.32} centerExit />
-      <MorphText text={unit} sizer="kg" className="stepper-unit" color={alt ? 'var(--swap)' : 'var(--muted)'} />
-    </span>
-  )
-}
-
-function WeightStepper({ name, alt }: { name: string; alt: boolean }) {
-  const weight = useStore((s) => s.weights[name])
-  const base = useStore((s) => s.unit)
-  const shown = alt ? (base === 'kg' ? 'lb' : 'kg') : base
-  const f = !alt ? 1 : base === 'kg' ? 2.20462 : 1 / 2.20462
-  const toShown = (w: number) => (alt ? Math.round(w * f * 2) / 2 : w)
-  // +/- always move in your base unit's step; the other unit is only an estimate on screen
-  const step = base === 'kg' ? 2.5 : 5
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState('')
-  const value = weight ? toShown(weight) : undefined
-  // Always one decimal ("10.0", "12.5") wherever halves occur — kg, and the estimate in the other unit — so
-  // stepping by 2.5 keeps the same number of digits and the unit next to it stays put (it only moves when the
-  // number crosses 10 or 100). Whole pounds stay whole.
-  const figureText = value == null ? '' : shown === 'lb' && !alt && Number.isInteger(value) ? String(value) : value.toFixed(1)
-  // did this render add/remove the weight (→ roll) or only change how it's shown (→ cross-fade)?
-  const hadValue = useRef(!!value)
-  const figKind: FigKind = hadValue.current !== !!value ? 'roll' : 'unit'
-  useEffect(() => {
-    hadValue.current = !!value
-  })
-
-  const bump = (d: number) => {
-    haptic('rigid')
-    sfx.tap()
-    actions.setWeight(name, Math.max(0, (weight ?? 0) + d))
-  }
-  const commit = () => {
-    const v = parseFloat(draft.replace(',', '.'))
-    if (!Number.isNaN(v)) actions.setWeight(name, v / f)
-    setEditing(false)
-  }
-
-  return (
-    <div className="stepper">
-      <Btn className="stepper-btn" press={0.95} hapticKind={null} onClick={() => bump(-step)} aria-label={`Decrease by ${step} ${base}`}>
-        <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-          <path d="M5 12h14" />
-        </svg>
-      </Btn>
-      {/* the number stays mounted under the field while typing, so a typed weight still rolls from the old one */}
-      <div style={{ position: 'relative', minWidth: 0 }}>
-        <button
-          className="stepper-value"
-          onClick={() => {
-            haptic('tap')
-            setDraft(value != null ? String(value) : '')
-            setEditing(true)
-          }}
-          aria-label={value ? `Weight ${value} ${shown}, tap to type` : 'Tap to type a weight'}
-        >
-          {/* +/- rolls the number. Getting a first weight (or dropping back to none) rolls the whole figure in
-              from / out to the top like one more step of that roll, while the placeholder just fades.
-              Switching kg ⇄ lb is the same roll for the number, the unit morphs, and the ≈ comes or goes —
-              the figure itself stays mounted and nothing shifts sideways. */}
-          <span className="stepper-figure-slot">
-            <AnimatePresence initial={false} custom={figKind}>
-              <motion.span
-                key={value ? 'figure' : `empty-${shown}`}
-                className="stepper-figure"
-                custom={figKind}
-                variants={value ? figureVariants : placeholderVariants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-              >
-                {value ? (
-                  <WeightFigure text={figureText} unit={shown} alt={alt} />
-                ) : (
-                  <span style={{ fontFamily: 'var(--font)', fontSize: 16, fontWeight: 500, color: 'var(--muted)' }}>Tap to set ({shown})</span>
-                )}
-              </motion.span>
-            </AnimatePresence>
-          </span>
-          <span className="stepper-edit" aria-hidden>
-            <IconPencil size={14} />
-          </span>
-        </button>
-        <AnimatePresence>
-        {editing && (
-          // the typing field fades in over the number instead of popping
-          <motion.input
-            key="weight-input"
-            className="stepper-input"
-            style={{ position: 'absolute', inset: 0 }}
-            initial={{ opacity: 0, transform: 'scale(0.98)' }}
-            animate={{ opacity: 1, transform: 'scale(1)' }}
-            exit={{ opacity: 0, transform: 'scale(0.98)', transition: { duration: 0.12, ease: easeOut } }}
-            transition={{ duration: 0.18, ease: easeOut }}
-            autoFocus
-            inputMode="decimal"
-            enterKeyHint="done"
-            placeholder={shown}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commit}
-            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-            aria-label={`Weight in ${shown}`}
-          />
-        )}
-        </AnimatePresence>
-      </div>
-      <Btn className="stepper-btn plus" press={0.95} hapticKind={null} onClick={() => bump(step)} aria-label={`Increase by ${step}`}>
-        <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-          <path d="M5 12h14M12 5v14" />
-        </svg>
-      </Btn>
+      {/* sets, reps, rest and weight: one card of wheels, each swiped up or down */}
+      <ExerciseWheels ex={ex} plan={plannedEx} workout={workoutTitle} sessionStart={sessionStart} onTweak={tweak} />
     </div>
   )
 }

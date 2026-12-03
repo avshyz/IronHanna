@@ -232,6 +232,37 @@ test.describe('Home: a workout’s drawer', () => {
     await expect.poll(async () => (await saved(page)).tweaks ?? {}).toEqual({})
   })
 
+  test('the sets, reps and rest drawer is a draft: closing it without Done keeps nothing; its undo, and its limits', async ({ page }) => {
+    await open(page, user())
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await startEditing(sheet)
+    const change = sheet.getByRole('button', { name: 'Change sets, reps and rest of Back Squat' })
+    await change.click()
+    const tweakSheet = sheetWith(page, 'Kept for every Lower Body #1.')
+    await tapIn(tweakSheet, 'More reps')
+    await tapIn(tweakSheet, 'Less sets')
+    await expect(tweakSheet.getByRole('button', { name: 'Reset reps to 6' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(tweakSheet).toHaveCount(0)
+    await expect(sheetRow(sheet, 'Back Squat')).toContainText('3 × 6 reps')
+    expect((await saved(page)).tweaks ?? {}).toEqual({})
+
+    // it opens again on the exercise as it is, not on what was thrown away
+    await change.click()
+    await expect(tweakSheet.getByLabel('6 reps', { exact: true })).toBeVisible()
+    await expect(tweakSheet.getByRole('button', { name: 'Reset reps to 6' })).toHaveCount(0)
+    // the undo puts the program's number back, and so does stepping back to it
+    await tapIn(tweakSheet, 'More reps')
+    await tapIn(tweakSheet, 'Reset reps to 6')
+    await expect(tweakSheet.getByRole('button', { name: 'Reset reps to 6' })).toHaveCount(0)
+    await tapIn(tweakSheet, 'Less sets')
+    await tapIn(tweakSheet, 'More sets')
+    await expect(tweakSheet.getByRole('button', { name: 'Reset sets to 3' })).toHaveCount(0)
+    // one set at least
+    for (let i = 0; i < 2; i++) await tapIn(tweakSheet, 'Less sets')
+    await expect(tweakSheet.getByRole('button', { name: 'Less sets' })).toBeDisabled()
+  })
+
   test('a not-done row has Exercises on both sides, and nothing else', async ({ page }) => {
     await open(page, user())
     const row = workoutRow(page, 'Upper Body #1')
