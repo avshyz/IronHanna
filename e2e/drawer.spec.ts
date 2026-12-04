@@ -480,6 +480,52 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     await expect.poll(async () => (await rowNames(sheet)).at(-1)).toBe('Roman Chair Back Extension')
   })
 
+  test('the picker’s search takes a near miss: a typo, a plural, two words written as one — the closest first', async ({ page }) => {
+    await open(page, user())
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await startEditing(sheet)
+    await sheet.getByRole('button', { name: 'Add Exercise' }).click()
+    const picker = sheetWith(page, /Add exercise/)
+    const search = picker.getByRole('searchbox', { name: 'Search exercises' })
+    const offers = (name: string) => picker.getByRole('button', { name: `Add ${name}`, exact: true })
+    const listed = () => picker.locator('.cell-title').allTextContents()
+
+    // a letter missing in one word, the other not typed to its end
+    await search.fill('dumbel pres')
+    await expect(offers('Dumbbell Bench Press')).toBeVisible()
+    await expect(offers('Barbell Bench Press')).toHaveCount(0)
+    // two words as one, and a plural
+    await search.fill('pullup')
+    await expect(offers('Pull-Up')).toBeVisible()
+    await expect(offers('Assisted Pull-Up')).toBeVisible()
+    await search.fill('curls')
+    await expect(offers('Cable Curl')).toBeVisible()
+    // two letters swapped — in a muscle's name
+    await search.fill('tricpe')
+    await expect(offers('V-Bar Pressdown')).toBeVisible()
+    // a short word a letter short is still that word, not any word a letter away ("sqat" isn't "seated")
+    await search.fill('sqat')
+    await expect(offers('Hack Squat')).toBeVisible()
+    await expect(offers('Cable Seated Row')).toHaveCount(0)
+    // (two parts of words: both found as typed)
+    await search.fill('lat pul')
+    expect((await listed())[0]).toMatch(/Pull|Pulldown/)
+    // and nonsense is still nothing
+    await search.fill('zzzz')
+    await expect(picker.getByText('No exercise matches “zzzz”')).toBeVisible()
+  })
+
+  test('a pulldown can be swapped for an assisted pull-up or an assisted chin-up', async ({ page }) => {
+    await open(page, user())
+    const sheet = await openExercises(page, 'Upper Body #1')
+    await startEditing(sheet)
+    await rowAction(sheet, 'Lat Pulldown', 'Swap Lat Pulldown for an alternative')
+    const swapSheet = sheetWith(page, 'Swap Lat Pulldown')
+    for (const alt of ['Pull-Up', 'Assisted Pull-Up', 'Assisted Chin-Up', 'Reverse-Grip Lat Pulldown']) await expect(swapSheet.getByRole('button', { name: new RegExp(`^${alt}`) })).toBeVisible()
+    await swapSheet.getByRole('button', { name: /^Assisted Pull-Up/ }).click()
+    await expect(sheetRow(sheet, 'Assisted Pull-Up')).toBeVisible()
+  })
+
   test('Add Exercise: search and body-part chips, added at the end (violet), and it can be removed', async ({ page }) => {
     await open(page, user())
     const sheet = await openExercises(page, 'Lower Body #1')

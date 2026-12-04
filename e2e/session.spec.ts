@@ -567,29 +567,6 @@ test.describe('exercise screen', () => {
     await unitTab(page).click()
     await shows(page, 'Weight', '138 lb')
   })
-
-  test('"Last …" shows only while today’s weight differs from the last one logged', async ({ page }) => {
-    await openWorkout(page, user({ session: running(), weights: { 'BACK SQUAT': 60 }, history: [lift('BACK SQUAT', Date.now() - 2 * DAY, 60)] }))
-    await shows(page, 'Weight', '60 kg')
-    await expect(page.getByText(/^Last /)).toHaveCount(0)
-
-    await edit(page)
-    await step(page, 'Weight', 1)
-    await done(page)
-    await expect(page.getByText('Last 60 kg', { exact: true })).toBeVisible()
-
-    await edit(page)
-    await step(page, 'Weight', -1)
-    await done(page)
-    await shows(page, 'Weight', '60 kg')
-    await expect(page.getByText(/^Last /)).toHaveCount(0)
-  })
-
-  test('with no weight set yet, the last one logged is the hint', async ({ page }) => {
-    await openWorkout(page, user({ session: running(), history: [lift('BACK SQUAT', Date.now() - 3 * DAY, 80), lift('BACK SQUAT', Date.now() - DAY, 75)] }))
-    // last is 75; the best (80) shows next to it since it's different
-    await expect(page.getByText('Last 75 · Best 80 kg', { exact: true })).toBeVisible()
-  })
 })
 
 test.describe('a wheel still spinning', () => {

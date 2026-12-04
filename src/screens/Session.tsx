@@ -392,7 +392,6 @@ export function SessionScreen({
               onTweak={(field, plan, value) => actions.tweak(ses.program, ses.day, ex.name, field, plan, value)}
               workoutTitle={workout.title}
               wasSkipped={ses.status[idx] === 'skipped'}
-              sessionStart={ses.startedAt}
               nextUp={nextUp}
               skippedOthers={
                 skippedOthers.length > 0 && !nextUp?.skipped
@@ -689,7 +688,6 @@ function ExerciseCard({
   onTweak: tweak,
   workoutTitle,
   wasSkipped,
-  sessionStart,
   nextUp,
   skippedOthers,
   onJump,
@@ -712,7 +710,6 @@ function ExerciseCard({
   /** the workout's title (where a change to sets, reps or rest applies) */
   workoutTitle: string
   wasSkipped: boolean
-  sessionStart: number
   nextUp: NextUp | null
   onJump: (i: number) => void
   /** planned exercise when a substitute is being done */
@@ -861,7 +858,7 @@ function ExerciseCard({
       )}
 
       {/* sets, reps, rest and weight: one card of wheels, each swiped up or down */}
-      <ExerciseWheels ex={ex} plan={plannedEx} workout={workoutTitle} sessionStart={sessionStart} onTweak={tweak} />
+      <ExerciseWheels ex={ex} plan={plannedEx} workout={workoutTitle} onTweak={tweak} />
     </div>
   )
 }

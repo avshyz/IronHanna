@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useMemo, useRef, useState } from 'react'
 import { ALL_EXERCISES, BODY_PARTS, bodyPartOf, metaFor, prettyName, type BodyPart } from '../data'
+import { fuzzyScore, searchable } from '../lib/fuzzy'
 import { haptic } from '../lib/haptics'
 import { easeOut } from '../lib/motion'
 import { ChipTabs } from './ChipTabs'
@@ -15,12 +16,8 @@ const listVariants = {
   exit: (dir: number) => ({ opacity: 0, transform: `translate3d(${dir * -20}px, 0px, 0)`, transition: { duration: 0.12, ease: easeOut } }),
 }
 
-/** matches every word of the query against the name and the muscles ("rear delt", "curl cable") */
-const matches = (name: string, words: string[]) => {
-  if (!words.length) return true
-  const hay = `${prettyName(name)} ${metaFor(name).muscles.join(' ')}`.toLowerCase()
-  return words.every((w) => hay.includes(w))
-}
+/** what a search looks in: an exercise's name and its muscles ("rear delt", "curl cable") — see lib/fuzzy */
+const SEARCHABLE = new Map(ALL_EXERCISES.map((name) => [name, searchable(`${prettyName(name)} ${metaFor(name).muscles.join(' ')}`)]))
 
 /**
  * Pick an exercise to add to a workout: every exercise the app knows (the routines' and the book's
@@ -48,17 +45,18 @@ export function ExercisePicker({
   // which way the list moves when you change the filter: toward the side of the chip you picked
   const [dir, setDir] = useState(1)
   const head = useRef<HTMLDivElement>(null)
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const sections = useMemo(() => {
-    const by = new Map<BodyPart, string[]>()
+    // every word typed has to be found, but close is enough (a typo, a plural, "pullup"): the closest come first
+    const by = new Map<BodyPart, { name: string; score: number }[]>()
     for (const name of ALL_EXERCISES) {
-      if (!matches(name, words)) continue
+      const score = fuzzyScore(query, SEARCHABLE.get(name)!)
+      if (score == null) continue
       const p = bodyPartOf(name)
       if (part !== ALL && p !== part) continue
-      by.set(p, [...(by.get(p) ?? []), name])
+      by.set(p, [...(by.get(p) ?? []), { name, score }])
     }
-    return [...BODY_PARTS, 'Other' as const].filter((p) => by.has(p)).map((p) => ({ part: p, names: by.get(p)! }))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // (a stable sort: equally good matches stay in alphabetical order)
+    return [...BODY_PARTS, 'Other' as const].filter((p) => by.has(p)).map((p) => ({ part: p, names: by.get(p)!.sort((a, b) => a.score - b.score).map((m) => m.name) }))
   }, [query, part])
 
   const pick = (id: string) => {

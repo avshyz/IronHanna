@@ -2,7 +2,6 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { metaFor, type Exercise } from '../data'
 import { debug } from '../lib/debug'
-import { fmtWeight } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { easeOut } from '../lib/motion'
 import { sfx } from '../lib/sound'
@@ -66,7 +65,6 @@ export function ExerciseWheels({
   ex,
   plan,
   workout,
-  sessionStart,
   onTweak,
 }: {
   /** the exercise as you do it now */
@@ -75,12 +73,10 @@ export function ExerciseWheels({
   plan: Exercise
   /** the workout's title (where a change to sets, reps or rest is kept) */
   workout: string
-  sessionStart: number
   onTweak: (field: TweakField, plan: number, value: number) => void
 }) {
   const meta = metaFor(ex.name)
   const hasWeight = meta.weightLabel !== null
-  const unit = useStore((s) => s.unit)
   const current = useStore((s) => s.weights[ex.name])
   const [alt, setAlt] = useState(false)
 
@@ -159,15 +155,6 @@ export function ExerciseWheels({
     return () => clearTimeout(t)
   }, [changed, spinning])
 
-  // what you lifted before, when it says something today's weight doesn't
-  const history = useStore((s) => s.history)
-  const past = useMemo(() => history.filter((h) => h.ex === ex.name && h.t < sessionStart && h.weight), [history, ex.name, sessionStart])
-  const last = past[past.length - 1]?.weight
-  const best = past.length ? Math.max(...past.map((p) => p.weight as number)) : null
-  const showBest = best != null && meta.weightLabel === undefined && best !== last
-  const showLast = last != null && (current == null || Math.abs(current - last) > 0.001)
-  const before = hasWeight ? [showLast ? `Last ${fmtWeight(last)}` : '', showBest ? `Best ${fmtWeight(best)}` : ''].filter(Boolean).join(' · ') : ''
-
   return (
     <div ref={card} className={`card wheel-card ${editing ? 'editing' : ''}`} data-spinning={spinning || undefined} onClick={editing ? undefined : edit}>
       {/* while editing, the card's buttons sit on its top edge, a corner each: Cancel and Done */}
@@ -201,22 +188,19 @@ export function ExerciseWheels({
           />
         )}
       </div>
-      {/* Under the numbers: where a changed one is kept (while editing), and what you lifted before. The card makes
-          room for the line with a CSS transition, in step with its wheels opening — not `Collapse`, which sets
-          the height from JavaScript every frame: together with the wheels, that dropped frames on a phone. */}
-      <div className={`wheel-notes-fold ${(editing && kept) || before ? 'open' : ''}`}>
+      {/* Under the numbers, while editing: where a changed one is kept. The card makes room for the line with a CSS
+          transition, in step with its wheels opening — not `Collapse`, which sets the height from JavaScript every
+          frame: together with the wheels, that dropped frames on a phone. */}
+      <div className={`wheel-notes-fold ${editing && kept ? 'open' : ''}`}>
         <div>
           <div className="wheel-notes footnote">
-            <span>
-              <AnimatePresence initial={false}>
-                {editing && kept && (
-                  <motion.span key="kept" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: easeOut }}>
-                    Kept for every {workout}
-                  </motion.span>
-                )}
-              </AnimatePresence>
-            </span>
-            <span>{before ? `${before} ${unit}` : ''}</span>
+            <AnimatePresence initial={false}>
+              {editing && kept && (
+                <motion.span key="kept" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: easeOut }}>
+                  Kept for every {workout}
+                </motion.span>
+              )}
+            </AnimatePresence>
           </div>
         </div>
       </div>

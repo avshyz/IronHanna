@@ -652,7 +652,7 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .wheel-notes-fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.32s var(--ease-out), opacity 0.2s var(--ease-out); }
 .wheel-notes-fold.open { grid-template-rows: 1fr; opacity: 1; }
 .wheel-notes-fold > div { min-height: 0; overflow: hidden; }
-.wheel-notes { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 24px; padding: 4px 6px 0; white-space: nowrap; }
+.wheel-notes { display: flex; align-items: center; min-height: 24px; padding: 4px 6px 0; white-space: nowrap; }
 .wheel-slot { position: relative; }
 /* the same wheels in the edit-exercise drawer: always open, no tabs (the drawer has its own Cancel and Done) */
 .wheel-card.in-sheet { padding: 12px 12px 10px; margin-top: 0; }
