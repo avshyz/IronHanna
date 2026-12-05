@@ -1,10 +1,14 @@
 import type { CSSProperties } from 'react'
 import { prettyName, youtubeUrl, type Equipment } from '../data'
-import { openExternal } from '../lib/format'
 import { haptic } from '../lib/haptics'
 import { EquipIcon, IconPlus, IconSwap, IconYouTube } from './Icons'
 
-/** "How do I do this?" — opens a YouTube search for the exercise. Never counts as a tap on what it sits in. */
+/**
+ * "How do I do this?" — opens a YouTube search for the exercise. Never counts as a tap on what it sits in.
+ * A plain link, and nothing else: iOS hands it to the YouTube app, or opens it in a new tab (Safari) / its in-app
+ * browser (the home-screen app). Opened with `window.open` as well, the home-screen app's in-app browser comes up,
+ * passes the link on to the YouTube app, and stays behind over this app, empty and white.
+ */
 export function VideoButton({ name, iconSize = 18, className = '', style, hidden = false }: { name: string; iconSize?: number; className?: string; style?: CSSProperties; hidden?: boolean }) {
   const url = youtubeUrl(name)
   return (
@@ -19,7 +23,6 @@ export function VideoButton({ name, iconSize = 18, className = '', style, hidden
       onClick={(e) => {
         e.stopPropagation()
         haptic('tap')
-        openExternal(e, url)
       }}
       aria-label={`Watch how to do ${prettyName(name)} on YouTube`}
     >

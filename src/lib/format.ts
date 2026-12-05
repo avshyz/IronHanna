@@ -18,13 +18,6 @@ export function fmtDuration(sec: number) {
   return `${Math.floor(m / 60)}h ${m % 60}m`
 }
 
-/** open an external link in a new tab (Safari) / the browser (home-screen app), keeping this app where it is */
-export function openExternal(e: { preventDefault: () => void }, url: string) {
-  const w = window.open(url, '_blank', 'noopener,noreferrer')
-  // if the browser refused the popup, let the <a target="_blank"> default handle it
-  if (w !== null) e.preventDefault()
-}
-
 /** "Mon, Nov 28" */
 export function fmtDay(t: number) {
   return new Date(t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })

@@ -142,6 +142,29 @@ const sessionNames = async (page: Page) => (await savedSession(page))!.exercises
 /* ------------------------------------------------------------------ Home: the drawer */
 
 test.describe('Home: a workout’s drawer', () => {
+  test('the video button is a plain link: it opens YouTube in a new page, and never with window.open', async ({ page, context }) => {
+    // (opened with window.open, the home-screen app's in-app browser passes the link on to the YouTube app and stays
+    // behind over this app, empty and white; a plain link goes straight to the YouTube app)
+    await context.route(/youtube\.com/, (route) => route.fulfill({ contentType: 'text/html', body: '<title>YouTube</title>' }))
+    await open(page, user())
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await page.evaluate(() => {
+      const w = window as unknown as { opens: number }
+      w.opens = 0
+      window.open = () => (w.opens++, null)
+    })
+
+    const link = sheet.getByRole('link', { name: 'Watch how to do Back Squat on YouTube' })
+    await expect(link).toHaveAttribute('target', '_blank')
+    const [video] = await Promise.all([context.waitForEvent('page'), link.click()])
+    expect(video.url()).toBe('https://www.youtube.com/results?search_query=Back%20Squat%20how%20to%20proper%20form')
+    expect(await page.evaluate(() => (window as unknown as { opens: number }).opens)).toBe(0)
+    await video.close()
+
+    // and the tap wasn't one on the row: the drawer is as it was
+    await expect(sheet.getByRole('button', { name: 'Start Lower Body #1' })).toBeVisible()
+  })
+
   test('swiping a not-done row opens its exercises in a page sheet, and the app recedes behind it', async ({ page }) => {
     await open(page, user())
     await appRecedes(page, false)
