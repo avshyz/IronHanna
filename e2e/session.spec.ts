@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { appRecedes, atHome, DAY, expect, firstDone, lift, LOWER_1, noSheet, open, openWorkout, pinFor, running, saved, savedSession, sessionLog, settled, shows, type Status, step, tapIn, tapWheel, test, topSheet, user, wheel, workoutRow } from './fixtures'
+import { appRecedes, atHome, DAY, expect, firstDone, lift, LOWER_1, noSheet, open, openWorkout, pinFor, running, saved, savedSession, sessionLog, settled, shows, type Status, step, stubWakeLock, tapIn, tapWheel, test, topSheet, user, wake, wheel, workoutRow } from './fixtures'
 
 /**
  * The in-workout flow: the warm-up, the exercise screen (weight, rest, next), skipping and swapping, the
@@ -1011,6 +1011,31 @@ test.describe('finishing', () => {
 })
 
 /* ------------------------------------------------------------------ leaving, discarding, reloading */
+
+test.describe('keeping the screen on', () => {
+  test('off (the default): a workout asks for no wake lock', async ({ page }) => {
+    await stubWakeLock(page)
+    await openWorkout(page, user({ session: running() }))
+    await expect(heading(page, 'Back Squat')).toBeVisible()
+    expect(await wake(page)).toEqual({ requests: 0, held: 0 })
+  })
+
+  test('on (Settings): the workout screen holds the screen on, and lets go when you leave it', async ({ page }) => {
+    await stubWakeLock(page)
+    await open(page, user({ keepAwake: true, session: running() }))
+    // Home, with a workout running, doesn't hold it
+    await expect(workoutRow(page, 'In progress')).toBeVisible()
+    expect((await wake(page)).requests).toBe(0)
+
+    await workoutRow(page, 'In progress').click()
+    await expect(heading(page, 'Back Squat')).toBeVisible()
+    await expect.poll(async () => (await wake(page)).held).toBe(1)
+
+    await page.getByRole('button', { name: 'Close workout' }).click()
+    await expect(workoutRow(page, 'In progress')).toBeVisible()
+    await expect.poll(async () => (await wake(page)).held).toBe(0)
+  })
+})
 
 test.describe('leaving a workout', () => {
   test('X goes back to Home with the workout still running; Discard this workout ends it', async ({ page }) => {

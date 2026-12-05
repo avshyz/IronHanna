@@ -14,6 +14,7 @@ const elapsed = (s: Session | null) => (s ? `${Math.max(0, Math.round((Date.now(
 import { sfx } from '../lib/sound'
 import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
+import { canWakeLock } from '../lib/wakeLock'
 import { easeInOut, easeOut, moveUI, stagger, tf } from '../lib/motion'
 import { useStartWorkout } from '../lib/useStartWorkout'
 import { SwipeRow } from '../components/SwipeRow'
@@ -704,6 +705,7 @@ function WeekRing({ done, total, draw }: { done: number; total: number; draw: bo
 function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => void; nav: Nav }) {
   const unit = useStore((s) => s.unit)
   const sound = useStore((s) => s.sound)
+  const keepAwake = useStore((s) => !!s.keepAwake)
   const path = useStore((s) => s.program)
   const week = useStore((s) => s.week)
   const [confirmReset, setConfirmReset] = useState(false)
@@ -735,6 +737,15 @@ function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => v
           <div className="grow cell-title">Sound effects</div>
           <Switch checked={sound} label="Sound effects" onChange={(v) => actions.setSound(v)} />
         </div>
+        {canWakeLock && (
+          <div className="cell">
+            <div className="grow">
+              <div className="cell-title">Keep screen on</div>
+              <div className="cell-sub">In a workout, so the rest timer can beep</div>
+            </div>
+            <Switch checked={keepAwake} label="Keep screen on" onChange={(v) => actions.setKeepAwake(v)} />
+          </div>
+        )}
         <button
           className="cell"
           onClick={() => {

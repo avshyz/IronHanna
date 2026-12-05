@@ -13,6 +13,7 @@ import {
   screenSettled,
   sessionLog,
   settingsButton,
+  stubWakeLock,
   settled,
   tapIn,
   swipe,
@@ -22,6 +23,7 @@ import {
   topSheet,
   toProgress,
   user,
+  wake,
   workoutRow,
 } from './fixtures'
 
@@ -418,6 +420,8 @@ test.describe('settings', () => {
     await expect(sheet.getByRole('button', { name: 'Kilograms' })).toHaveAttribute('aria-pressed', 'true')
     await expect(sheet.getByRole('button', { name: 'Pounds' })).toHaveAttribute('aria-pressed', 'false')
     await expect(sheet.getByRole('switch', { name: 'Sound effects' })).toHaveAttribute('aria-checked', 'false')
+    // keeping the screen on is opt-in
+    await expect(sheet.getByRole('switch', { name: 'Keep screen on' })).toHaveAttribute('aria-checked', 'false')
     await expect(sheet.getByRole('button', { name: /Switch path/ })).toContainText('Upper / Lower')
     await expect(sheet.getByRole('button', { name: /Change week/ })).toContainText('Week 3')
   })
@@ -469,6 +473,20 @@ test.describe('settings', () => {
     await sound.click()
     await expect(sound).toHaveAttribute('aria-checked', 'false')
     expect((await saved(page)).sound).toBe(false)
+  })
+
+  test('the Keep screen on switch turns it on and off', async ({ page }) => {
+    await stubWakeLock(page)
+    const sheet = await openSettings(page, user())
+    const keep = sheet.getByRole('switch', { name: 'Keep screen on' })
+    await keep.click()
+    await expect(keep).toHaveAttribute('aria-checked', 'true')
+    expect((await saved(page)).keepAwake).toBe(true)
+    await keep.click()
+    await expect(keep).toHaveAttribute('aria-checked', 'false')
+    expect((await saved(page)).keepAwake).toBe(false)
+    // Settings alone holds no lock: only the workout screen does
+    expect((await wake(page)).requests).toBe(0)
   })
 
   test('Change week switches to the week you pick', async ({ page }) => {

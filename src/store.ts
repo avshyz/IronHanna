@@ -72,6 +72,8 @@ export interface State {
   week: number | null
   unit: Unit
   sound: boolean
+  /** opt-in (Settings): the screen stays on while the workout screen is open, so the rest timer can run and beep */
+  keepAwake?: boolean
   weights: Record<string, number>
   /** completed[program][week] = day indexes */
   completed: Partial<Record<ProgramId, Record<number, number[]>>>
@@ -329,6 +331,9 @@ export const actions = {
   },
   setSound(sound: boolean) {
     setState({ sound })
+  },
+  setKeepAwake(keepAwake: boolean) {
+    setState({ keepAwake })
   },
   learnSwipe() {
     if (!getState().swipeLearned) setState({ swipeLearned: true })

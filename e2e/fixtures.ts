@@ -57,6 +57,7 @@ type Saved = {
   week: number | null
   unit: 'kg' | 'lb'
   sound: boolean
+  keepAwake?: boolean
   weights: Record<string, number>
   /** completed[program][week] = the days done */
   completed: Record<string, Record<number, number[]>>
@@ -187,6 +188,35 @@ export async function open(page: Page, state: Json | null, path = '/') {
 export async function screenSettled(page: Page) {
   await expect(page.locator('.screen')).toHaveCount(1)
 }
+
+/**
+ * Put a counting stand-in where the browser's screen wake lock is (before the app loads): `wake(page)` then says
+ * how many locks the app asked for and how many it still holds.
+ */
+export async function stubWakeLock(page: Page) {
+  await page.addInitScript(() => {
+    const log = { requests: 0, held: 0 }
+    ;(window as unknown as { __wake: typeof log }).__wake = log
+    const request = async () => {
+      log.requests++
+      log.held++
+      let released = false
+      return {
+        get released() {
+          return released
+        },
+        release: async () => {
+          if (!released) log.held--
+          released = true
+        },
+        addEventListener() {},
+        removeEventListener() {},
+      }
+    }
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } })
+  })
+}
+export const wake = (page: Page) => page.evaluate(() => (window as unknown as { __wake: { requests: number; held: number } }).__wake)
 
 export const settingsButton = (page: Page) => page.getByRole('button', { name: 'Settings', exact: true })
 /** one of Home's two big tiles ("All workouts", "Progress") */

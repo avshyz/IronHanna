@@ -61,7 +61,9 @@ export function SessionScreen({
   const [freshSwaps, setFreshSwaps] = useState<Set<string>>(() => new Set(initialFreshSwaps))
   const pins = useStore((s) => s.pins ?? {})
   const tweaks = useStore((s) => s.tweaks)
-  useWakeLock(!!live)
+  // opt-in (Settings): iOS stops the app when the phone locks, and then the rest timer can't beep
+  const keepAwake = useStore((s) => !!s.keepAwake)
+  useWakeLock(!!live && keepAwake)
   // rest keeps running across exercises; it clears itself a moment after hitting zero
   const clock = useRestClock(ses?.restEndsAt ?? null, ses?.restTotal ?? 0, () => actions.patchSession({ restEndsAt: null }))
   // the warm-up before the first exercise counts down the same way (ticks, a chime at zero, then "Go!")
