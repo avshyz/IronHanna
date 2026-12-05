@@ -806,8 +806,9 @@ test.describe('swap sheet', () => {
     // today only: the pin stays until you say otherwise
     const note = page.locator('.swap-note')
     await expect(note).toContainText('Use it every time?')
-    // (the note sits under the exercise's cue)
-    expect((await note.boundingBox())!.y).toBeGreaterThan((await page.locator('.cue').boundingBox())!.y)
+    // (the note sits under the exercise's cue — Back Squat's: Hack Squat's may still be sliding away)
+    const cue = page.locator('.cue', { hasText: 'Big breath, brace' })
+    expect((await note.boundingBox())!.y).toBeGreaterThan((await cue.boundingBox())!.y)
     expect((await saved(page)).pins).toEqual(pins)
     await note.getByRole('button', { name: 'Always' }).click()
     await expect.poll(async () => (await saved(page)).pins).toEqual({})
