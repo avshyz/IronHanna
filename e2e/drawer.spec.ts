@@ -89,7 +89,11 @@ async function rowAction(sheet: Locator, name: string, action: string) {
   const box = (await row.boundingBox())!
   await drag(page, { x: box.x + box.width * 0.7, y: box.y + box.height / 2 }, { x: box.x + box.width * 0.7 - 180, y: box.y + box.height / 2 }, 12)
   const button = sheet.getByRole('button', { name: action, exact: true })
-  await expect.poll(async () => (await button.boundingBox())?.x ?? -1).toBeGreaterThan(box.x)
+  // swiped open: the action has come in from the right, all of it inside the row (closed, it waits past its end)
+  await expect.poll(async () => {
+    const b = await button.boundingBox()
+    return !!b && b.x >= box.x && b.x + b.width <= box.x + box.width + 1
+  }).toBe(true)
   await tapIn(sheet, action)
 }
 
@@ -124,6 +128,14 @@ async function addFromPicker(page: Page, query: string, name: string) {
   await picker.getByRole('button', { name: `Add ${name}`, exact: true }).click()
   // the picker closes (a key pressed while it's still going belongs to it)
   await expect(picker).toHaveCount(0)
+  await scrolledToEnd(drawer(page))
+}
+
+/** after an add, the drawer's list scrolls (smoothly, a moment later) to its end, where the new row is */
+async function scrolledToEnd(sheet: Locator) {
+  const list = sheet.locator('.sheet-scroll')
+  await expect.poll(() => list.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(1)
+  await settled(sheet)
 }
 
 /** open the app with this workout running, go into it and open its overview; resolves to the drawer */
@@ -554,6 +566,8 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     await picker.getByRole('button', { name: 'Add Cable Curl', exact: true }).click()
 
     await expect.poll(() => rowNames(sheet)).toEqual([...PLAN.map(pretty), 'Cable Curl'])
+    // it's at the end of the list, scrolled into view
+    await scrolledToEnd(sheet)
     expect((await saved(page)).routines[ROUTINE]).toMatchObject({ added: ['CABLE CURL'] })
     expect(await tint(sheet, 'Cable Curl')).toBe('added')
     await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added')

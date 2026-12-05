@@ -120,6 +120,28 @@ function travelled(id: string, page: boolean, progress: number | null) {
   statusStrip = next
 }
 
+/*
+ * A sheet that has come to rest isn't Silk's top layer yet: Silk takes it on (its focus trap, where Escape and a tap
+ * outside go) a moment later, after a paint — tens of ms on a busy phone. Until then focus in the new sheet is sent
+ * back to the one below, and Escape goes there. Silk's sign that it has: it hides the rest of the page from assistive
+ * tech (the app, and every other open sheet). The e2e tests wait for that through `data-travelling`.
+ */
+function onTop(view: HTMLElement) {
+  if (document.getElementById('root')?.getAttribute('aria-hidden') !== 'true') return false
+  return [...document.querySelectorAll('.silk-view')].every((v) => v === view || v.classList.contains('closing') || v.getAttribute('aria-hidden') === 'true')
+}
+/** call `then` once `view` is Silk's top layer (checked each frame, for at most a second); returns a cancel */
+function whenOnTop(view: HTMLElement, then: () => void) {
+  let frame = 0
+  let raf = 0
+  const check = () => {
+    if (onTop(view) || ++frame > 60) then()
+    else raf = requestAnimationFrame(check)
+  }
+  check()
+  return () => cancelAnimationFrame(raf)
+}
+
 /** A Silk bottom sheet with our Sheet's props and look (24px corners, dark, the grabber). */
 export function SilkSheet({ open, onClose, children, page = false, dismissible = true, tall = false }: AppSheetProps) {
   // Closing, it keeps showing what it had while it slides away — its owner has often already cleared what it
@@ -128,6 +150,8 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
   if (open) shown.current = children
   const view = useRef<HTMLDivElement>(null)
   const id = useId()
+  const cancelOnTop = useRef<(() => void) | null>(null)
+  useEffect(() => () => cancelOnTop.current?.(), [])
   useEffect(() => () => travelled(id, page, null), [id, page])
   // a regular sheet's list fades out at the bottom while there's more of it below (see .silk-fade): a marker at
   // the end of what it holds, watched against the part that scrolls
@@ -185,8 +209,8 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
           // click is untrusted, but the switch's own click that it sets off is trusted.
           onClickOutside={(e) => outside(e, !!e.nativeEvent && (!e.nativeEvent.isTrusted || isHapticSwitch(e.nativeEvent.target)))}
           onEscapeKeyDown={(e) => outside(e, false)}
-          // Until it rests fully up, the view says it's travelling (from the start: Silk presents it a beat after
-          // `open`). The e2e tests wait for that before tapping in a sheet.
+          // Until it rests fully up and Silk has made it the top layer (see onTop), the view says it's travelling (from
+          // the start: Silk presents it a beat after `open`). The e2e tests wait for that before tapping in a sheet.
           data-travelling=""
           onTravel={({ progress }) => {
             const up = progress >= 0.999
@@ -196,7 +220,11 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
             if (!up && el instanceof HTMLElement && el.matches('input, textarea') && view.current?.contains(el)) el.blur()
           }}
           onTravelStatusChange={(s) => {
-            view.current?.toggleAttribute('data-travelling', s !== 'idleInside')
+            const el = view.current
+            cancelOnTop.current?.()
+            cancelOnTop.current = null
+            if (s !== 'idleInside') el?.setAttribute('data-travelling', '')
+            else if (el) cancelOnTop.current = whenOnTop(el, () => el.removeAttribute('data-travelling'))
             // A sheet that has come to rest is the one on top, so nothing should hide it from assistive tech. When one
             // sheet closes as another opens (Finish Workout Now: the workout drawer out, "Are you sure?" in), Silk
             // can leave the new one marked aria-hidden from the old one's turn — up on screen, but gone for VoiceOver.

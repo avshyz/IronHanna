@@ -255,8 +255,11 @@ export async function openWorkout(page: Page, state: Json) {
  * The open sheets, by their role: every sheet is a dialog (Silk's, and our own with ?debug=oursheet) — each once it
  * has come to rest. A Silk sheet is presented a beat after the tap and then slides in; until it rests, its view says
  * it's travelling, and a tap aimed into it then would make Playwright scroll it "into view" — which scrolls Silk's
- * sheet away. A closed Silk sheet stays in the page for a few seconds, but hidden from the accessibility tree, so it
- * isn't one of these.
+ * sheet away. Resting isn't enough either: Silk makes it the top layer (its focus trap, where Escape and a tap outside
+ * go) a moment later, so the view keeps saying it's travelling until then (SilkSheet's onTop) — before, a fill could
+ * lose its text and Escape went to the sheet below. A closed Silk sheet stays in the page for a few seconds, but
+ * hidden from the accessibility tree, so it isn't one of these. Note that one that has just started to close isn't
+ * one of these either: `toHaveCount(0)` on it doesn't mean it's gone.
  */
 export const sheets = (page: Page) => page.getByRole('dialog').and(page.locator(':not([data-travelling])'))
 /** The sheet (drawer) on top, once it's at rest. */
@@ -279,7 +282,8 @@ export const sheetBox = (sheet: Locator) =>
  * and transition inside it (rows morphing between view and edit) — then until it has stayed put, all of it on
  * screen, for a couple of frames. Do this before tapping into a sheet that has just opened or changed size: a
  * Silk sheet's place on screen is a scroll position, so Playwright scrolling a button "into view" while the
- * sheet is still moving would move the sheet itself.
+ * sheet is still moving would move the sheet itself. Its list has to stop scrolling too (a smooth scroll to the
+ * end after an add): a drag measured while it scrolls lands on whatever has moved under it.
  */
 export async function settled(l: Locator) {
   await l.evaluate(async (el) => {
@@ -289,7 +293,9 @@ export async function settled(l: Locator) {
       await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null)))
       await new Promise(requestAnimationFrame)
       const r = sheet.getBoundingClientRect()
-      const at = `${r.x},${r.y},${r.width},${r.height}`
+      // (a page sheet scrolls its .sheet-scroll; a regular one the element around Silk's scroll content)
+      const lists = [...sheet.querySelectorAll('.sheet-scroll'), ...[...sheet.querySelectorAll('.silk-scroll-content')].map((c) => c.parentElement)]
+      const at = `${r.x},${r.y},${r.width},${r.height} ${lists.map((l) => l?.scrollTop ?? 0).join(',')}`
       same = at === last && r.top >= 0 && r.bottom <= innerHeight + 1 ? same + 1 : 0
       last = at
     }
@@ -308,6 +314,8 @@ export async function tapIn(sheet: Locator, name: string | RegExp) {
   await expect(button).toBeVisible()
   const b = (await button.boundingBox())!
   const view = sheet.page().viewportSize()!
+  // a tap off the side of the screen lands on <html>, which a sheet takes as a tap outside it
+  if (b.x < 0 || b.x + b.width > view.width) throw new Error(`tapIn: "${name}" is off the side of the screen (x ${Math.round(b.x)})`)
   if (b.y < 0 || b.y + b.height > view.height) return button.click()
   await sheet.page().mouse.click(b.x + b.width / 2, b.y + b.height / 2)
 }

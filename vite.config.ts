@@ -5,6 +5,16 @@ import { VitePWA } from 'vite-plugin-pwa'
 // Relative base so the build works on any GitHub Pages path (user.github.io/<repo>/)
 export default defineConfig({
   base: './',
+  optimizeDeps: {
+    // Only the app's page. dev-tools/*.html import Vite's pre-bundled files by path, which don't exist yet on a cold
+    // start: scanning them fails the whole scan, Vite then finds the dependencies as pages load and reloads every
+    // open page — the e2e tests' pages in the middle of a test.
+    entries: ['index.html'],
+  },
+  server: {
+    // transform the app as the server starts, not while the first pages (and e2e tests) wait for it
+    warmup: { clientFiles: ['./src/main.tsx'] },
+  },
   plugins: [
     react(),
     // The app opens with no connection: a service worker keeps the built app's own files (and only those) on the
