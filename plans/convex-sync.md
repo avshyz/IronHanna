@@ -7,7 +7,7 @@ Branch: `claude/charming-brahmagupta-45e6fa`. **Status: plan only, nothing built
 | # | Question | Answer |
 |---|---|---|
 | 1 | Drafts in drawers | A draft layer of the store: in memory only, never persisted, never synced. Done commits it; any other close drops it. (See Drafts.) |
-| 2 | Units | Every weight is stored as entered, with its unit. Switching unit converts on screen only. (See Units.) |
+| 2 | Units | Every weight is stored **in kg**. The unit setting is display only; a weight entered in lb is converted to kg when it's saved. (See Units.) |
 | 3 | Old logs of a renamed workout | The workout's **current** name. Deleted: **"Your workout"**. No name snapshot. |
 | 4 | A workout in progress on another device | **No.** It stays on the device it was started on. |
 | 5 | Sign out | **Clear** the phone's copy once everything is synced. |
@@ -19,7 +19,7 @@ Branch: `claude/charming-brahmagupta-45e6fa`. **Status: plan only, nothing built
 |---|---|---|
 | All data is one JSON blob in localStorage (`ironhanna:v1`), no record ids, no timestamps | `store.ts` `KEY`, `setState` | Nothing to diff or merge by. Records need ids and `updatedAt`. |
 | Drawers write their draft into the store live, and put the old values back on cancel | `WorkoutSheet.tsx:95, 770, 819`, `Session.tsx:238` (`restoreWeights`, `restoreRoutine`, `restoreCustom`, `restoreSessionEdit`) | Drafts are persisted (an app killed mid-draft keeps it) and would be synced (rule 2: a draft isn't committed). Drafts move to a layer of their own. |
-| Switching kg ⇄ lb rewrites **every** history weight and every session's volume, rounded | `store.ts:383` `setUnit` | Lossy (back and forth drifts), and on two devices it would rewrite all history each time. Weights must keep the unit they were entered in. |
+| Switching kg ⇄ lb rewrites **every** history weight and every session's volume, rounded | `store.ts:383` `setUnit` | Lossy (back and forth drifts), and on two devices it would rewrite all history each time. Weights are stored in kg, and the unit only changes what's shown. |
 | A logged workout's name is looked up live: `programWorkout(log).title` | `Progress.tsx:129`, `Finish.tsx:64`, `ConfirmSheet.tsx:77` | Rename a workout you built → old logs show the new name; delete it → "Your workout". That's the behaviour we want (Decided 3); sync must keep it working across devices. |
 | An exercise's display name is its id everywhere (`weights`, `pins`, `tweaks`, `history.ex`) | `store.ts` | Renaming an exercise in the catalog would split its history and orphan its weight. |
 | Workouts you built get `id = Date.now()` | `store.ts` `createCustom` | Unique enough across devices (same millisecond only). Keep. |
@@ -70,7 +70,7 @@ type Drafted = Pick<State, 'weights' | 'routines' | 'pins' | 'tweaks' | 'custom'
 | Unit | `unit` | profile field | LWW (display only, see Units) |
 | When each routine's 8 weeks (re)started | `cycleStart` | per routine | LWW |
 | Streak freezes | `freezes` | per week | add-only set |
-| Working weights | `weights` | per exercise: `{ value, unit }` | LWW |
+| Working weights | `weights` | per exercise, in kg | LWW |
 | Modifications to plans: added exercises and order | `routines` | per workout (`routineKey`) | LWW |
 | Modifications to plans: always-swap | `pins` | per `pinKey` | LWW, delete = tombstone |
 | Modifications to plans: sets / reps / rest | `tweaks` | per `pinKey` | LWW, delete = tombstone |
@@ -92,12 +92,14 @@ Ids: new records get their id where they're made; existing ones get **determinis
 4. **Exercise ids are frozen**: today's names (`'BACK SQUAT'`) stay the ids forever. If the catalog ever renames one, it gets a display `label` in `data/index.ts`, and an `ALIASES` map sends an old id to its new one, so history, weights and pins from before still join up.
 5. A log whose workout or exercise is unknown on this device (made by a newer app version) still shows, as "Your workout" / its id, and is never dropped.
 
-## Units (Decided 2)
+## Units (Decided 2): stored in kg, shown in the setting's unit
 
-- **Every weight is stored as it was entered, with its unit, and never rewritten**: a lift is `weight` + `wu: 'kg' | 'lb'` (`unit` is taken: it's reps ⇄ sec), a session's volume is `volume` + `volumeUnit`, a working weight is `{ value, unit }`. Migration stamps today's `unit` on all of them (today everything is in it, since `setUnit` converts all).
-- `unit` becomes a display setting, synced: switching converts on screen (lifts: 1 decimal; working weights: to the plate step, 2.5 kg / 5 lb, as now) and writes nothing else. kg → lb → kg shows exactly the numbers you started with.
-- A weight you set is stored in the unit on screen at that moment. Set 100 kg on the phone, switch the iPad to lb: the iPad shows 220 lb, the record still says 100 kg.
-- Graphs, PRs and volume convert to the display unit before comparing or adding up, so a history that mixes kg and lb still lines up.
+- **Every weight is stored in kg and never rewritten**: a lift's `weightKg`, a session's `volumeKg`, a working weight's `weightsKg[exercise]`. The new names make the unit impossible to miss (a lift's `unit` is already taken: reps ⇄ sec).
+- **Saving**: the wheels, steppers and fields work in the unit on screen. When a weight is saved in lb, it's converted to kg behind the scenes (`kg = lb × 0.45359237`, the exact definition) and stored **unrounded**. Rounding happens only on screen, so 225 lb is stored as 102.0582 kg and still shows 225 lb, however often the unit is switched.
+- **Showing**: `unit` becomes a display setting, synced. Switching converts on screen and writes nothing. Lifts and volume show 1 decimal; working weights show at the setting's plate step (2.5 kg / 5 lb), as now. A wheel that shows a rounded value saves nothing unless you change it, so switching back and forth can't creep.
+- One pair of helpers, `toKg(value, unit)` and `fromKg(kg, unit)`, in `lib/format.ts`; every read and write of a weight goes through them.
+- Graphs, PRs and volume work in kg and convert at the end.
+- **Migration**: today everything is in the current `unit` (`setUnit` converts it all). If that's lb, every lift, volume and working weight is converted to kg once; if it's kg, the numbers stay as they are. `setUnit` stops touching data.
 
 ## Server (Convex)
 
@@ -144,14 +146,14 @@ One element, `SyncPill`, **next to the logo** on Home's title row (Decided 6): l
 ## Tests
 
 - **Merge logic** (`src/sync/merge.ts`, pure): Playwright tests that need no browser: LWW, tombstones, drafts held, both-changed conflicts, interrupted first upload, unit migration.
-- **E2E** (`VITE_FAKE_SYNC=1`, next to `VITE_FAKE_AUTH`): a fake server in the page that a spec can seed, read, slow down or fail. Flows: offline → Offline pill by the logo → log a workout → online → Syncing → Synced → the fake server has it; a workout in progress isn't on the server until it's finished; a new device downloads history before Home; rename a workout you built and its old logs show the new name, delete it and they say "Your workout"; a cancelled drawer leaves the saved store and the server untouched, and a reload mid-draft drops the draft; kg → lb → kg leaves every stored weight as entered; sign out when synced clears the phone, with changes waiting asks first.
+- **E2E** (`VITE_FAKE_SYNC=1`, next to `VITE_FAKE_AUTH`): a fake server in the page that a spec can seed, read, slow down or fail. Flows: offline → Offline pill by the logo → log a workout → online → Syncing → Synced → the fake server has it; a workout in progress isn't on the server until it's finished; a new device downloads history before Home; rename a workout you built and its old logs show the new name, delete it and they say "Your workout"; a cancelled drawer leaves the saved store and the server untouched, and a reload mid-draft drops the draft; kg → lb → kg leaves every stored weight unchanged, and a weight set in lb is stored in kg and shows the same lb number back; sign out when synced clears the phone, with changes waiting asks first.
 - **Server**: `convex-test` for `push` / `pull` (auth required, LWW, idempotent retry, `upgrade`).
 - `npm run test:pwa`: the built app still opens offline with the Convex client in it.
 
 ## Steps (each one a PR that works on its own)
 
 1. **Draft layer**: `drafts.begin / commit / discard`, the drawers moved onto it, the `restore*` actions removed. Useful on its own (rule 2 gets stricter); no sync yet.
-2. **Local model v2, no network**: ids, `updatedAt`, tombstones, weights stored with their unit, `logTitle`, `completed` derived; migration from v1. The app behaves as before, except that switching units no longer rewrites anything.
+2. **Local model v2, no network**: ids, `updatedAt`, tombstones, weights in kg (`toKg` / `fromKg`), `logTitle`, `completed` derived; migration from v1. The app behaves as before, except that switching units no longer rewrites anything.
 3. **Per-user local data**: `last-user`, the v1 claim, sign-out clearing.
 4. **Convex backend**: schema, auth, `head` / `pull` / `push`, deploy in CI.
 5. **Sync engine**: base / diff / push / pull, a running workout's lifts held back, fake transport, merge tests.
