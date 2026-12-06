@@ -140,7 +140,11 @@ One element, `SyncPill`, **next to the logo** on Home's title row (Decided 6): l
 | **Sync paused** | server error or `upgrade` | warning icon; tap to retry, or the update toast |
 
 - Ordinary syncing while online (each logged lift) stays silent. The pill only speaks around offline, reconnecting and success, as asked.
-- "Connected" comes from the Convex client's connection state (WebSocket up), with `navigator.onLine` as a fast hint: iOS says online on gym Wi-Fi that has no internet.
+- **Offline** is any of, for 2s: `navigator.onLine` false; the Convex client's `isWebSocketConnected` false; or our own push unanswered for 10s. Why all three (from the `convex` 1.51.1 client source, `browser/sync/web_socket_manager.ts` and `request_manager.ts`):
+  - `isWebSocketConnected` only means the socket reached its "ready" state, not that the server answered lately. The server pings every 15s when idle, but the client gives up on a silent connection only after **60s** without a message. Gym Wi-Fi with no internet, or a lift, can look connected for up to a minute.
+  - `navigator.onLine` alone is wrong the other way: iOS says online on Wi-Fi that has no internet.
+  - Coming back: the client listens for the browser's `online` event and reconnects at once; otherwise it retries with a backoff from 1s up to 16s. Syncing can start as soon as it's connected and authenticated.
+  - Convex's "inflight" counts include mutations not sent yet (and `hasInflightRequests` even ones done but not applied), so they can't tell "sent" from "waiting". Syncing / Synced come from our own push's promise, not from those counts.
 - Settings → Account gets a line: "Synced 2 min ago" / "3 changes waiting".
 - New animations (pill in/out, the morph, the turning icon) get rows in `dev-tools/accel-rows.js` and `npm run test:accel` (rule 7).
 
