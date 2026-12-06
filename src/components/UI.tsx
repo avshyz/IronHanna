@@ -26,6 +26,8 @@ export interface NavTransition {
   modal: boolean
   /** finishing onboarding: no slide — the old screen fades out in place while the brand carries over */
   fade?: boolean
+  /** a fade where the leaving screen's brand only fades: it doesn't rise toward Home's title (leaving sign-in) */
+  brandStays?: boolean
 }
 export const NavCtx = createContext<NavTransition>({ dir: 1, modal: false })
 

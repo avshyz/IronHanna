@@ -83,6 +83,17 @@ export const rows = [
       box.style.animation = `accel-calc-var ${D}ms ${cubic} both`
     },
   },
+  {
+    id: 'css-keyframes-rotate-infinite',
+    label: 'CSS @keyframes, rotate, infinite, cubic-bezier (the logo’s signing-in spinner)',
+    expect: 'gpu',
+    run: (box) => {
+      const style = document.createElement('style')
+      style.textContent = `@keyframes accel-spin { from { transform: ${at(0, ' rotate(0deg)')}; } to { transform: ${at(DIST, ' rotate(180deg)')}; } }`
+      document.head.append(style)
+      box.style.animation = `accel-spin ${D}ms cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite`
+    },
+  },
   { id: 'waapi-percent', label: 'WAAPI translate in %', expect: 'gpu', run: (box) => box.animate({ transform: ['translate3d(0%, 0, 0)', `translate3d(${(DIST / 12) * 100}%, 0, 0)`] }, waapi()) },
   { id: 'waapi-em', label: 'WAAPI translate in em', expect: 'gpu', run: (box) => box.animate({ transform: ['translate3d(0em, 0, 0)', `translate3d(${DIST / 10}em, 0, 0)`] }, waapi()) },
   { id: 'waapi-tsr', label: 'WAAPI translate3d + scale + rotate in one string', expect: 'gpu', run: (box) => box.animate({ transform: [at(0, ' scale(1) rotate(0deg)'), at(DIST, ' scale(1) rotate(0deg)')] }, waapi()) },

@@ -15,6 +15,9 @@ import { SessionScreen } from './screens/Session'
 import { Finish } from './screens/Finish'
 import { Progress, type ProgressTab } from './screens/Progress'
 import { ExerciseProgress } from './screens/ExerciseProgress'
+import { SignInScreen, SsoCallback } from './screens/SignIn'
+import { ssoAtBoot, useAccount, useNeedsSignIn, useSsoPending } from './lib/account'
+import { SPIN_TURN_MS } from './components/Brand'
 
 export type Route =
   | { name: 'home' }
@@ -45,13 +48,6 @@ export default function App() {
   stackRef.current = stack
 
   useEffect(() => setMuted(!sound), [sound])
-
-  // finishing onboarding swaps Setup for Home: fade, with the brand carried across (not a slide)
-  const [wasConfigured, setWasConfigured] = useState(configured)
-  if (configured !== wasConfigured) {
-    setWasConfigured(configured)
-    if (configured) setTrans({ dir: 1, modal: false, fade: true })
-  }
 
   const go = useCallback((r: Route) => {
     setTrans({ dir: 1, modal: isModal(r) })
@@ -85,8 +81,50 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
+  // an account comes first: anyone signed out gets the sign-in screen, before onboarding and before Home
+  const needsSignIn = useNeedsSignIn()
+  const accountReady = useAccount().ready
+  // just signed in: the logo spins in its empty tile while the account settles, then builds and plays its
+  // intro — on into onboarding, or (already set up) into Home. It turns at least once: a beat, not a flash.
+  // (opening on the way back from Google or Apple counts: the logo spins while Clerk finishes that sign-in)
+  const [arriving, setArriving] = useState(ssoAtBoot)
+  const [spunOnce, setSpunOnce] = useState(!ssoAtBoot)
+  const ssoPending = useSsoPending()
+  useEffect(() => {
+    if (spunOnce) return
+    const t = setTimeout(() => setSpunOnce(true), SPIN_TURN_MS * debug.slow)
+    return () => clearTimeout(t)
+  }, [spunOnce])
+
+  // signing in, finishing onboarding and the welcome's intro each swap whole screens: a fade, with the brand
+  // carried across (not a slide)
+  const [was, setWas] = useState({ configured, needsSignIn })
+  if (configured !== was.configured || needsSignIn !== was.needsSignIn) {
+    setWas({ configured, needsSignIn })
+    if (was.needsSignIn && !needsSignIn) {
+      setArriving(true)
+      setSpunOnce(false)
+      // (the sign-in screen's brand just fades: the logo starts again in the middle)
+      setTrans({ dir: 1, modal: false, fade: true, brandStays: true })
+    } else if (needsSignIn || configured) {
+      if (configured) setArriving(false)
+      setTrans({ dir: 1, modal: false, fade: true })
+    }
+  }
+  const welcomed = useCallback(() => {
+    setTrans({ dir: 1, modal: false, fade: true })
+    setArriving(false)
+  }, [])
+  const settling = arriving && (!accountReady || !spunOnce)
+
   const nav: Nav = { go, replace, back, home }
-  const route: Route = configured ? stack[stack.length - 1] : { name: 'setup', mode: 'first' }
+  const route: Route | { name: 'signin' } = needsSignIn
+    ? { name: 'signin' }
+    : !configured
+      ? { name: 'setup', mode: 'first' }
+      : arriving
+        ? { name: 'setup', mode: 'welcome' }
+        : stack[stack.length - 1]
 
   return (
     <MotionConfig reducedMotion={debug.noMotion ? 'always' : 'user'}>
@@ -96,7 +134,8 @@ export default function App() {
         <SilkDepth>
           {debug.any && !debug.fps && <div className="debug-badge">debug: {debug.list.join(', ')}</div>}
           <AnimatePresence initial={false} custom={trans}>
-            {route.name === 'setup' && <Setup key={`setup-${route.mode}`} nav={nav} mode={route.mode} />}
+            {route.name === 'setup' && <Setup key={`setup-${route.mode}`} nav={nav} mode={route.mode} loading={settling} onWelcomed={welcomed} />}
+            {route.name === 'signin' && <SignInScreen key="signin" />}
             {route.name === 'home' && <Home key="home" nav={nav} />}
             {route.name === 'picker' && <Picker key="picker" nav={nav} />}
             {route.name === 'session' && <SessionScreen key="session" nav={nav} />}
@@ -105,6 +144,7 @@ export default function App() {
             {route.name === 'exercise' && <ExerciseProgress key={keyOf(route)} nav={nav} program={route.program} exercise={route.exercise} />}
           </AnimatePresence>
         </SilkDepth>
+        {ssoPending && <SsoCallback />}
         {/* (outside the app's frame: it doesn't recede with it behind a page sheet) */}
         <UpdateToast />
       </NavCtx.Provider>

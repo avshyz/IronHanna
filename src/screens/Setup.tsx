@@ -28,22 +28,30 @@ const HOLD = 0.45
 /** ms after launch when the brand leaves the middle of the screen: logo, tilt and name landed, then the hold */
 const RISE_AT = Math.round((logoIntro.nameAt + NAME_MOVE + HOLD) * 1000)
 
-export type SetupMode = 'first' | 'week' | 'path'
+export type SetupMode = 'first' | 'week' | 'path' | 'welcome'
 
 /**
  * First run: week → path. From Settings: just the week, or just the path ("Switch path").
  * Switching path keeps your week number; past workouts stay in Progress under their routine.
+ * Just signed in, already set up ('welcome'): only the brand's intro, then `onWelcomed` (on to Home).
+ * `loading`: the account is still settling after signing in — the logo spins in its tile until it has, then
+ * builds as usual.
  */
-export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
+export function Setup({ nav, mode, loading = false, onWelcomed }: { nav: Nav; mode: SetupMode; loading?: boolean; onWelcomed?: () => void }) {
   const s = getState()
+  const welcome = mode === 'welcome'
   const firstRun = mode === 'first'
+  /** the brand heads the screen (instead of a nav title) */
+  const branded = firstRun || welcome
   const present = useIsPresent()
   const [step, setStep] = useState<'week' | 'path'>(mode === 'path' || (firstRun && s.week != null) ? 'path' : 'week')
   const [week, setWeek] = useState<number>(s.week ?? 1)
   const [program, setProgram] = useState<ProgramId | null>(s.program)
   const switching = mode === 'path' && s.program != null
   // very first launch: the logo plays big in the middle, then rises into the header and the week picker fades in
-  const [intro, setIntro] = useState<'logo' | 'name' | 'rise' | 'done'>(() => (firstRun && s.week == null && step === 'week' ? 'logo' : 'done'))
+  const [intro, setIntro] = useState<'logo' | 'name' | 'rise' | 'done'>(() => ((firstRun && s.week == null && step === 'week') || welcome ? 'logo' : 'done'))
+  // the logo builds once signing in has settled (and its spinner has finished the turn it was on)
+  const [loaded, setLoaded] = useState(() => !loading || intro !== 'logo')
   const headRef = useRef<HTMLDivElement>(null)
   // the week pill sits in the grid and is moved (transform) onto the selected cell
   const gridRef = useRef<HTMLDivElement>(null)
@@ -70,6 +78,7 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
     timers.current.forEach(clearTimeout)
     setSkipped(true)
     setStarted(true)
+    setLoaded(true)
     setIntro('done')
   }
   useLayoutEffect(() => {
@@ -84,6 +93,10 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
       xLogo: (parentW - LOGO * 1.6) / 2,
       y: window.innerHeight / 2 - (r.top + r.height / 2) - 40,
     })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => {
+    if (intro !== 'logo' || !loaded) return
     // both phases scheduled once, up front (keying this effect on `intro` cancelled the second timer):
     // the logo + name finish building, a short hold, the brand rises, then the rest of the screen comes in
     const t0 = setTimeout(() => setIntro('name'), logoIntro.nameAt * 1000 * debug.slow)
@@ -92,7 +105,13 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
     timers.current = [t0, t1, t2]
     return () => timers.current.forEach(clearTimeout)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [loaded])
+  // welcoming back: once the brand is in place, on to Home
+  const welcomed = useRef(onWelcomed)
+  welcomed.current = onWelcomed
+  useEffect(() => {
+    if (welcome && intro === 'done') welcomed.current?.()
+  }, [welcome, intro])
   // the rest of the screen waits until the brand has finished rising into place
   const revealed = intro === 'done'
   // flips one frame after mount so the logo has a hidden state to animate from
@@ -131,8 +150,7 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
         ? { label: 'Cancel', onClick: nav.back }
         : undefined
 
-  const bottom =
-    step === 'week' && firstRun ? (
+  const bottom = welcome ? undefined : step === 'week' && firstRun ? (
       <motion.div {...reveal(3)}>
         <Btn className="btn btn-primary btn-block" onClick={() => setStep('path')}>
           Continue
@@ -150,10 +168,10 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
 
   return (
     // onboarding carries the brand instead of a nav title; from Settings the bar still says what you're changing
-    <Screen title={firstRun ? '' : step === 'week' ? 'Week' : 'Path'} back={back} bottom={bottom}>
+    <Screen title={branded ? '' : step === 'week' ? 'Week' : 'Path'} back={welcome ? undefined : back} bottom={bottom}>
       {intro !== 'done' && <div aria-hidden onPointerDown={skip} style={{ position: 'fixed', inset: 0, zIndex: 50 }} />}
       {/* the brand stays put above every onboarding step, until Home (which carries it in its title) */}
-      {firstRun && (
+      {branded && (
         // (leaving for Home, it rises to where Home's title sits as it fades: see .hand-off-out)
         <div className={`hand-off-out ${present ? '' : 'leaving'}`} style={{ margin: '2px 0 18px' }}>
         {/* 2px top: same offset as Home's large-title row, so the brand doesn't jump on the hand-off */}
@@ -170,7 +188,14 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
         >
           {/* same size, type and position as Home's title, so the hand-off to Home needs no animation at all */}
           <motion.span key={skipped ? 'final' : 'intro'} className="title-lockup large-title" style={{ margin: 0 }}>
-            <LogoMark size={LOGO} shown={started} tilted={intro !== 'logo'} tiltTransition={nameTilt} />
+            <LogoMark
+              size={LOGO}
+              shown={started && loaded}
+              tilted={intro !== 'logo'}
+              tiltTransition={nameTilt}
+              loading={loading && !loaded}
+              onLoaded={() => setLoaded(true)}
+            />
             <motion.span
               initial={false}
               // order: plates load → the logo slides left and tilts as the name fades in beside it → the brand
@@ -187,7 +212,7 @@ export function Setup({ nav, mode }: { nav: Nav; mode: SetupMode }) {
         </div>
       )}
       <AnimatePresence mode="wait" initial={false}>
-        {step === 'week' ? (
+        {welcome ? null : step === 'week' ? (
           <motion.div key="week" initial={{ opacity: 0, transform: tf(-20) }} animate={{ opacity: 1, transform: tf(0), transition: enter }} exit={{ opacity: 0, transform: tf(-20), transition: { duration: 0.15 } }}>
             <div style={{ margin: firstRun ? '0 0 20px' : '8px 0 20px' }}>
               <motion.h1 className="display h1" style={{ marginTop: firstRun ? 0 : 4 }} {...reveal(0)}>

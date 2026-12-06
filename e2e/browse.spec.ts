@@ -555,23 +555,6 @@ test.describe('settings', () => {
     expect((await saved(page)).program).toBe('upperlower')
   })
 
-  test('Reset All Data asks first, then starts over', async ({ page }) => {
-    const sheet = await openSettings(page, user({ week: 2, sessions: [sessionLog('upperlower', 2, 0, MON + 10 * HOUR)] }))
-    await sheet.getByRole('button', { name: 'Reset All Data' }).click()
-    await expect(sheet.getByText('Deletes weights, history and progress on this device.', { exact: false })).toBeVisible()
-    // (the sheet grows to fit the question: each tap waits until it has)
-    await tapIn(sheet, 'Cancel')
-    await expect(sheet.getByRole('button', { name: 'Reset All Data' })).toBeVisible()
-    expect(await week(page)).toBe(2)
-
-    await tapIn(sheet, 'Reset All Data')
-    await tapIn(sheet, 'Delete')
-    await expect(settingsButton(page)).toHaveCount(0)
-    const s = await saved(page)
-    expect(s.program).toBeNull()
-    expect(s.week).toBeNull()
-    expect(s.sessions).toEqual([])
-  })
 })
 
 /* ------------------------------------------------------------------------------------------ Streak (Home) */

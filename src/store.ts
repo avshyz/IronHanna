@@ -676,7 +676,4 @@ export const actions = {
     setState((s) => ({ history: s.history.filter((h) => !(h.t === e.t && h.ex === e.ex && h.program === e.program)) }))
   },
 
-  resetAll() {
-    setState({ ...initial })
-  },
 }

@@ -39,7 +39,8 @@ async function serve(on: boolean) {
 }
 
 test.beforeAll(async () => {
-  execFileSync('npx', ['vite', 'build', '--outDir', join(ROOT, 'dist'), '--emptyOutDir'], { stdio: 'ignore' })
+  // (no Clerk: offline it couldn't load anyway, and the stand-in account keeps the run off the network)
+  execFileSync('npx', ['vite', 'build', '--outDir', join(ROOT, 'dist'), '--emptyOutDir'], { stdio: 'ignore', env: { ...process.env, VITE_FAKE_AUTH: '1' } })
 })
 test.beforeEach(async () => {
   rmSync(join(ROOT, 'site'), { recursive: true, force: true })

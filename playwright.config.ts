@@ -30,6 +30,8 @@ export default defineConfig({
     command: `npx vite --port ${PORT} --strictPort --bypass-lock`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: true,
+    // no Clerk in the suite: a stand-in account, signed in unless a spec says otherwise (src/lib/account.ts)
+    env: { VITE_FAKE_AUTH: '1' },
     timeout: 60_000,
   },
 })

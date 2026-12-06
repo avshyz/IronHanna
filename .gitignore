@@ -7,3 +7,7 @@ dist
 # Playwright
 /test-results/
 /playwright-report/
+
+# Local env (Clerk keys)
+*.local
+.clerk/

@@ -1,3 +1,4 @@
+import { useAccount } from '../lib/account'
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
 import { useContext, useEffect, useRef, useState } from 'react'
 import type { Nav } from '../App'
@@ -23,13 +24,6 @@ import { FreezeSplash } from '../components/FreezeSplash'
 import { plannedSub, WeekRow, type WeekRowData } from '../components/WeekRow'
 import { LogoMark } from '../components/Brand'
 import { weeklyStreak, weekStart } from '../lib/streak'
-
-// content cross-fades while the container's height morphs between the two sizes (one motion, not two)
-const resetSwap = {
-  initial: { opacity: 0 },
-  animate: { opacity: 1, transition: { duration: 0.25, ease: easeOut, delay: 0.05 } },
-  exit: { opacity: 0, transition: { duration: 0.15, ease: easeOut } },
-}
 
 // the top slot's two cards (running workout ⇄ week/streak) cross-fade in place
 const slotSwap = {
@@ -708,14 +702,11 @@ function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => v
   const keepAwake = useStore((s) => !!s.keepAwake)
   const path = useStore((s) => s.program)
   const week = useStore((s) => s.week)
-  const [confirmReset, setConfirmReset] = useState(false)
+  const account = useAccount()
   return (
     <AppSheet
       open={open}
-      onClose={() => {
-        setConfirmReset(false)
-        onClose()
-      }}
+      onClose={onClose}
     >
       <div className="sheet-title">Settings</div>
 
@@ -776,40 +767,26 @@ function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => v
         </button>
       </div>
 
-      {/* the button folds into the confirm panel: old one collapses/fades, new one opens/fades in */}
-      <MorphHeight className="list" style={{ marginTop: 24 }}>
-        <AnimatePresence initial={false} mode="popLayout">
-        {!confirmReset ? (
-          <motion.div key="reset" {...resetSwap}>
-            <button className="cell" style={{ justifyContent: 'center', color: 'var(--danger)', width: '100%' }} onClick={() => { haptic('warning'); setConfirmReset(true) }}>
-              Reset All Data
-            </button>
-          </motion.div>
-        ) : (
-          <motion.div key="confirm" {...resetSwap}>
-          <div style={{ padding: 14 }} className="stack gap-12">
-            <div className="footnote center">Deletes weights, history and progress on this device. This can’t be undone.</div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <Btn className="btn btn-secondary grow" onClick={() => setConfirmReset(false)}>
-                Cancel
-              </Btn>
-              <Btn
-                className="btn btn-danger grow"
-                hapticKind="warning"
-                onClick={() => {
-                  actions.resetAll()
-                  setConfirmReset(false)
-                  onClose()
-                }}
-              >
-                Delete
-              </Btn>
-            </div>
-          </div>
-          </motion.div>
-        )}
-        </AnimatePresence>
-      </MorphHeight>
+      <div className="list-header">Account</div>
+      <div className="list">
+        <div className="cell">
+          <div className="grow cell-title">Signed in as</div>
+          <span className="cell-value" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{account.email}</span>
+        </div>
+        <button
+          className="cell"
+          style={{ justifyContent: 'center', color: 'var(--accent)', width: '100%' }}
+          onClick={() => {
+            haptic('tap')
+            onClose()
+            // (the sign-in screen takes over once the sheet has gone; workouts stay on the phone)
+            void account.signOut()
+          }}
+        >
+          Sign Out
+        </button>
+      </div>
+
     </AppSheet>
   )
 }
