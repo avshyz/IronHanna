@@ -84,7 +84,7 @@ export function fakeSsoCallback() {
     history.replaceState(history.state, '', '#/factor-one')
     ssoMoved()
   } else {
-    history.replaceState(history.state, '', '/')
+    history.replaceState(history.state, '', SIGN_IN_URL)
     setFakeSignedIn(true)
     endSso()
   }
@@ -111,8 +111,10 @@ export const useAccount: () => Account = fakeAuth ? useFakeAccount : useClerkAcc
 // ---- sign in ⇄ sign up ----
 // The sign-in screen shows Clerk's sign-in, or its sign-up when the address says `?sign-up` (Clerk's "Sign up"
 // and "Sign in" links go to SIGN_UP_URL / SIGN_IN_URL, through main.tsx's `stay`).
-export const SIGN_IN_URL = '/'
-export const SIGN_UP_URL = '/?sign-up'
+// (the app's own folder, not the site's root: on GitHub Pages it lives at /IronHanna/)
+export const APP_PATH = typeof location !== 'undefined' ? new URL('.', location.href).pathname : '/'
+export const SIGN_IN_URL = APP_PATH
+export const SIGN_UP_URL = `${APP_PATH}?sign-up`
 export type AuthMode = 'sign-in' | 'sign-up'
 const modeFromUrl = (): AuthMode => (typeof location !== 'undefined' && new URLSearchParams(location.search).has('sign-up') ? 'sign-up' : 'sign-in')
 let authMode = modeFromUrl()

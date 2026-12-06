@@ -6,7 +6,7 @@ import './styles.css'
 import App from './App'
 import { debug } from './lib/debug'
 import { ClerkProvider } from '@clerk/react'
-import { addressChanged, fakeAuth, SIGN_IN_URL, SIGN_UP_URL, useAuthMode } from './lib/account'
+import { addressChanged, APP_PATH, fakeAuth, SIGN_IN_URL, SIGN_UP_URL, useAuthMode } from './lib/account'
 
 // iOS Safari only applies :active styles when a touch listener exists — needed for native-feeling press highlights
 // (?debug=notouch drops it, to rule it out when hunting per-tap jank)
@@ -15,7 +15,10 @@ if (!debug.noTouch) document.addEventListener('touchstart', () => {}, { passive:
 // Clerk's own navigations within the app (after signing in or out, sign in ⇄ sign up) only change the address:
 // the app follows Clerk's state and the address, so a reload there would just be a flash
 const stay = (to: string) => {
-  history.replaceState(history.state, '', to)
+  const url = new URL(to, location.href)
+  // (Clerk drops the folder's trailing slash: /IronHanna → /IronHanna/, so a reload lands in the app)
+  if (`${url.pathname}/` === APP_PATH) url.pathname = APP_PATH
+  history.replaceState(history.state, '', url.pathname + url.search + url.hash)
   addressChanged()
 }
 
@@ -26,9 +29,12 @@ const SIGN_UP_TEXT = { formButtonPrimary: 'Sign up' }
 function ClerkRoot() {
   const mode = useAuthMode()
   return (
-    // (sign-in and sign-up live in the app: without the URLs Clerk sends some steps to its own hosted page)
+    // (sign-in and sign-up live in the app: without the URLs Clerk sends some steps to its own hosted page, and
+    // everything after them to the site's root — not the app's folder on GitHub Pages)
     <ClerkProvider
       afterSignOutUrl={SIGN_IN_URL}
+      signInFallbackRedirectUrl={APP_PATH}
+      signUpFallbackRedirectUrl={APP_PATH}
       signInUrl={SIGN_IN_URL}
       signUpUrl={SIGN_UP_URL}
       routerPush={stay}
