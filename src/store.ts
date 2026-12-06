@@ -1,11 +1,11 @@
 import { useRef, useSyncExternalStore } from 'react'
-import { PROGRAMS, TOTAL_WEEKS, metaFor, prescriptionFor, type Exercise, type ProgramId, type Workout } from './data'
+import { PROGRAMS, TOTAL_WEEKS, metaFor, prescriptionFor, type Exercise, type ProgramId, type RoutineId, type Workout } from './data'
 
 export type ExStatus = 'pending' | 'done' | 'skipped'
 export type Unit = 'kg' | 'lb'
 
 export interface Session {
-  program: ProgramId
+  program: RoutineId
   week: number
   day: number
   startedAt: number
@@ -35,7 +35,7 @@ export interface LogEntry {
   t: number
   /** startedAt of the session this was logged in */
   sid?: number
-  program: ProgramId
+  program: RoutineId
   week: number
   day: number
   ex: string
@@ -48,7 +48,7 @@ export interface LogEntry {
 export interface SessionLog {
   t: number
   startedAt?: number
-  program: ProgramId
+  program: RoutineId
   week: number
   day: number
   done: number
@@ -96,6 +96,16 @@ export interface State {
   drawerSwipeLearned?: boolean
   /** sets and reps you've changed in a workout: pinKey(program, day, exercise as done — a swap is its own) */
   tweaks?: Record<string, Tweaks>
+  /** workouts you built yourself (All workouts → Add your own workout); one is routine `custom`, day = its id */
+  custom?: CustomWorkout[]
+}
+
+/** A workout you built: its name and exercises, in order (their sets, reps and rest are tweaks, like any workout's). */
+export interface CustomWorkout {
+  /** never reused (a deleted one's logs keep pointing at it) */
+  id: number
+  title: string
+  exercises: string[]
 }
 
 /**
@@ -191,7 +201,7 @@ function shallowEqual(a: unknown, b: unknown) {
 export const lastProgram = (s: State): ProgramId | null => s.program
 
 /** pinned swaps are per workout (routine + day), and follow the planned exercise across weeks */
-export const pinKey = (program: ProgramId, day: number, planned: string) => `${program}|${day}|${planned}`
+export const pinKey = (program: RoutineId, day: number, planned: string) => `${program}|${day}|${planned}`
 
 /** the exercise name actually performed at index i of the current session (after swaps) */
 export const doneAs = (ses: Session, original: string, i: number) => ses.swaps?.[i] ?? original
@@ -200,7 +210,7 @@ export const doneAs = (ses: Session, original: string, i: number) => ses.swaps?.
 const WARMUP_SEC = 5 * 60
 
 /** routine edits are per workout (routine + day), like pins, and apply to every week */
-export const routineKey = (program: ProgramId, day: number) => `${program}|${day}`
+export const routineKey = (program: RoutineId, day: number) => `${program}|${day}`
 
 /** put the exercises `order` names into that order, in the slots they occupy; the rest keep their place */
 function applyOrder<T extends { name: string }>(list: T[], order?: string[]): T[] {
@@ -211,8 +221,16 @@ function applyOrder<T extends { name: string }>(list: T[], order?: string[]): T[
   return list.map((e) => (rank.has(e.name) ? known[k++] : e))
 }
 
-/** the program's own workout (without your edits) for a day of a week — a session's, a log's, or any */
-export const programWorkout = (x: { program: ProgramId; week: number; day: number }): Workout => PROGRAMS[x.program].weeks[x.week - 1][x.day]
+/** a workout you built, by id */
+export const customWorkout = (id: number, s: Pick<State, 'custom'> = state) => s.custom?.find((c) => c.id === id)
+
+/** the program's own workout (without your edits) for a day of a week — a session's, a log's, or any. One you
+ *  built is its own program: its exercises as you saved them (a deleted one keeps a name for its logs) */
+export const programWorkout = (x: { program: RoutineId; week: number; day: number }, s: Pick<State, 'custom'> = state): Workout => {
+  if (x.program !== 'custom') return PROGRAMS[x.program].weeks[x.week - 1][x.day]
+  const c = customWorkout(x.day, s)
+  return { title: c?.title ?? 'Your workout', exercises: (c?.exercises ?? []).map((n) => prescriptionFor(n, 'custom', x.week)) }
+}
 
 /** `a` with the item at `from` moved to `to` */
 export const moveItem = <T,>(a: T[], from: number, to: number) => {
@@ -230,14 +248,14 @@ export function isNaturalOrder(names: string[], programNames: string[]) {
 }
 
 /** the pinned swaps of one workout — or, with `mine = false`, those of every other workout */
-export const workoutPins = (pins: Record<string, string> | undefined, program: ProgramId, day: number, mine = true) => ofWorkout(pins, program, day, mine)
+export const workoutPins = (pins: Record<string, string> | undefined, program: RoutineId, day: number, mine = true) => ofWorkout(pins, program, day, mine)
 
 /**
  * A workout as you'll do it: the program's exercises for that week plus your additions, in your order.
  * `added` marks the exercises that aren't the program's. (Swaps are applied on top, when the workout starts.)
  */
-export function plannedWorkout(program: ProgramId, week: number, day: number, s: State = state): Workout & { added: boolean[] } {
-  const base = programWorkout({ program, week, day })
+export function plannedWorkout(program: RoutineId, week: number, day: number, s: State = state): Workout & { added: boolean[] } {
+  const base = programWorkout({ program, week, day }, s)
   const edit = s.routines?.[routineKey(program, day)]
   const names = new Set(base.exercises.map((e) => e.name))
   const extra = (edit?.added ?? []).filter((n) => !names.has(n)).map((n) => ({ ...prescriptionFor(n, program, week), _added: true }))
@@ -257,7 +275,9 @@ export function weekDoneCount(s: Pick<State, 'completed' | 'sessions' | 'cycleSt
 }
 
 /** has this program week had as many workouts as it has days? ("Week N complete") */
-export function weekComplete(s: Pick<State, 'completed' | 'sessions' | 'cycleStart'>, program: ProgramId, week: number) {
+export function weekComplete(s: Pick<State, 'completed' | 'sessions' | 'cycleStart'>, program: RoutineId, week: number) {
+  // (a workout you built isn't part of a program week)
+  if (program === 'custom') return false
   return weekDoneCount(s, program, week) >= PROGRAMS[program].weeks[week - 1].length
 }
 
@@ -296,7 +316,7 @@ export function tweaked<E extends Exercise>(s: Pick<State, 'tweaks'>, ex: E, key
 }
 
 /** a workout's entries in a record keyed by pinKey (its pinned swaps, its tweaks) — or, with `mine` false, the others */
-export function ofWorkout<T>(rec: Record<string, T> | undefined, program: ProgramId, day: number, mine = true): Record<string, T> {
+export function ofWorkout<T>(rec: Record<string, T> | undefined, program: RoutineId, day: number, mine = true): Record<string, T> {
   const prefix = pinKey(program, day, '')
   return Object.fromEntries(Object.entries(rec ?? {}).filter(([k]) => k.startsWith(prefix) === mine))
 }
@@ -309,7 +329,7 @@ export function changeSummary(c: { added: number; swapped: number; reordered: bo
 }
 
 /** has this workout been changed from the program (added, reordered or swapped)? */
-export function routineChanges(program: ProgramId, day: number, s: State = state) {
+export function routineChanges(program: RoutineId, day: number, s: State = state) {
   const edit = s.routines?.[routineKey(program, day)]
   const c = {
     added: edit?.added?.length ?? 0,
@@ -345,7 +365,7 @@ export const actions = {
     if (!getState().drawerSwipeLearned) setState({ drawerSwipeLearned: true })
   },
   /** change an exercise's sets or reps in a workout from the program's `plan` (back to `plan` drops the change) */
-  tweak(program: ProgramId, day: number, name: string, field: TweakField, plan: number, value: number) {
+  tweak(program: RoutineId, day: number, name: string, field: TweakField, plan: number, value: number) {
     setState((s) => {
       const key = pinKey(program, day, name)
       const t: Tweaks = { ...s.tweaks?.[key], [field]: value === plan ? undefined : { plan, value } }
@@ -374,7 +394,7 @@ export const actions = {
   },
 
   /** starts a workout from any routine (your path stays as chosen) */
-  startSession(program: ProgramId, day: number) {
+  startSession(program: RoutineId, day: number) {
     const s = getState()
     if (!s.week) return
     // the workout with your edits (additions, order); pinned swaps kick in automatically
@@ -465,6 +485,11 @@ export const actions = {
       volume: Math.round(logged.reduce((a, h) => a + (h.unit === 'reps' && h.weight ? h.weight * h.reps * h.sets : 0), 0)),
       durationSec: Math.round((Date.now() - ses.startedAt) / 1000),
     }
+    // a workout you built is logged (history, streak) but isn't ticked off in a program week
+    if (ses.program === 'custom') {
+      setState({ session: null, sessions: [...s.sessions, log] })
+      return log
+    }
     const prog = s.completed[ses.program] ?? {}
     const days = new Set(prog[ses.week] ?? [])
     days.add(ses.day)
@@ -482,7 +507,7 @@ export const actions = {
   },
 
   /** always do `alt` instead of `planned` in this workout (null = stop) */
-  setPin(program: ProgramId, day: number, planned: string, alt: string | null) {
+  setPin(program: RoutineId, day: number, planned: string, alt: string | null) {
     setState((s) => ({ pins: putKey(s.pins, pinKey(program, day, planned), alt ?? undefined) }))
   },
 
@@ -599,6 +624,8 @@ export const actions = {
         if (alt) pins[pinKey(ses.program, ses.day, e.name)] = alt
       })
       const names = list.map((e) => e.name)
+      // a workout you built: today's list is simply its list from now on
+      if (ses.program === 'custom') return { pins, custom: (s.custom ?? []).map((c) => (c.id === ses.day ? { ...c, exercises: names } : c)) }
       const added = names.filter((n) => !base.includes(n))
       // an order only when it isn't the natural one (the program's, then the additions), so "your order" means it
       const order = isNaturalOrder(names, base) ? undefined : names
@@ -613,7 +640,7 @@ export const actions = {
   },
 
   /** always add `name` to this workout (on) — or stop adding it (off) */
-  setRoutineAdded(program: ProgramId, day: number, name: string, on: boolean) {
+  setRoutineAdded(program: RoutineId, day: number, name: string, on: boolean) {
     setState((s) => {
       const k = routineKey(program, day)
       const edit = s.routines?.[k] ?? {}
@@ -625,7 +652,7 @@ export const actions = {
   },
 
   /** this workout's order from now on, by planned exercise name (null = the program's order) */
-  setRoutineOrder(program: ProgramId, day: number, order: string[] | null) {
+  setRoutineOrder(program: RoutineId, day: number, order: string[] | null) {
     setState((s) => {
       const k = routineKey(program, day)
       const edit = s.routines?.[k] ?? {}
@@ -634,7 +661,7 @@ export const actions = {
   },
 
   /** put this workout's edits and pinned swaps back to an earlier snapshot */
-  restoreRoutine(program: ProgramId, day: number, routine: RoutineEdit | undefined, pins: Record<string, string>, tweaks: Record<string, Tweaks> = {}) {
+  restoreRoutine(program: RoutineId, day: number, routine: RoutineEdit | undefined, pins: Record<string, string>, tweaks: Record<string, Tweaks> = {}) {
     setState((s) => ({
       routines: putKey(s.routines, routineKey(program, day), routine),
       pins: { ...workoutPins(s.pins, program, day, false), ...pins },
@@ -643,7 +670,7 @@ export const actions = {
   },
 
   /** back to the program: no additions, the book's order, no pinned swaps or changed sets/reps/rest in this workout */
-  resetRoutine(program: ProgramId, day: number) {
+  resetRoutine(program: RoutineId, day: number) {
     actions.restoreRoutine(program, day, undefined, {})
   },
 
@@ -665,9 +692,38 @@ export const actions = {
         h.sid != null && log.startedAt != null ? h.sid === log.startedAt : h.program === log.program && h.day === log.day && h.t >= start && h.t <= log.t
       const sessions = s.sessions.filter((x) => !(x.t === log.t && x.program === log.program && x.day === log.day))
       const stillDone = sessions.some((x) => x.program === log.program && x.week === log.week && x.day === log.day)
+      if (log.program === 'custom') return { sessions, history: s.history.filter((h) => !belongs(h)) }
       const prog = { ...(s.completed[log.program] ?? {}) }
       if (!stillDone && prog[log.week]) prog[log.week] = prog[log.week].filter((d) => d !== log.day)
       return { sessions, history: s.history.filter((h) => !belongs(h)), completed: { ...s.completed, [log.program]: prog } }
+    })
+  },
+
+  /** a new workout of your own named `title` (empty, or with `exercises`); returns its id */
+  createCustom(title: string, exercises: string[] = []): number {
+    const s = getState()
+    const id = Math.max(Date.now(), ...(s.custom ?? []).map((c) => c.id + 1))
+    setState({ custom: [...(s.custom ?? []), { id, title, exercises }] })
+    return id
+  },
+  /** change a workout you built (its name, its exercises and their order) */
+  updateCustom(id: number, patch: Partial<Omit<CustomWorkout, 'id'>>) {
+    setState((s) => ({ custom: (s.custom ?? []).map((c) => (c.id === id ? { ...c, ...patch } : c)) }))
+  },
+  /** delete a workout you built, with its sets, reps and swaps (its logs stay in your history) */
+  deleteCustom(id: number) {
+    setState((s) => ({
+      custom: (s.custom ?? []).filter((c) => c.id !== id),
+      tweaks: ofWorkout(s.tweaks, 'custom', id, false),
+      pins: workoutPins(s.pins, 'custom', id, false),
+    }))
+  },
+  /** put a workout you built back as it was (undefined: it didn't exist), with its sets, reps and rest */
+  restoreCustom(id: number, rec: CustomWorkout | undefined, tweaks: Record<string, Tweaks>) {
+    setState((s) => {
+      const list = s.custom ?? []
+      const custom = rec ? (list.some((c) => c.id === id) ? list.map((c) => (c.id === id ? rec : c)) : [...list, rec]) : list.filter((c) => c.id !== id)
+      return { custom, tweaks: { ...ofWorkout(s.tweaks, 'custom', id, false), ...tweaks } }
     })
   },
 

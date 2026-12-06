@@ -3,6 +3,9 @@ import { ALT_META } from './alternatives'
 import { ALT_PARENT, guessEquip, SUBS } from './subs'
 
 export type ProgramId = 'fullbody' | 'upperlower' | 'bodypart'
+/** where a workout comes from: one of the three routines, or `custom` — a workout you built yourself (its `day`
+ *  is the workout's id, see State.custom) */
+export type RoutineId = ProgramId | 'custom'
 
 export interface Exercise {
   name: string
@@ -33,6 +36,9 @@ export const PROGRAM_META: Record<ProgramId, { days: number; blurb: string; sche
 }
 
 export const PROGRAM_IDS = Object.keys(PROGRAM_META) as ProgramId[]
+
+/** "Upper/Lower", or "Your workouts" for one you built */
+export const routineName = (id: RoutineId) => (id === 'custom' ? 'Your workouts' : PROGRAMS[id].name)
 export const TOTAL_WEEKS = 8
 
 export type Equipment = 'barbell' | 'ezbar' | 'bench' | 'dumbbell' | 'cable' | 'machine' | 'chestMachine' | 'bar' | 'bodyweight' | 'mat' | 'band' | 'plate'
@@ -199,6 +205,29 @@ export function bodyPartOf(name: string): BodyPart {
   return PART_OF_MUSCLE[metaFor(name).muscles[0] ?? ''] ?? 'Other'
 }
 
+/**
+ * The kinds of workout an exercise belongs in, for the picker's top row of filters (a suggested workout, so to
+ * speak): Push or Pull by how its main muscle moves the weight, Upper or Lower by where that muscle is. An
+ * exercise has one of each (a squat is Push and Lower, a row Pull and Upper); core work has neither.
+ */
+export const MOVES = ['Push', 'Pull', 'Upper', 'Lower'] as const
+export type Move = (typeof MOVES)[number]
+
+const PUSH_MUSCLES = new Set(['Chest', 'Upper chest', 'Shoulders', 'Front delts', 'Side delts', 'Triceps', 'Quads', 'Calves'])
+const PULL_MUSCLES = new Set(['Lats', 'Upper back', 'Mid back', 'Lower back', 'Back', 'Rear delts', 'Biceps', 'Forearms', 'Hamstrings', 'Glutes'])
+
+export function movesOf(name: string): Move[] {
+  const main = metaFor(name).muscles[0] ?? ''
+  const part = bodyPartOf(name)
+  const moves: Move[] = []
+  if (PUSH_MUSCLES.has(main)) moves.push('Push')
+  if (PULL_MUSCLES.has(main)) moves.push('Pull')
+  // the lower back works with the hips (back extensions, hinges): a lower-body exercise
+  if (part === 'Legs' || main === 'Lower back') moves.push('Lower')
+  else if (part !== 'Core' && part !== 'Other') moves.push('Upper')
+  return moves
+}
+
 /** every exercise the app knows: all three routines' exercises, the book's substitutes, and anything with meta */
 export const ALL_EXERCISES: string[] = (() => {
   const names = new Set<string>()
@@ -215,9 +244,9 @@ const DEFAULT_PRESCRIPTION: Omit<Exercise, 'name'> = { sets: 3, reps: 12, unit: 
  * (this week's prescription first, so it progresses with the weeks); a substitute borrows the exercise it
  * stands in for; anything else gets 3 × 12 with 1–2 min rest.
  */
-export function prescriptionFor(name: string, program: ProgramId, week: number): Exercise {
+export function prescriptionFor(name: string, program: RoutineId, week: number): Exercise {
   const find = (n: string): Exercise | undefined => {
-    const order = [program, ...PROGRAM_IDS.filter((p) => p !== program)]
+    const order = [...PROGRAM_IDS.filter((p) => p === program), ...PROGRAM_IDS.filter((p) => p !== program)]
     for (const p of order) {
       const weeks = PROGRAMS[p].weeks
       // this week first, then the nearest weeks

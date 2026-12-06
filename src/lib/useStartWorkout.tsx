@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ProgramId } from '../data'
+import type { RoutineId } from '../data'
 import { ConfirmSheet } from '../components/ConfirmSheet'
 import { actions, getState, programWorkout, useStore } from '../store'
 import { sfx } from './sound'
@@ -10,27 +10,27 @@ import { sfx } from './sound'
  */
 export function useStartWorkout(open: () => void) {
   const session = useStore((s) => s.session)
-  const [pending, setPending] = useState<{ program: ProgramId; day: number } | null>(null)
+  const [pending, setPending] = useState<{ program: RoutineId; day: number } | null>(null)
   // already finished this week → ask before doing it again
-  const [redo, setRedo] = useState<{ program: ProgramId; day: number } | null>(null)
+  const [redo, setRedo] = useState<{ program: RoutineId; day: number } | null>(null)
 
-  const start = (program: ProgramId, day: number) => {
+  const start = (program: RoutineId, day: number) => {
     sfx.next()
     actions.startSession(program, day)
     open()
   }
 
   /** `confirmed`: the user already chose to redo (e.g. "Do it again" in the preview) — don't ask twice */
-  const choose = (program: ProgramId, day: number, confirmed = false) => {
+  const choose = (program: RoutineId, day: number, confirmed = false) => {
     const s = getState().session
     if (s && s.program === program && s.day === day && s.week === getState().week) open()
     else if (s) setPending({ program, day })
-    else if (!confirmed && getState().completed[program]?.[getState().week ?? 1]?.includes(day)) setRedo({ program, day })
+    else if (!confirmed && program !== 'custom' && getState().completed[program]?.[getState().week ?? 1]?.includes(day)) setRedo({ program, day })
     else start(program, day)
   }
 
   const week = getState().week ?? 1
-  const title = (p: { program: ProgramId; day: number } | null) => (p ? programWorkout({ ...p, week }).title : '')
+  const title = (p: { program: RoutineId; day: number } | null) => (p ? programWorkout({ ...p, week }).title : '')
 
   const confirmSheet = (
     <>

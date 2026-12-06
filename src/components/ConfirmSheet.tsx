@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { fmtDate } from '../lib/format'
 import type { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
-import { actions, programWorkout, type SessionLog } from '../store'
+import { actions, programWorkout, type CustomWorkout, type SessionLog } from '../store'
 import { AppSheet } from './SilkSheet'
 import { Btn } from './UI'
 
@@ -80,6 +80,24 @@ export function DeleteWorkoutSheet({ log, onClose }: { log: SessionLog | null; o
       onConfirm={() => {
         sfx.skip()
         if (log) actions.deleteSession(log)
+        onClose()
+      }}
+    />
+  )
+}
+
+/** "Delete Arms Day?" — the same question wherever you delete a workout you built (Home, All workouts). */
+export function DeleteCustomSheet({ workout, onClose }: { workout: CustomWorkout | null; onClose: () => void }) {
+  return (
+    <ConfirmSheet
+      open={workout != null}
+      onClose={onClose}
+      title={`Delete ${workout?.title ?? ''}?`}
+      message="The workouts you've done with it stay in your history."
+      confirmLabel="Delete Workout"
+      onConfirm={() => {
+        sfx.skip()
+        if (workout) actions.deleteCustom(workout.id)
         onClose()
       }}
     />

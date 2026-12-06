@@ -33,6 +33,7 @@ import {
   PauseIcon,
   PlayIcon,
   ArrowReloadHorizontalIcon,
+  Copy01Icon,
 } from '@hugeicons/core-free-icons'
 import type { Equipment } from '../data'
 
@@ -211,3 +212,5 @@ export function IconSnowflake({ size = 16 }: IP) {
 export function IconInfo({ size = 16 }: IP) {
   return <HugeiconsIcon icon={InformationCircleIcon} size={size} strokeWidth={1.8} color="currentColor" />
 }
+
+export const IconCopy = ({ size = 18 }: IP) => <HugeiconsIcon icon={Copy01Icon} size={size} strokeWidth={2} color="currentColor" />

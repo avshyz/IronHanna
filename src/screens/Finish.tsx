@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
 import type { Nav } from '../App'
-import { prettyName, PROGRAMS, TOTAL_WEEKS } from '../data'
+import { prettyName, PROGRAMS, routineName, TOTAL_WEEKS } from '../data'
 import { Btn, Confetti, Screen } from '../components/UI'
 import { StreakSplash } from '../components/StreakSplash'
 import { actions, programWorkout, useStore, type SessionLog } from '../store'
@@ -44,7 +44,7 @@ export function Finish({
   const currentWeek = useStore((s) => s.week)
   const sessions = useStore((s) => s.sessions)
   const freezes = useStore((s) => s.freezes)
-  const path = useStore((s) => s.program) ?? log.program
+  const path = useStore((s) => s.program) ?? (log.program === 'custom' ? 'fullbody' : log.program)
   // Did this workout light the calendar week's streak (the week just reached the path's workouts)?
   // Worked out once, when the screen opens.
   const [streakUp] = useState(() => {
@@ -85,7 +85,7 @@ export function Finish({
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const weekTotal = PROGRAMS[log.program].weeks[log.week - 1].length
+  const weekTotal = log.program === 'custom' ? 0 : PROGRAMS[log.program].weeks[log.week - 1].length
   hasPr.current = prs.length > 0
 
   // schedule once per mount; no "already played" guard — that plus the cleanup's clearTimeout meant any
@@ -150,8 +150,8 @@ export function Finish({
           <div className="muted" style={{ marginTop: 6, fontSize: 15 }}>
             {weekDone
               ? log.week >= TOTAL_WEEKS
-                ? `All ${TOTAL_WEEKS} weeks done · ${PROGRAMS[log.program].name}`
-                : PROGRAMS[log.program].name
+                ? `All ${TOTAL_WEEKS} weeks done · ${routineName(log.program)}`
+                : routineName(log.program)
               : workout.title}
           </div>
         </motion.div>
@@ -213,7 +213,7 @@ export function Finish({
                 sfx.next()
                 // after the last week there is no next one: stay on it and do its workouts again
                 if (canAdvance) actions.setWeek(log.week + 1)
-                else actions.keepTraining(log.program)
+                else if (log.program !== 'custom') actions.keepTraining(log.program)
                 leave(nav.home)
               }}
             >
@@ -228,7 +228,7 @@ export function Finish({
             Done
           </Btn>
         )}
-        <Btn className="btn btn-ghost btn-block" onClick={() => leave(() => nav.replace({ name: 'progress', program: log.program, tab: 'exercises', group: workout.title }))}>
+        <Btn className="btn btn-ghost btn-block" onClick={() => leave(() => nav.replace({ name: 'progress', program: log.program === 'custom' ? path : log.program, tab: 'exercises', group: workout.title }))}>
           View progress
         </Btn>
       </motion.div>

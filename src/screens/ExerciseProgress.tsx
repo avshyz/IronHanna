@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import type { Nav } from '../App'
-import { metaFor, prettyName, PROGRAMS, type ProgramId } from '../data'
+import { metaFor, prettyName, routineName, type ProgramId } from '../data'
 import { LineChart } from '../components/Charts'
 import { EquipIcon } from '../components/Icons'
 import { Screen } from '../components/UI'
@@ -41,7 +41,7 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
         <div style={{ minWidth: 0 }}>
           <h1 className="display h2">{prettyName(exercise)}</h1>
           <div className="footnote" style={{ marginTop: 2 }}>
-            {multiPath ? 'All routines' : PROGRAMS[entries[0]?.program ?? program].name} · {meta.muscles.join(', ')}
+            {multiPath ? 'All routines' : routineName(entries[0]?.program ?? program)} · {meta.muscles.join(', ')}
           </div>
         </div>
       </div>
@@ -78,7 +78,7 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
                     <b>
                       {fmtWeight(e.weight)} {unit}
                     </b>{' '}
-                    · {fmtDate(e.t)} · W{e.week}{multiPath ? ` · ${PROGRAMS[e.program].name}` : ''}
+                    · {fmtDate(e.t)} · W{e.week}{multiPath ? ` · ${routineName(e.program)}` : ''}
                   </>
                 ),
               }))}
@@ -100,7 +100,7 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
               <div className="cell">
                 <div className="grow">
                   <div className="cell-title" style={{ fontSize: 16 }}>
-                    {fmtDate(e.t)} <span className="muted">· Week {e.week}{multiPath ? ` · ${PROGRAMS[e.program].name}` : ''}</span>
+                    {fmtDate(e.t)} <span className="muted">· Week {e.week}{multiPath ? ` · ${routineName(e.program)}` : ''}</span>
                   </div>
                   <div className="cell-sub">
                     {e.sets} sets × {e.reps}

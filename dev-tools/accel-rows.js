@@ -84,6 +84,32 @@ export const rows = [
     },
   },
   {
+    id: 'css-transition-pseudo',
+    label: 'CSS transition, transform + opacity on a ::after (the workout name’s underline drawing in)',
+    expect: 'gpu',
+    run: (box) => {
+      const style = document.createElement('style')
+      style.textContent = `.box.accel-pseudo { background: transparent; }
+        .box.accel-pseudo::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: #d4ff3a; opacity: 0.6; transition: transform ${D}ms ${cubic}, opacity ${D}ms ${cubic}; }
+        .box.accel-pseudo.go::after { transform: ${to}; opacity: 1; }`
+      document.head.append(style)
+      box.classList.add('accel-pseudo')
+      box.getBoundingClientRect()
+      box.classList.add('go')
+    },
+  },
+  {
+    id: 'css-keyframes-opacity-forwards',
+    label: 'CSS @keyframes, transform + opacity, to-only, forwards (a filter chip leaving the row)',
+    expect: 'gpu',
+    run: (box) => {
+      const style = document.createElement('style')
+      style.textContent = `@keyframes accel-leave { to { transform: ${to} scale(0.6); opacity: 0.4; } }`
+      document.head.append(style)
+      box.style.animation = `accel-leave ${D}ms ${cubic} forwards`
+    },
+  },
+  {
     id: 'css-keyframes-rotate-infinite',
     label: 'CSS @keyframes, rotate, infinite, cubic-bezier (the logo’s signing-in spinner)',
     expect: 'gpu',

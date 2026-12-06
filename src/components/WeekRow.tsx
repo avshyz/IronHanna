@@ -1,11 +1,11 @@
-import { estimateMinutes, type ProgramId, type Workout } from '../data'
-import { getState, plannedWorkout, routineChanges, type SessionLog } from '../store'
+import { estimateMinutes, movesOf, type RoutineId, type Workout } from '../data'
+import { getState, plannedWorkout, routineChanges, type CustomWorkout, type Session, type SessionLog } from '../store'
 import { IconCheck, IconChevron, IconPlay, WorkoutIcon, type BodyFocus } from './Icons'
 
 /** A workout row in an inset list (Home's "This week", the New Workout picker). */
 export type WeekRowData = {
   key: string
-  program: ProgramId
+  program: RoutineId
   day: number
   title: string
   /** routine name, shown when it isn't your path */
@@ -58,11 +58,31 @@ export function WeekRow({ row }: { row: WeekRowData }) {
 }
 
 /** "7 exercises · ~50 min" */
-export const workoutSize = (w: Workout) => `${w.exercises.length} exercises · ~${estimateMinutes(w)} min`
+export const workoutSize = (w: Workout) => `${w.exercises.length} exercise${w.exercises.length === 1 ? '' : 's'} · ~${estimateMinutes(w)} min`
 
 /** "8 exercises · ~55 min", then "· Done" — or "· edited" when you've changed this workout */
-export function plannedSub(program: ProgramId, week: number, day: number, done = false) {
+export function plannedSub(program: RoutineId, week: number, day: number, done = false) {
   const w = plannedWorkout(program, week, day, getState())
   const edited = !!routineChanges(program, day).summary
   return `${workoutSize(w)}${done ? ' · Done' : edited ? ' · edited' : ''}`
+}
+
+/** the row of a workout you built (All workouts' "Your workouts", and after this week's workouts on Home) */
+export function customWorkoutRow(c: CustomWorkout, week: number, session: Session | null): WeekRowData {
+  const active = !!session && session.program === 'custom' && session.day === c.id
+  return {
+    key: `custom-${c.id}`,
+    program: 'custom',
+    day: c.id,
+    title: c.title,
+    state: active ? 'active' : 'todo',
+    sub: active ? 'In progress' : workoutSize(plannedWorkout('custom', week, c.id)),
+    focus: customFocus(c.exercises),
+  }
+}
+
+/** the figure on a workout you built: upper or lower body when all its exercises are, otherwise the whole body */
+function customFocus(names: string[]): BodyFocus {
+  const all = (m: 'Upper' | 'Lower') => names.every((n) => movesOf(n).includes(m))
+  return all('Upper') ? 'upper' : all('Lower') ? 'lower' : 'full'
 }
