@@ -204,9 +204,6 @@ export function Finish({
         <Btn className="btn btn-primary btn-block" onClick={() => leave(nav.home)}>
           Done
         </Btn>
-        <Btn className="btn btn-ghost btn-block" onClick={() => leave(() => nav.replace({ name: 'progress', program: log.program, tab: 'exercises', group: workout.title }))}>
-          View progress
-        </Btn>
       </motion.div>
       {afterSplash && streakUp && <StreakSplash from={streakUp.from} to={streakUp.to} onDone={afterSplash} />}
     </Screen>

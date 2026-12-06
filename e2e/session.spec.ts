@@ -1036,13 +1036,14 @@ test.describe('finishing', () => {
     await expect(page.getByText('1/4')).toBeVisible()
   })
 
-  test('the workout that completes the week: just Done here, the next week is started from Home', async ({ page }) => {
+  test('the workout that completes the week: just Done here (no next week, no View progress), the next week is started from Home', async ({ page }) => {
     await openWorkout(page, user({ completed: { upperlower: { 1: [1, 2, 3] } }, session: running(allDoneBut(6)) }))
     await finishBtn(page).click()
     await tapIn(topSheet(page), 'Finish Workout')
     await expect(page.getByText('All 4 workouts done!')).toBeVisible()
     await expect(page.getByRole('button', { name: /Start week/i })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Not now' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'View progress' })).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Done', exact: true }).click()
     await atHome(page)
