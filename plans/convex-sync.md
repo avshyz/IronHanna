@@ -42,6 +42,7 @@ The local store stays the source of truth for the UI (every screen keeps reading
 - **Push**: a batch mutation with the dirty records, each with its id, `updatedAt` and `deleted`. The server applies each record last-writer-wins by `updatedAt` and is idempotent (a retried batch changes nothing), then the pushed records go into base.
 - **Pull**: one tiny reactive query, `head`, returns the user's latest server `seq`. When it passes the local cursor, the client calls `pull(since)` (paginated) and applies each change: if the local record is clean, take the server's; if both changed, the newer `updatedAt` wins. Cursor and base advance.
 - **When**: push 1.5s after the last change, at once on `visibilitychange: hidden` / `pagehide`, on reconnect, and on launch. A draft can't go out by accident: sync never sees it.
+- **Only while connected and signed in to Convex** (WebSocket up and `useConvexAuth().isAuthenticated`). The engine never leaves a mutation in Convex's own in-memory queue: what's waiting stays in our outbox until a push is acknowledged. That queue is lost when the app is killed, and its behaviour after a long offline stretch (an auth token that expired meanwhile, the order of replays) isn't something the plan should rely on.
 - Why not Convex's own reactivity for everything: a reactive query over all history re-sends the whole result on every change, and still wouldn't cover offline. `head` + `pull(since)` sends only what changed.
 
 ## Drafts: a layer of the store that isn't saved or synced
