@@ -887,6 +887,33 @@ test.describe('a sheet sliding away', () => {
   })
 })
 
+test.describe('back on Home after finishing', () => {
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } })
+
+  test('the week ring holds the old count for a beat, then fills to the new one', async ({ page }) => {
+    await open(page, user({ session: running(allDoneBut(0)) }))
+    await resumeCard(page).click()
+    await finishBtn(page).click()
+    await topSheet(page).getByRole('button', { name: 'Finish Workout' }).click()
+    await expect(page.getByRole('heading', { name: 'Workout complete' })).toBeVisible()
+    await page.getByRole('button', { name: 'Done', exact: true }).click()
+
+    const ring = page.getByRole('img', { name: '1 of 4 workouts done this week' })
+    // where the fill's end has got to, in degrees clockwise from the top
+    const fillEnd = () =>
+      ring.evaluate((el) => {
+        const m = new DOMMatrix(getComputedStyle(el.querySelector('[data-part="cap"]')!).transform)
+        return Math.round(((Math.atan2(m.b, m.a) * 180) / Math.PI + 360) % 360)
+      })
+    // first the count it showed before the workout, nothing filled yet
+    await expect(ring).toHaveText('0/4')
+    expect(await fillEnd()).toBe(0)
+    // then it fills a quarter of the way round and the count rolls on
+    await expect.poll(fillEnd).toBe(90)
+    await expect(ring).toHaveText('1/4')
+  })
+})
+
 test.describe('finishing', () => {
   test('finishing every exercise: confirm, the Finish screen (with a record), Done → ticked off on Home', async ({ page }) => {
     await openWorkout(
@@ -1007,6 +1034,21 @@ test.describe('finishing', () => {
     await expect(splash).toHaveCount(0, { timeout: 1_500 })
     await atHome(page)
     await expect(page.getByText('1/4')).toBeVisible()
+  })
+
+  test('the workout that completes the week: just Done here, the next week is started from Home', async ({ page }) => {
+    await openWorkout(page, user({ completed: { upperlower: { 1: [1, 2, 3] } }, session: running(allDoneBut(6)) }))
+    await finishBtn(page).click()
+    await tapIn(topSheet(page), 'Finish Workout')
+    await expect(page.getByText('All 4 workouts done!')).toBeVisible()
+    await expect(page.getByRole('button', { name: /Start week/i })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Not now' })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Done', exact: true }).click()
+    await atHome(page)
+    expect((await saved(page)).week).toBe(1)
+    await expect(page.getByText('Week 1 complete')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Start Week 2' })).toBeVisible()
   })
 })
 

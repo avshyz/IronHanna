@@ -1,5 +1,6 @@
 // Motion tokens (after Emil Kowalski's standards + Apple's fluid-interface defaults).
 // Enter/exit: strong ease-out. On-screen movement: ease-in-out. Sheets/pushes: iOS drawer curve.
+import { debug } from './debug'
 export const easeOut = [0.23, 1, 0.32, 1] as const
 export const easeInOut = [0.77, 0, 0.175, 1] as const
 export const easeDrawer = [0.32, 0.72, 0, 1] as const
@@ -60,3 +61,6 @@ export const rowSettle = { duration: 320, easing: easeDrawerCSS } as const
 const unit = (v: number | string) => (typeof v === 'number' ? `${v}px` : v)
 export const tf = (x: number | string = 0, y: number | string = 0, scale = 1, rotate = 0) =>
   `translate3d(${unit(x)}, ${unit(y)}, 0) scale(${scale}) rotate(${rotate}deg)`
+
+/** the user asked for less motion (or ?debug=nomotion): animations jump straight to their end */
+export const reducedMotion = () => debug.noMotion || (typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)

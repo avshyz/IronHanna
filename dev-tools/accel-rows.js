@@ -179,6 +179,28 @@ export const rows = [
     run: (box) => box.animate([{ transform: from, offset: 0 }, { transform: from, offset: 0.15 }, { transform: to }], waapi({ easing: 'linear' })),
   },
   {
+    id: 'waapi-rotate-in-clip',
+    label: 'WAAPI rotate inside an overflow:hidden clip, the wait held in 30 linear keyframes (the week ring’s fill)',
+    expect: 'gpu',
+    run: (box) => {
+      box.parentElement.style.overflow = 'hidden'
+      const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+      const hold = 0.1
+      const n = 30
+      box.animate(
+        [
+          { transform: at(0, ' rotate(0deg)'), offset: 0 },
+          { transform: at(0, ' rotate(0deg)'), offset: hold },
+          ...Array.from({ length: n }, (_, i) => {
+            const p = (i + 1) / n
+            return { transform: at(ease(p) * DIST, ` rotate(${ease(p) * 180}deg)`), offset: hold + (1 - hold) * p }
+          }),
+        ],
+        waapi({ easing: 'linear' }),
+      )
+    },
+  },
+  {
     id: 'waapi-playback-rate',
     label: 'WAAPI with playbackRate changed after it starts (so ?debug=slow stretches durations instead)',
     expect: 'main',

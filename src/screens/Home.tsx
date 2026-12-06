@@ -16,13 +16,14 @@ import { sfx } from '../lib/sound'
 import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
 import { canWakeLock } from '../lib/wakeLock'
-import { easeInOut, easeOut, moveUI, stagger, tf } from '../lib/motion'
+import { easeInOut, easeOut, moveUI, reducedMotion, stagger, tf } from '../lib/motion'
 import { useStartWorkout } from '../lib/useStartWorkout'
 import { SwipeRow } from '../components/SwipeRow'
 import { useRoutineSource, WorkoutSheet, type WorkoutTarget } from '../components/WorkoutSheet'
 import { FreezeSplash } from '../components/FreezeSplash'
 import { plannedSub, WeekRow, type WeekRowData } from '../components/WeekRow'
 import { LogoMark } from '../components/Brand'
+import { WeekRing } from '../components/WeekRing'
 import { weeklyStreak, weekStart } from '../lib/streak'
 
 // the top slot's two cards (running workout ⇄ week/streak) cross-fade in place
@@ -91,6 +92,12 @@ let nudgeDismissed = false
 /** the swipe hint has played since the app opened (it plays once per launch until you've swiped) */
 let swipePeekShown = false
 
+/** what the week ring last showed (which week of which lap, and how many done), so coming back to Home after
+ * a workout it can fill up from there */
+let ringShown: { key: string; done: number } | null = null
+/** coming back to a changed ring: the screen you were on slides away first, then a beat, then it fills */
+const RING_WAIT = 0.75
+
 export function Home({ nav }: { nav: Nav }) {
   const program = useStore(lastProgram)
   const navTrans = useContext(NavCtx)
@@ -146,7 +153,18 @@ export function Home({ nav }: { nav: Nav }) {
   // every workout this week counts — doing one twice too
   const doneCount = program ? weekDoneCount({ completed, sessions, cycleStart }, program, week) : 0
   const weekDone = !!program && doneCount >= days.length
-  const programDone = weekDone && week >= TOTAL_WEEKS
+  // Back on Home with a different count than the ring last showed (you just finished a workout): it shows the
+  // old count for a beat, then fills to the new one — and only then does the card say the week is complete.
+  const ringKey = `${program}:${week}:${program ? (cycleStart[program] ?? 0) : 0}`
+  const [ringFrom] = useState(() =>
+    !firstShow && !reducedMotion() && ringShown?.key === ringKey && ringShown.done !== doneCount ? ringShown.done : null,
+  )
+  const [ringLanded, setRingLanded] = useState(ringFrom == null)
+  useEffect(() => {
+    ringShown = { key: ringKey, done: doneCount }
+  })
+  const shownDone = !!program && (ringLanded ? doneCount : ringFrom!) >= days.length
+  const programDone = shownDone && week >= TOTAL_WEEKS
   // nudge when a week has dragged on: 7+ days since its first workout and still not finished
   const firstThisWeek = cycleSessions.filter((s) => s.program === program && s.week === week).reduce((m, s) => Math.min(m, s.t), Infinity)
   const daysIn = Number.isFinite(firstThisWeek) ? Math.floor((Date.now() - firstThisWeek) / 86_400_000) : 0
@@ -269,25 +287,45 @@ export function Home({ nav }: { nav: Nav }) {
           <motion.div key="week" {...slotSwap} className="card" style={{ padding: 18, overflow: 'hidden' }}>
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.div
-                key={`${week}-${weekDone}`}
+                key={week}
                 initial={{ opacity: 0, transform: 'translate3d(0, 12px, 0)' }}
                 animate={{ opacity: 1, transform: 'translate3d(0, 0px, 0)', transition: { duration: 0.35, ease: easeOut } }}
                 exit={{ opacity: 0, transform: 'translate3d(0, -12px, 0)', transition: { duration: 0.18, ease: easeOut } }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                  <WeekRing done={doneCount} total={days.length} draw={firstShow} />
+                  <WeekRing
+                    done={doneCount}
+                    total={days.length}
+                    from={ringFrom ?? (firstShow ? 0 : undefined)}
+                    delay={ringFrom != null ? RING_WAIT : 0.15}
+                    onLanded={() => setRingLanded(true)}
+                  />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="display h2">
-                      {programDone ? 'Program complete' : weekDone ? `Week ${week} complete` : `Week ${week}`}
+                    {/* "Week 3" turns into "Week 3 complete" in place, once the ring has filled */}
+                    <div className="display h2" style={{ display: 'grid' }}>
+                      <AnimatePresence initial={false}>
+                        <motion.div
+                          key={programDone ? 'program' : shownDone ? 'done' : 'week'}
+                          style={{ gridArea: '1 / 1' }}
+                          initial={{ opacity: 0, transform: 'translate3d(0, 10px, 0)' }}
+                          animate={{ opacity: 1, transform: 'translate3d(0, 0px, 0)', transition: { duration: 0.35, ease: easeOut, delay: 0.08 } }}
+                          exit={{ opacity: 0, transform: 'translate3d(0, -10px, 0)', transition: { duration: 0.18, ease: easeOut } }}
+                        >
+                          {programDone ? 'Program complete' : shownDone ? `Week ${week} complete` : `Week ${week}`}
+                        </motion.div>
+                      </AnimatePresence>
                     </div>
                     <StreakLine streak={streak} />
                   </div>
                 </div>
 
-                {weekDone && !programDone && (
+                {/* the next step opens up under the card once the ring has filled */}
+                <AnimatePresence initial={false}>
+                {shownDone && !programDone && (
+                  <Collapse key="next-week">
+                  <div style={{ paddingTop: 16 }}>
                   <Btn
                     className="btn btn-primary btn-block"
-                    style={{ marginTop: 16 }}
                     hapticKind="success"
                     onClick={(e) => {
                       // a small fanfare for moving up a week: rising run + a pop of confetti from the button
@@ -300,10 +338,13 @@ export function Home({ nav }: { nav: Nav }) {
                   >
                     Start Week {week + 1} <IconNext size={18} />
                   </Btn>
+                  </div>
+                  </Collapse>
                 )}
 
                 {programDone && program && (
-                  <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+                  <Collapse key="program-done">
+                  <div style={{ display: 'flex', gap: 8, paddingTop: 16 }}>
                     <Btn
                       className="btn btn-primary grow"
                       hapticKind="success"
@@ -319,8 +360,9 @@ export function Home({ nav }: { nav: Nav }) {
                       Switch path
                     </Btn>
                   </div>
+                  </Collapse>
                 )}
-
+                </AnimatePresence>
               </motion.div>
             </AnimatePresence>
           </motion.div>
@@ -662,37 +704,6 @@ function ActionTile({ icon, title, sub, onClick }: { icon: React.ReactNode; titl
         <span style={{ display: 'block', fontSize: 13, opacity: 0.65, marginTop: 2 }}>{sub}</span>
       </span>
     </Btn>
-  )
-}
-
-function WeekRing({ done, total, draw }: { done: number; total: number; draw: boolean }) {
-  const r = 26
-  const c = 2 * Math.PI * r
-  const frac = total ? Math.min(1, done / total) : 0
-  return (
-    <div style={{ position: 'relative', width: 68, height: 68, flex: 'none' }}>
-      <svg viewBox="0 0 64 64" width="68" height="68" style={{ transform: 'rotate(-90deg)' }}>
-        <circle cx="32" cy="32" r={r} fill="none" stroke="var(--accent-soft)" strokeWidth="7" />
-        {frac > 0 && (
-          <motion.circle
-            cx="32"
-            cy="32"
-            r={r}
-            fill="none"
-            stroke="var(--accent)"
-            strokeWidth="7"
-            strokeLinecap="round"
-            strokeDasharray={c}
-            initial={draw ? { strokeDashoffset: c } : false}
-            animate={{ strokeDashoffset: c * (1 - frac) }}
-            transition={{ duration: 0.5, ease: easeOut, delay: draw ? 0.15 : 0 }}
-          />
-        )}
-      </svg>
-      <div className="num" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontSize: 17 }}>
-        {done}/{total}
-      </div>
-    </div>
   )
 }
 

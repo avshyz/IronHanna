@@ -4,7 +4,7 @@ import type { Nav } from '../App'
 import { prettyName, PROGRAMS, TOTAL_WEEKS } from '../data'
 import { Btn, Confetti, Screen } from '../components/UI'
 import { StreakSplash } from '../components/StreakSplash'
-import { actions, programWorkout, useStore, type SessionLog } from '../store'
+import { programWorkout, useStore, type SessionLog } from '../store'
 import { fmtWeight } from '../lib/format'
 import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
@@ -116,9 +116,6 @@ export function Finish({
     }
   }, [])
 
-  const isLastWeek = log.week >= TOTAL_WEEKS
-  const canAdvance = weekDone && !isLastWeek && currentWeek === log.week
-
   return (
     <Screen modal still title="">
       {burst != null && <Confetti originY={burst} />}
@@ -203,31 +200,10 @@ export function Finish({
         animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }}
         transition={{ duration: 0.4, ease: easeOut, delay: weekDone ? 1.3 : ARRIVED + 0.5 }}
       >
-        {/* finishing a week: the next step is the main action, side by side with "not now" */}
-        {canAdvance || (isLastWeek && weekDone && currentWeek === log.week) ? (
-          <div style={{ display: 'flex', gap: 8 }}>
-            <Btn
-              className="btn btn-primary grow"
-              hapticKind="heavy"
-              onClick={() => {
-                sfx.next()
-                // after the last week there is no next one: stay on it and do its workouts again
-                if (canAdvance) actions.setWeek(log.week + 1)
-                else actions.keepTraining(log.program)
-                leave(nav.home)
-              }}
-            >
-              {canAdvance ? `Start week ${log.week + 1}` : 'Keep training'}
-            </Btn>
-            <Btn className="btn btn-secondary grow" onClick={() => leave(nav.home)}>
-              Not now
-            </Btn>
-          </div>
-        ) : (
-          <Btn className="btn btn-primary btn-block" onClick={() => leave(nav.home)}>
-            Done
-          </Btn>
-        )}
+        {/* moving on to the next week happens on Home, once its ring has filled */}
+        <Btn className="btn btn-primary btn-block" onClick={() => leave(nav.home)}>
+          Done
+        </Btn>
         <Btn className="btn btn-ghost btn-block" onClick={() => leave(() => nav.replace({ name: 'progress', program: log.program, tab: 'exercises', group: workout.title }))}>
           View progress
         </Btn>
