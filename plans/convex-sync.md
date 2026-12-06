@@ -1,15 +1,26 @@
 # Plan: sync each user's data to Convex (offline-first)
 
-Branch: `claude/charming-brahmagupta-45e6fa`. **Status: plan only, nothing built.** Accounts are Clerk's (`src/lib/account.ts`); the data moves to Convex, per Clerk user. The app must keep working with no signal (a gym), and must say when it's offline, when it's syncing, and when a sync went through.
+Branch: `claude/charming-brahmagupta-45e6fa`. **Status: plan only, nothing built. Open questions answered (see Decided).** Accounts are Clerk's (`src/lib/account.ts`); the data moves to Convex, per Clerk user. The app must keep working with no signal (a gym), and must say when it's offline, when it's syncing, and when a sync went through.
+
+## Decided
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | Drafts in drawers | A draft layer of the store: in memory only, never persisted, never synced. Done commits it; any other close drops it. (See Drafts.) |
+| 2 | Units | Every weight is stored as entered, with its unit. Switching unit converts on screen only. (See Units.) |
+| 3 | Old logs of a renamed workout | The workout's **current** name. Deleted: **"Your workout"**. No name snapshot. |
+| 4 | A workout in progress on another device | **No.** It stays on the device it was started on. |
+| 5 | Sign out | **Clear** the phone's copy once everything is synced. |
+| 6 | Where the status pill sits | **Next to the logo**, on Home's title row. |
 
 ## What the code does today (and why it matters for sync)
 
 | Fact | Where | Consequence |
 |---|---|---|
 | All data is one JSON blob in localStorage (`ironhanna:v1`), no record ids, no timestamps | `store.ts` `KEY`, `setState` | Nothing to diff or merge by. Records need ids and `updatedAt`. |
-| Drawers write their draft into the store live, and put the old values back on cancel | `WorkoutSheet.tsx:95, 770, 819`, `Session.tsx:238` (`restoreWeights`, `restoreRoutine`, `restoreCustom`, `restoreSessionEdit`) | A sync that pushes on every `setState` would push drafts (rule 2: a draft isn't committed). Sync must wait while a draft is open. |
+| Drawers write their draft into the store live, and put the old values back on cancel | `WorkoutSheet.tsx:95, 770, 819`, `Session.tsx:238` (`restoreWeights`, `restoreRoutine`, `restoreCustom`, `restoreSessionEdit`) | Drafts are persisted (an app killed mid-draft keeps it) and would be synced (rule 2: a draft isn't committed). Drafts move to a layer of their own. |
 | Switching kg ⇄ lb rewrites **every** history weight and every session's volume, rounded | `store.ts:383` `setUnit` | Lossy (back and forth drifts), and on two devices it would rewrite all history each time. Weights must keep the unit they were entered in. |
-| A logged workout's name is looked up live: `programWorkout(log).title` | `Progress.tsx:129`, `Finish.tsx:64`, `ConfirmSheet.tsx:77` | Rename a workout you built → old logs show the new name. Delete it → they show "Your workout". The program's own titles change if `program.json` changes. |
+| A logged workout's name is looked up live: `programWorkout(log).title` | `Progress.tsx:129`, `Finish.tsx:64`, `ConfirmSheet.tsx:77` | Rename a workout you built → old logs show the new name; delete it → "Your workout". That's the behaviour we want (Decided 3); sync must keep it working across devices. |
 | An exercise's display name is its id everywhere (`weights`, `pins`, `tweaks`, `history.ex`) | `store.ts` | Renaming an exercise in the catalog would split its history and orphan its weight. |
 | Workouts you built get `id = Date.now()` | `store.ts` `createCustom` | Unique enough across devices (same millisecond only). Keep. |
 | Offline, Clerk's script never loads; the device only remembers "was signed in" (`'1'`) | `account.ts` `SIGNED_IN_KEY` | Opened offline, the app doesn't know **which** user it is. Needed to pick the right local data. |
@@ -27,11 +38,29 @@ The local store stays the source of truth for the UI (every screen keeps reading
                   apply ◄── pull changes since cursor ◄── head (reactive: latest seq)
 ```
 
-- **current**: the store as today. **base**: the last state known to match the server (persisted next to it). **Dirty** = records where current ≠ base. Diffing at push time (not logging every `setState`) means a draft that was cancelled leaves no diff at all, and ten wheel ticks become one push.
+- **current**: the store's saved data (never the draft layer, see Drafts). **base**: the last state known to match the server (persisted next to it). **Dirty** = records where current ≠ base. Diffing at push time (not logging every `setState`) means ten wheel ticks become one push.
 - **Push**: a batch mutation with the dirty records, each with its id, `updatedAt` and `deleted`. The server applies each record last-writer-wins by `updatedAt` and is idempotent (a retried batch changes nothing), then the pushed records go into base.
 - **Pull**: one tiny reactive query, `head`, returns the user's latest server `seq`. When it passes the local cursor, the client calls `pull(since)` (paginated) and applies each change: if the local record is clean, take the server's; if both changed, the newer `updatedAt` wins. Cursor and base advance.
-- **When**: push 1.5s after the last change, at once on `visibilitychange: hidden` / `pagehide`, on reconnect, and on launch. **Never while a drawer holds a draft**: `sync.hold()` / `release()` around a draft (the drawers that call `restore*` today), so a draft only goes out once Done commits it.
+- **When**: push 1.5s after the last change, at once on `visibilitychange: hidden` / `pagehide`, on reconnect, and on launch. A draft can't go out by accident: sync never sees it.
 - Why not Convex's own reactivity for everything: a reactive query over all history re-sends the whole result on every change, and still wouldn't cover offline. `head` + `pull(since)` sends only what changed.
+
+## Drafts: a layer of the store that isn't saved or synced
+
+```ts
+let saved: State                        // persisted to localStorage, synced
+let draft: Partial<Drafted> | null      // in memory only
+// what getState() / useStore() return: the draft over the saved data
+let view = draft ? { ...saved, ...draft } : saved
+type Drafted = Pick<State, 'weights' | 'routines' | 'pins' | 'tweaks' | 'custom' | 'session'>
+```
+
+- `drafts.begin(keys)`: a drawer opens a draft of the slices it edits. While it's open, `setState` sends those keys to the draft and every other key (a hint learned, the rest timer's sound setting) to the saved data.
+- Every screen and helper (`plannedWorkout`, `tweaked`, `routineChanges`…) reads the view, so they show the draft without knowing about it: the actions stay as they are.
+- `drafts.commit()` (Done, Save, "every workout" / "just today"): the draft goes into the saved data in one `setState`, so one persist and one sync diff.
+- `drafts.discard()` (swipe down, tap outside, Escape, the app killed): the draft is dropped. Nothing to restore: `restoreWeights`, `restoreRoutine`, `restoreCustom`, `restoreSessionEdit` and their snapshots go (`WorkoutSheet.tsx:95, 770, 819`, `Session.tsx:238`).
+- Drawers inside a drawer (an exercise's sheet inside a workout's): drafts nest; the inner Done commits into the outer draft, and only the outermost Done reaches the saved data.
+- Change from today: an app killed mid-draft loses the draft (today it's persisted). That is rule 2.
+- CLAUDE.md rule 2 gets a line pointing at `drafts`.
 
 ## What syncs, and how it merges
 
@@ -51,23 +80,24 @@ The local store stays the source of truth for the UI (every screen keeps reading
 | Ticked-off days | `completed` | **not synced**: derived from sessions since `cycleStart` (+ the old marks that have no session log, imported once) | — |
 | Hints learned | `swipeLearned`, `wheelLearned`, `drawerSwipeLearned` | profile field | `true` wins |
 | Sound, keep screen on | `sound`, `keepAwake` | **not synced** (this device's) | — |
-| A workout in progress | `session` | **not synced** in v1 (this device's); its lifts sync as they're logged | — |
+| A workout in progress | `session` | **not synced** (this device's, Decided 4). Its lifts are held back and go up with its session when it's finished, so no other device sees half a workout | — |
 
 Ids: new records get their id where they're made; existing ones get **deterministic** ids from what already identifies them (a lift: `sid|ex`, a session: `startedAt ?? t`), so a first upload that's interrupted and retried can't duplicate anything, and re-completing an exercise in a workout updates its lift instead of adding one (which is what `completeExercise` does locally today).
 
 ## History that survives renames and deletes
 
-1. **A session keeps a snapshot of what it was**: `title` (the workout's name when you finished it), plus `ref` (`{ routine, day }`, or the custom workout's id). Lifts already carry their own exercise, sets, reps and weight.
-2. **Display rule**: a log shows its workout's *current* name while that workout exists (rename → old logs follow, and stay grouped together), and its snapshot `title` once it's deleted. One function, `logTitle(log)`, replaces `programWorkout(log).title` in Progress, Finish and ConfirmSheet. (Alternative: always the name at the time. See Open questions.)
-3. **Deleting a workout you built is a tombstone** (`deletedAt`), locally and on the server: its logs keep a target, and an undo (`restoreCustom`) is just clearing it.
-4. **Exercise ids are frozen**: today's names (`'BACK SQUAT'`) stay the ids forever. If the catalog ever renames one, it gets a display `label` in `data/index.ts`, and an `ALIASES` map sends an old id to its new one, so history, weights and pins from before still join up. Lifts also keep the name as logged.
-5. Migration fills `title` on existing sessions from today's lookup (for custom workouts already deleted, it stays "Your workout": nothing better exists).
+1. **Logs point at their workout by id, never by name**: a session keeps `{ program, day }` (for one you built, `day` is its id), as today. Lifts carry their own exercise, sets, reps and weight.
+2. **Display rule (Decided 3)**: a log shows its workout's **current** name, so a rename carries over to old logs, and they stay grouped together. If the workout is deleted: **"Your workout"**. One function, `logTitle(log)`, used by Progress, Finish and ConfirmSheet in place of `programWorkout(log).title`. A rename on another device reaches old logs here as soon as it syncs.
+3. **Deleting a workout you built is a tombstone** (`deletedAt`), locally and on the server, so the delete reaches every device and a log never points at an id that could be reused. Undo is clearing it.
+4. **Exercise ids are frozen**: today's names (`'BACK SQUAT'`) stay the ids forever. If the catalog ever renames one, it gets a display `label` in `data/index.ts`, and an `ALIASES` map sends an old id to its new one, so history, weights and pins from before still join up.
+5. A log whose workout or exercise is unknown on this device (made by a newer app version) still shows, as "Your workout" / its id, and is never dropped.
 
-## Units
+## Units (Decided 2)
 
-- Every stored weight keeps its unit: lifts get `wu: 'kg' | 'lb'`, sessions keep their volume's unit, working weights become `{ value, unit }`. Migration stamps the current `unit` on all of them (today everything is in it, since `setUnit` converts all).
-- `unit` becomes a display setting: switching converts on screen (lifts: 1 decimal; working weights: to the plate step, 2.5 kg / 5 lb, as now) and writes nothing else. A weight you then set is stored in the unit you set it in.
-- Graphs and PRs convert to the display unit before comparing.
+- **Every weight is stored as it was entered, with its unit, and never rewritten**: a lift is `weight` + `wu: 'kg' | 'lb'` (`unit` is taken: it's reps ⇄ sec), a session's volume is `volume` + `volumeUnit`, a working weight is `{ value, unit }`. Migration stamps today's `unit` on all of them (today everything is in it, since `setUnit` converts all).
+- `unit` becomes a display setting, synced: switching converts on screen (lifts: 1 decimal; working weights: to the plate step, 2.5 kg / 5 lb, as now) and writes nothing else. kg → lb → kg shows exactly the numbers you started with.
+- A weight you set is stored in the unit on screen at that moment. Set 100 kg on the phone, switch the iPad to lb: the iPad shows 220 lb, the record still says 100 kg.
+- Graphs, PRs and volume convert to the display unit before comparing or adding up, so a history that mixes kg and lb still lines up.
 
 ## Server (Convex)
 
@@ -87,13 +117,16 @@ Ids: new records get their id where they're made; existing ones get **determinis
 - **Existing users** (data from before accounts): the first account that signs in on the device claims `ironhanna:v1` (migrated to v2: ids, units, titles) and uploads it.
 - **New device**: after sign-in, the logo keeps spinning (App's `arriving` / `settling`) until the first pull has landed, then Home, or onboarding if the server has nothing. Otherwise someone with data gets onboarding.
 - **Both sides have data** (two phones used before accounts): history is merged (union); for settings, the server's value wins where both have one.
-- **Sign out**: if changes are still waiting, a confirm sheet first ("3 changes haven't synced. Sign out and lose them?"). Once everything is synced, the user's local copy is cleared (the server has it).
+- **Sign out (Decided 5)**: Sign Out first pushes whatever is waiting. Online and synced: the user's local copy (store, base, cursor) is cleared, then the sign-in screen. Changes still waiting (offline, or the push failed): a confirm sheet first, "3 changes haven't synced. Sign out and lose them?", with Stay signed in as the safe choice. A workout in progress is one of those changes: signing out drops it.
 - **Another account signs in on the device**: it gets its own store; nothing of the previous user's is merged in.
 - **Opened offline, back online later**: Clerk has to load before Convex gets a token. Spike: does `@clerk/react` retry its script when the network returns? If not, retry it on `online` ourselves.
 
 ## Sync status UI
 
-One element, `SyncPill`, top centre under the status bar, outside the app's frame (like `UpdateToast`, so it doesn't recede behind a page sheet). Its icon and word morph between states (`MorphLabel`, rule 5); it comes and goes with a scale and fade (rule 3).
+One element, `SyncPill`, **next to the logo** on Home's title row (Decided 6): logo, "IronHanna", the pill, then Settings on the right. A new `titleBadge` slot in `Screen` (`UI.tsx`, beside `titleIcon` / `titleAccessory`). Its icon and word morph between states (`MorphLabel`, rule 5); it comes and goes with a scale and fade, and the title row makes room for it smoothly (rule 3). Centre the word on the icon by its capitals (rule 8).
+
+- It's on Home only. Sync keeps running on every other screen; what happened there is shown when you're back on Home: you finish a workout offline, the signal returns during Finish, and Home shows Syncing → Synced once, not a sync you already missed.
+- Scrolled down, the pill goes up with the large title; it doesn't move into the small nav bar.
 
 | State | When | Looks |
 |---|---|---|
@@ -111,28 +144,22 @@ One element, `SyncPill`, top centre under the status bar, outside the app's fram
 ## Tests
 
 - **Merge logic** (`src/sync/merge.ts`, pure): Playwright tests that need no browser: LWW, tombstones, drafts held, both-changed conflicts, interrupted first upload, unit migration.
-- **E2E** (`VITE_FAKE_SYNC=1`, next to `VITE_FAKE_AUTH`): a fake server in the page that a spec can seed, read, slow down or fail. Flows: offline → Offline pill → log a workout → online → Syncing → Synced → the fake server has it; a new device downloads history before Home; rename and delete a workout you built, and its old logs keep their name; a cancelled drawer pushes nothing; kg ⇄ lb leaves history untouched; sign out with changes waiting asks first.
+- **E2E** (`VITE_FAKE_SYNC=1`, next to `VITE_FAKE_AUTH`): a fake server in the page that a spec can seed, read, slow down or fail. Flows: offline → Offline pill by the logo → log a workout → online → Syncing → Synced → the fake server has it; a workout in progress isn't on the server until it's finished; a new device downloads history before Home; rename a workout you built and its old logs show the new name, delete it and they say "Your workout"; a cancelled drawer leaves the saved store and the server untouched, and a reload mid-draft drops the draft; kg → lb → kg leaves every stored weight as entered; sign out when synced clears the phone, with changes waiting asks first.
 - **Server**: `convex-test` for `push` / `pull` (auth required, LWW, idempotent retry, `upgrade`).
 - `npm run test:pwa`: the built app still opens offline with the Convex client in it.
 
 ## Steps (each one a PR that works on its own)
 
-1. **Local model v2, no network**: ids, `updatedAt`, tombstones, units kept with weights, session title snapshot, `logTitle`, `completed` derived; migration from v1. The app behaves as before, except unit switching and history names.
-2. **Per-user local data**: `last-user`, the v1 claim, sign-out clearing.
-3. **Convex backend**: schema, auth, `head` / `pull` / `push`, deploy in CI.
-4. **Sync engine**: base / diff / push / pull / hold, fake transport, merge tests.
-5. **First sync**: upload for existing users, download-before-Home for new devices.
-6. **Sync status**: `SyncPill`, the Settings line, the sign-out confirm, accel rows.
-
-## Open questions
-
-1. **Old logs of a renamed workout**: the current name (recommended above), or the name it had that day?
-2. **A workout in progress on another device**: v1 keeps it on the device it was started on. Should starting a workout on the iPad and finishing on the phone work later?
-3. **Sign out**: clear the local copy once synced (recommended: the phone may be shared), or keep it like today?
-4. **Where the pill sits**: top centre on every screen (recommended, it's the only place a workout screen and Home share), or only in Home's header?
+1. **Draft layer**: `drafts.begin / commit / discard`, the drawers moved onto it, the `restore*` actions removed. Useful on its own (rule 2 gets stricter); no sync yet.
+2. **Local model v2, no network**: ids, `updatedAt`, tombstones, weights stored with their unit, `logTitle`, `completed` derived; migration from v1. The app behaves as before, except that switching units no longer rewrites anything.
+3. **Per-user local data**: `last-user`, the v1 claim, sign-out clearing.
+4. **Convex backend**: schema, auth, `head` / `pull` / `push`, deploy in CI.
+5. **Sync engine**: base / diff / push / pull, a running workout's lifts held back, fake transport, merge tests.
+6. **First sync**: upload for existing users, download-before-Home for new devices.
+7. **Sync status**: `SyncPill` by the logo, the Settings line, the sign-out confirm, accel rows.
 
 ## Risks / spikes
 
-- Clerk offline: does it come back by itself when the network returns (see Accounts)? Check in the simulator before step 2.
+- Clerk offline: does it come back by itself when the network returns (see Accounts)? Check in the simulator before step 3.
 - localStorage size: base doubles the data, about 300 KB a year of training each. Fine for years; IndexedDB later if needed.
 - Device clocks decide LWW. A phone with a wrong clock can win wrongly; acceptable for one person's devices.
