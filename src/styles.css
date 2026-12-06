@@ -411,12 +411,19 @@ button.cell:active { background: var(--surface-3); transition: none; }
 /* the sliding pill sits on top of the chips and carries its own dark copy of the labels (see ChipTabs) */
 .chip-tab-pill { position: absolute; left: 0; top: 0; height: 34px; border-radius: 999px; background: var(--accent); pointer-events: none; overflow: hidden; }
 .chip-tab-ink { position: absolute; left: 0; top: 0; height: 34px; }
-.chip-tab-ink > span { position: absolute; top: 0; height: 34px; display: grid; place-items: center; color: var(--accent-ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.chip-tab-ink > span { position: absolute; left: 0; top: 0; height: 34px; display: grid; place-items: center; color: var(--accent-ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
 .chip-tab-label { display: inline-block; transition: transform 0.12s var(--ease-out); }
 /* press: scale the label only — scaling the chip would trap the shared pill in a stacking context */
 .chip-tab:active .chip-tab-label { transform: scale(0.95); }
 /* in a sheet the chips sit on the sheet's own colour: lift them one step */
 .sheet .chip-tab { background: var(--surface-2); }
+/* a chip that's gone from the row: fades out where it was while the others close up (see ChipTabs) */
+.chip-tab.leaving { position: absolute; top: 0; display: grid; place-items: center; padding: 0; pointer-events: none; animation: chip-leave 0.2s var(--ease-out) forwards; }
+@keyframes chip-leave { to { opacity: 0; transform: scale(0.6); } }
+/* a second, smaller row of filters (the exercise picker's Push / Pull / Upper / Lower, over its body parts) */
+.chip-tabs.compact .chip-tab, .chip-tabs.compact .chip-tab-pill, .chip-tabs.compact .chip-tab-ink, .chip-tabs.compact .chip-tab-ink > span { height: 28px; }
+.chip-tabs.compact .chip-tab { padding: 0 12px; }
+.chip-tabs.compact .chip-tab, .chip-tabs.compact .chip-tab-ink > span { font-size: 13px; }
 
 /* collapsible list section (iOS disclosure) */
 .disclosure {
@@ -989,7 +996,14 @@ button.cell:active { background: var(--surface-3); transition: none; }
 .grip { flex: none; width: 44px; align-self: stretch; display: grid; place-items: center; color: var(--dim); touch-action: none; cursor: grab; }
 .reorder-row.lifted .grip { color: var(--text); cursor: grabbing; }
 .row-action { flex: none; width: 36px; height: 36px; border-radius: 99px; display: grid; place-items: center; }
-/* the drawer's buttons: the main one (Start …, Finish Workout Now) and, while editing, Add Exercise | Done. The main
+/* a picker row's icon: its equipment, or — once that exercise is in the workout — a check on a lime tile, like a
+   done workout's (tap again to take it out). The two cross over, the check with a little pop: transform and opacity */
+.pick-icon { position: relative; }
+.pick-icon > span { grid-area: 1 / 1; display: grid; place-items: center; transition: transform 0.3s var(--ease-pop), opacity 0.2s var(--ease-out); }
+.pick-icon-check { position: absolute; inset: 0; border-radius: inherit; background: var(--accent); color: var(--accent-ink); transform: scale(0.6); opacity: 0; }
+.pick-row.on .pick-icon-check { transform: scale(1); opacity: 1; }
+.pick-row.on .pick-icon-equip { transform: scale(0.6); opacity: 0; }
+/* the drawer's buttons: the main one (Start …, Finish Workout Now) and, while editing, Modify | Done. The main
    button is the right half; while viewing, its pill also reaches across the left half — a piece that slides in under
    it as editing starts — and its label, spanning the row, slides onto the right half and turns into Done. The pill's
    colours are opaque, so where its two pieces overlap nothing shows. Transform and opacity only. */
@@ -1039,7 +1053,7 @@ button.cell:active { background: var(--surface-3); transition: none; }
 /* --------------------------------------------------------------- the workout drawer: view ⇄ edit */
 /* a page sheet: title and buttons stay, the list between them scrolls */
 .workout-sheet { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.workout-sheet-list { padding-top: 16px; padding-bottom: 4px; }
+.workout-sheet-list { position: relative; padding-top: 16px; padding-bottom: 4px; }
 /* a workout's row: its content and, behind a swipe while editing, its actions; the grip stays put beside them */
 .swipe-row.sheet-swipe { flex: 1; min-width: 0; align-self: stretch; background: transparent; }
 .sheet-swipe .swipe-scroll { height: 100%; }
@@ -1049,6 +1063,23 @@ button.cell:active { background: var(--surface-3); transition: none; }
 /* (a hair apart from the row, so no sliver of them shows at its edge when the row's width isn't a whole pixel) */
 .sheet-swipe .swipe-actions.trailing { margin-left: 1px; }
 .workout-sheet .sheet-title { margin-bottom: 0; }
+/* a workout you built: its name is a field — plain text while viewing; editing, an underline draws in under it */
+.title-field { position: relative; flex: 1; min-width: 0; display: block; }
+.title-input { display: block; width: 100%; padding: 0 0 2px; border: 0; outline: 0; background: transparent; color: var(--text); font-family: inherit; border-radius: 0; }
+.title-input[readonly] { pointer-events: none; }
+.title-field::after { content: ''; position: absolute; left: 4px; right: 4px; bottom: -3px; height: 2px; border-radius: 1px; background: var(--accent); transform: scaleX(0); transform-origin: 0 50%; opacity: 0; transition: transform 0.3s var(--ease-out), opacity 0.2s var(--ease-out); }
+.editing .title-field::after { transform: scaleX(1); opacity: 0.5; }
+.editing .title-field:focus-within::after { opacity: 1; }
+/* a workout with nothing in it yet */
+/* laid over the list's whole space, its message in the middle */
+.workout-empty-box { position: absolute; inset: 0; display: grid; place-items: center; }
+.workout-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 0 24px 24px; }
+.workout-empty-icon { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; margin-bottom: 6px; background: var(--accent-soft); color: var(--accent); }
+.workout-empty-title { font-size: 17px; font-weight: 600; }
+.workout-empty .footnote { max-width: 270px; }
+.workout-empty-add { margin-top: 14px; padding: 0 20px; }
+/* All workouts: start a workout of your own, at the bottom */
+.add-own { margin-top: 22px; }
 .workout-sheet-sub { position: relative; margin: 2px 4px 0; min-height: 18px; }
 .edit-pill { min-height: 32px; height: 32px; padding: 0 12px; border-radius: 99px; font-size: 14px; gap: 5px; margin-top: 6px; }
 /* the video button and the grip share a slot and morph into each other (transform + opacity only) */

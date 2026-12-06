@@ -221,7 +221,7 @@ export function SessionScreen({
 
   const overview: WorkoutSource = {
     title: workout.title,
-    info: `${ses.status.filter((st) => st === 'done').length} of ${n} done · Week ${ses.week}`,
+    info: `${ses.status.filter((st) => st === 'done').length} of ${n} done${ses.program === 'custom' ? '' : ` · Week ${ses.week}`}`,
     rows: list.map((e, i) => ({ ex: { ...exAt(i), name: e.name }, plan: e, name: exAt(i).name, added: addedAt(i), swapped: exAt(i).name !== e.name, status: ses.status[i], current: i === idx })),
     summary: todaySummary,
     resetAll: actions.resetSession,
@@ -256,7 +256,7 @@ export function SessionScreen({
   return (
     <Screen
       modal
-      title={`${workout.title} · Week ${ses.week}`}
+      title={ses.program === 'custom' ? workout.title : `${workout.title} · Week ${ses.week}`}
       scrollKey={idx}
       // keep the weight card snug above the bar
       bottomGap={88}

@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import type { Nav } from '../App'
-import { metaFor, prettyName, PROGRAM_IDS, PROGRAMS, TOTAL_WEEKS, type ProgramId } from '../data'
+import { metaFor, prettyName, PROGRAM_IDS, PROGRAMS, routineName, TOTAL_WEEKS, type ProgramId } from '../data'
 import { BarChart, Sparkline } from '../components/Charts'
 import { EquipIcon, IconChevron } from '../components/Icons'
 import { Collapse, Screen } from '../components/UI'
@@ -133,7 +133,7 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
                               <div className="grow" style={{ minWidth: 0 }}>
                                 <div className="cell-title" style={{ fontSize: 16 }}>
                                   {w.title}
-                                  {log.program !== path && <span className="footnote"> · {PROGRAMS[log.program].name}</span>}
+                                  {log.program !== path && <span className="footnote"> · {routineName(log.program)}</span>}
                                 </div>
                                 <div className="cell-sub">
                                   {fmtDate(log.t)} · Week {log.week}
@@ -234,7 +234,9 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
 /** Consecutive runs of workouts in the same routine — shows when (and at which week) you switched paths. */
 function PathTimeline({ sessions, path }: { sessions: SessionLog[]; path: ProgramId | null }) {
   const stints: { program: ProgramId; from: number; to: number; count: number; start: number; end: number }[] = []
+  // (workouts you built aren't a path)
   for (const s of [...sessions].sort((a, b) => a.t - b.t)) {
+    if (s.program === 'custom') continue
     const last = stints[stints.length - 1]
     if (last && last.program === s.program) {
       last.from = Math.min(last.from, s.week)

@@ -233,7 +233,7 @@ export async function atHome(page: Page) {
 /** Home → All workouts */
 export async function toAllWorkouts(page: Page) {
   await tile(page, 'All workouts').click()
-  await expect(page.getByRole('button', { name: 'Next week' })).toBeVisible()
+  await expect(page.getByText('All Workouts', { exact: true })).toBeVisible()
   await screenSettled(page)
 }
 

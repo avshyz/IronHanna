@@ -115,11 +115,11 @@ const listScroll = (picker: Locator, to?: number) =>
     return p.scrollTop
   }, to)
 
-/** Add Exercise → search → pick */
+/** Modify Exercises → search → pick */
 async function addFromPicker(page: Page, query: string, name: string) {
-  await drawer(page).getByRole('button', { name: 'Add Exercise' }).click()
-  const picker = sheetWith(page, /Add exercise/)
-  await expect(picker.getByText('Add exercise', { exact: true })).toBeVisible()
+  await drawer(page).getByRole('button', { name: 'Modify', exact: true }).click()
+  const picker = sheetWith(page, /Modify exercises/)
+  await expect(picker.getByText('Modify exercises', { exact: true })).toBeVisible()
   await picker.getByRole('searchbox', { name: 'Search exercises' }).fill(query)
   await picker.getByRole('button', { name: `Add ${name}`, exact: true }).click()
   // the picker closes (a key pressed while it's still going belongs to it)
@@ -206,10 +206,10 @@ test.describe('Home: a workout’s drawer', () => {
     expect(await savedSession(page)).toMatchObject({ program: 'upperlower', day: 1 })
   })
 
-  test('Start turns into Done while editing — the same button — with Add Exercise beside it, and back on Cancel', async ({ page }) => {
+  test('Start turns into Done while editing — the same button — with Modify Exercises beside it, and back on Cancel', async ({ page }) => {
     await open(page, user())
     const sheet = await openExercises(page, 'Lower Body #1')
-    const addExercise = sheet.getByRole('button', { name: 'Add Exercise' })
+    const addExercise = sheet.getByRole('button', { name: 'Modify', exact: true })
     const start = sheet.getByRole('button', { name: 'Start Lower Body #1' })
     await expect(addExercise).toBeHidden()
     const main = await start.elementHandle()
@@ -485,8 +485,8 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     await open(page, user())
     const sheet = await openExercises(page, 'Lower Body #1')
     await startEditing(sheet)
-    await sheet.getByRole('button', { name: 'Add Exercise' }).click()
-    const picker = sheetWith(page, /Add exercise/)
+    await sheet.getByRole('button', { name: 'Modify', exact: true }).click()
+    const picker = sheetWith(page, /Modify exercises/)
     await expect.poll(async () => (await sheetBox(picker)).y).toBeLessThan(200)
     await settled(picker)
     const tall = await sheetBox(picker)
@@ -507,8 +507,8 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     await open(page, user())
     const sheet = await openExercises(page, 'Lower Body #1')
     await startEditing(sheet)
-    await sheet.getByRole('button', { name: 'Add Exercise' }).click()
-    const picker = sheetWith(page, /Add exercise/)
+    await sheet.getByRole('button', { name: 'Modify', exact: true }).click()
+    const picker = sheetWith(page, /Modify exercises/)
     const search = picker.getByRole('searchbox', { name: 'Search exercises' })
     const offers = (name: string) => picker.getByRole('button', { name: `Add ${name}`, exact: true })
     const listed = () => picker.locator('.cell-title').allTextContents()
@@ -549,14 +549,14 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     await expect(sheetRow(sheet, 'Assisted Pull-Up')).toBeVisible()
   })
 
-  test('Add Exercise: search and body-part chips, added at the end (violet), and it can be removed', async ({ page }) => {
+  test('Modify Exercises: search and body-part chips, added at the end (violet), and it can be removed', async ({ page }) => {
     await open(page, user())
     const sheet = await openExercises(page, 'Lower Body #1')
     await startEditing(sheet)
-    await sheet.getByRole('button', { name: 'Add Exercise' }).click()
+    await sheet.getByRole('button', { name: 'Modify', exact: true }).click()
 
-    const picker = sheetWith(page, /Add exercise/)
-    await expect(picker.getByText('Add exercise', { exact: true })).toBeVisible()
+    const picker = sheetWith(page, /Modify exercises/)
+    await expect(picker.getByText('Modify exercises', { exact: true })).toBeVisible()
     await expect(picker.getByText('Added to the end of every Lower Body #1. Drag it into place after.')).toBeVisible()
     // the list scrolls under the search and the chips; a body-part chip narrows it to that part, from its top
     expect(await listScroll(picker, 1500)).toBeGreaterThan(0)
@@ -566,7 +566,7 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     await expect(picker.getByRole('button', { name: 'Add Cable Curl', exact: true })).toBeVisible()
     await expect(picker.getByRole('button', { name: 'Add Back Squat', exact: true })).toHaveCount(0)
     // back to everything, then search: exercises already in the workout can't be added twice
-    await picker.getByRole('tab', { name: 'All' }).click()
+    await picker.getByRole('tablist', { name: 'Body part' }).getByRole('tab', { name: 'All' }).click()
     await picker.getByRole('searchbox', { name: 'Search exercises' }).fill('leg curl')
     await expect(picker.getByRole('button', { name: 'Lying Leg Curl, already in this workout' })).toBeDisabled()
     await expect(picker.getByRole('button', { name: 'Add Seated Leg Curl', exact: true })).toBeVisible()
@@ -853,8 +853,8 @@ test.describe('during a workout: the overview drawer', () => {
     await expect(sheet.locator('.silk-fade')).toHaveCount(0)
 
     await startEditing(sheet)
-    await sheet.getByRole('button', { name: 'Add Exercise' }).click()
-    const picker = sheetWith(page, /Add exercise/)
+    await sheet.getByRole('button', { name: 'Modify', exact: true }).click()
+    const picker = sheetWith(page, /Modify exercises/)
     await settled(picker)
     // under the picker's backdrop the strip dims with the rest
     await expect.poll(grey).toBe('50%')
@@ -1335,11 +1335,14 @@ test.describe('closing the drawer mid-edit', () => {
 /* ------------------------------------------------------------------ All workouts */
 
 test.describe('All workouts', () => {
-  test('a workout’s drawer opens from its row, and Start starts it', async ({ page }) => {
+  test('a workout’s drawer opens when you tap its row, and Start starts it', async ({ page }) => {
     await open(page, user())
     await toAllWorkouts(page)
 
-    const sheet = await openExercises(page, 'Upper Body #1')
+    await workoutRow(page, 'Upper Body #1').first().click()
+    const sheet = drawer(page)
+    await expect(sheet.getByText('Upper Body #1', { exact: true })).toBeVisible()
+    await settled(sheet)
     await appRecedes(page)
     await expect(subLine(sheet)).toContainText('Week 1 · 7 exercises')
     expect((await rowNames(sheet))[0]).toBe('Barbell Bench Press')

@@ -279,7 +279,9 @@ export function ReorderList<T>({
               style={{ padding: 0, gap: 0 }}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1, transition: { duration: 0.28, ease: easeOut } }}
-              exit={{ opacity: 0, transition: { duration: 0.2, ease: easeOut } }}
+              // (leaving: it slides a little aside as it fades, so it's seen going — Cancel, Reset, a removal. Its
+              // transform is free by then: no drag holds a row that's leaving)
+              exit={{ opacity: 0, transform: 'translate3d(-28px, 0px, 0)', transition: { duration: 0.32, ease: easeOut } }}
             >
               {renderRow(item, i, { onPointerDown: start(i), label: `Reorder ${labelOf(item)}` })}
             </motion.div>

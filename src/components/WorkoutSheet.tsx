@@ -1,19 +1,19 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { formatRest, metaFor, prettyName, PROGRAMS, setsReps, type Equipment, type Exercise, type ProgramId } from '../data'
+import { formatRest, metaFor, prettyName, PROGRAMS, setsReps, type Equipment, type Exercise, type RoutineId } from '../data'
 import { SUBS } from '../data/subs'
 import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
 import { easeOut, easeOutCSS } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { useLastDefined } from '../lib/useLastDefined'
-import { actions, getState, moveItem, pinKey, tweaked, plannedWorkout, routineChanges, routineKey, useStore, workoutPins, ofWorkout, type ExStatus, type RoutineEdit, type TweakField } from '../store'
+import { actions, customWorkout, getState, moveItem, pinKey, tweaked, plannedWorkout, routineChanges, routineKey, useStore, workoutPins, ofWorkout, type ExStatus, type RoutineEdit, type TweakField } from '../store'
 import { ExercisePicker } from './ExercisePicker'
 import { ConfirmSheet } from './ConfirmSheet'
 import { AppSheet } from './SilkSheet'
 import { VideoButton } from './ExerciseBits'
 import { ExerciseTweakSheet } from './ExerciseTweakSheet'
-import { EquipIcon, IconCheck, IconPencil, IconPlay, IconPlus, IconRemove, IconSkip, IconSwap } from './Icons'
+import { EquipIcon, IconCheck, IconList, IconPencil, IconPlay, IconPlus, IconRemove, IconSkip, IconSwap } from './Icons'
 import { SwapSheet } from './SwapSheet'
 import { Grip, ReorderList, type GripProps } from './Reorder'
 import { SwipeRow, type SwipeAction } from './SwipeRow'
@@ -30,6 +30,8 @@ interface SheetRow {
   name: string
   added: boolean
   swapped: boolean
+  /** can come out of the workout (any exercise of one you built); otherwise only additions can */
+  removable?: boolean
   /** during a workout: how far you got, and where you are */
   status?: ExStatus
   current?: boolean
@@ -63,10 +65,15 @@ export interface WorkoutSource {
   main: MainAction
   /** during a workout: Done asks "just this time, or every time?" — every time keeps today's changes for good */
   saveForGood?: () => void
+  /** a workout you build yourself: its name is a field while editing, an empty one says so, and the picker stays
+   *  up so you can add one exercise after another */
+  rename?: (title: string) => void
+  /** a new workout of your own, thrown away (Cancel, or Discard, on the edit it opened in) */
+  discardNew?: () => void
 }
 
 /** the drawer's main button while viewing: its label, what it does, and `tinted` for the softer lime one */
-export type MainAction = { label: ReactNode; onClick: () => void; tinted?: boolean }
+export type MainAction = { label: ReactNode; onClick: () => void; tinted?: boolean; disabled?: boolean }
 
 const fade = { duration: 0.22, ease: easeOut }
 
@@ -74,7 +81,7 @@ const fade = { duration: 0.22, ease: easeOut }
  * One drawer for a workout: what's in it (with how-to videos) and its main button — and, behind Edit, the same
  * list to change. Editing morphs it in place: each video button turns into a drag grip, program exercises get a
  * Swap button and additions a remove button, the Edit pill turns into Cancel, and the main button gives way to
- * Add Exercise | Done (with a Reset All Changes link above them once something has changed). Additions are
+ * Modify | Done (with a Reset All Changes link above them once something has changed). Additions are
  * violet, swaps blue.
  * Home and All workouts use it for a routine's workout (useRoutineSource); a running workout uses it for its
  * overview, with the exercises' progress on the rows and Finish Workout Now instead of Start.
@@ -89,7 +96,18 @@ const snapshotOf = (source: WorkoutSource) => {
   }
 }
 
-export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { open: boolean; onClose: () => void; source: WorkoutSource | null; startInEdit?: boolean }) {
+export function WorkoutSheet({
+  open,
+  onClose,
+  source,
+  startInEdit = false,
+}: {
+  open: boolean
+  onClose: () => void
+  source: WorkoutSource | null
+  /** opens in edit mode — a new workout you're building: Cancel then throws it away and closes the drawer */
+  startInEdit?: boolean
+}) {
   const [editing, setEditing] = useState(false)
   const [picker, setPicker] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
@@ -101,6 +119,8 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
   // what things were like when you tapped Edit, for Cancel — and whether you've changed anything since
   const undo = useRef<(() => void) | null>(null)
   const touched = useRef(false)
+  // the edit it opened in (a new workout): cancelling it closes the drawer
+  const fresh = useRef(false)
   const scroller = useRef<HTMLDivElement>(null)
   // Going into edit mode, the rows show what a swipe on them holds: they slide open a little and close again, one
   // after the other down the list — until you've used one of those actions once. (Opening straight into edit
@@ -165,6 +185,9 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
     if (startInEdit && (debug.peek || !getState().drawerSwipeLearned)) setWave((w) => ({ id: w.id + 1, from: 560 }))
     if (editing !== startInEdit) setEditing(startInEdit)
     undo.current = startInEdit && source ? snapshotOf(source) : null
+    fresh.current = startInEdit
+    // a new workout that comes with exercises (a copy) is already something to lose: closing it asks
+    touched.current = startInEdit && !!source?.rows.length
   }
   if (!open) wasOpen.current = false
   if (!source) return null
@@ -183,6 +206,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
     swap: touch(source.swap),
     add: touch(source.add),
     tweak: touch(source.tweak),
+    rename: source.rename && touch(source.rename),
   }
   const { rows } = src
   const changed = !!src.summary
@@ -192,6 +216,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
     sfx.select()
     undo.current = snapshotOf(src)
     touched.current = false
+    fresh.current = false
     setEditing(true)
     // (in the same render as editing: no second pass over every row as the wave starts)
     // (?debug=peek shows it again after it's been learned)
@@ -206,7 +231,18 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
   const done = () => (touched.current && src.saveForGood ? setAskKeep(true) : leaveEditing())
   const cancel = () => {
     undo.current?.()
+    // a new workout you were building: nothing's left to look at, so the drawer goes
+    if (fresh.current) {
+      src.discardNew?.()
+      undo.current = null
+      touched.current = false
+      return onClose()
+    }
     leaveEditing()
+  }
+  const openPicker = () => {
+    if (!editing) startEditing()
+    setPicker(true)
   }
   // closing the drawer (swipe it down, tap outside) in the middle of an edit: ask what to do with the changes
   // first. It stays up meanwhile; backing out of the question goes back to editing.
@@ -215,6 +251,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
   const closeWith = (keep: 'forGood' | 'today' | 'discard') => {
     if (keep === 'forGood') src.saveForGood?.()
     if (keep === 'discard') undo.current?.()
+    if (keep === 'discard' && fresh.current) src.discardNew?.()
     // the drawer goes away as it is (still in edit mode); it opens in its own mode next time
     undo.current = null
     touched.current = false
@@ -236,9 +273,28 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
       <AppSheet open={open} onClose={requestClose} page dismissible={!dirty}>
         <div className={`workout-sheet ${editing ? 'editing' : ''}`}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <div className="sheet-title" style={{ flex: 1, minWidth: 0 }}>
-              {src.title}
-            </div>
+            {src.rename ? (
+              /* a workout you built: its name is a field — read-only while viewing, an underline comes in to edit it */
+              <label className="title-field">
+              <input
+                className="sheet-title title-input"
+                value={src.title}
+                readOnly={!editing}
+                tabIndex={editing ? 0 : -1}
+                enterKeyHint="done"
+                autoComplete="off"
+                maxLength={40}
+                aria-label="Workout name"
+                onChange={(e) => src.rename!(e.target.value)}
+                onBlur={(e) => !e.target.value.trim() && src.rename!('My Workout')}
+                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+              />
+              </label>
+            ) : (
+              <div className="sheet-title" style={{ flex: 1, minWidth: 0 }}>
+                {src.title}
+              </div>
+            )}
             {/* one pill: Edit while viewing, Cancel while editing (the label morphs in place) */}
             <Btn
               className="btn btn-secondary edit-pill"
@@ -262,7 +318,7 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
               >
                 {editing ? (
                   <>
-                    Drag to reorder
+                    {rows.length > 0 && 'Drag to reorder'}
                     {src.summary && <span style={{ color: 'var(--added)' }}> · {src.summary}</span>}
                   </>
                 ) : (
@@ -293,6 +349,30 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
                 />
               )}
             />
+            {/* nothing in it yet (a workout you're building): say so, in the middle of the list's space, and offer
+                the picker — laid over the list, so it fades in and out without moving anything */}
+            <AnimatePresence initial={false}>
+              {rows.length === 0 && (
+                <motion.div
+                  key="empty"
+                  className="workout-empty-box"
+                  initial={{ opacity: 0, transform: 'scale(0.96)' }}
+                  animate={{ opacity: 1, transform: 'scale(1)', transition: { duration: 0.3, ease: easeOut } }}
+                  exit={{ opacity: 0, transform: 'scale(0.96)', transition: { duration: 0.18, ease: easeOut } }}
+                >
+                  <div className="workout-empty">
+                    <span className="workout-empty-icon">
+                      <IconList size={26} />
+                    </span>
+                    <div className="workout-empty-title">No exercises yet</div>
+                    <div className="footnote">Pick them from the list: filter by push, pull, upper or lower, or by body part.</div>
+                    <Btn className="btn btn-secondary workout-empty-add" onClick={openPicker}>
+                      <IconPlus size={18} /> Add Exercises
+                    </Btn>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* back to the original workout: rare and destructive, so a quiet link (it asks first) — there only
@@ -320,13 +400,18 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
           </AnimatePresence>
 
           {/* the main button (Start …, Finish Workout Now) morphs into Done: one button, whose pill draws back into
-              the Done half as Add Exercise comes in beside it, its label sliding along and turning into Done.
+              the Done half as Modify comes in beside it, its label sliding along and turning into Done.
               Transform and opacity only (CSS transitions, see .drawer-actions) */}
+          {/* (a workout with nothing in it yet has nothing to modify or keep: no buttons — the empty state offers the
+              picker; they grow in with its first exercise) */}
+          <AnimatePresence initial={false}>
+          {rows.length > 0 && (
+          <Collapse key="actions">
           <div className={`drawer-actions ${editing ? 'editing' : ''} ${src.main.tinted ? 'tinted' : ''}`}>
             <Btn className="btn btn-secondary drawer-add" onClick={() => setPicker(true)}>
-              <IconPlus size={18} /> Add Exercise
+              <IconPencil size={16} /> Modify
             </Btn>
-            <Btn className="btn drawer-main" hapticKind={editing ? 'success' : undefined} onClick={editing ? done : src.main.onClick}>
+            <Btn className="btn drawer-main" hapticKind={editing ? 'success' : undefined} disabled={!editing && src.main.disabled} onClick={editing ? done : src.main.onClick}>
               {/* the pill: its own half, and a piece reaching across the other half that slides in under it */}
               <span className="drawer-main-fill" aria-hidden />
               <span className="drawer-main-fill reach" aria-hidden />
@@ -336,11 +421,14 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
                   {src.main.label}
                 </span>
                 <span className="drawer-main-label edit" aria-hidden={!editing}>
-                  Done
+                  <IconCheck size={16} /> Done
                 </span>
               </span>
             </Btn>
           </div>
+          </Collapse>
+          )}
+          </AnimatePresence>
         </div>
       </AppSheet>
 
@@ -348,12 +436,20 @@ export function WorkoutSheet({ open, onClose, source, startInEdit = false }: { o
         open={picker}
         onClose={() => setPicker(false)}
         taken={new Set(rows.flatMap((r) => [r.ex.name, r.name]))}
+        // what can come out of the workout can also come out from here: tap it again
+        removable={new Set(rows.filter((r) => (r.added || r.removable) && r.status !== 'done').flatMap((r) => [r.ex.name, r.name]))}
+        onUnpick={(name) => {
+          sfx.skip()
+          src.remove(rows.findIndex((r) => r.ex.name === name || r.name === name))
+        }}
         subtitle={src.pickerSubtitle}
         onPick={(name) => {
           haptic('success')
           sfx.select()
-          setPicker(false)
           src.add(name)
+          // building a workout: the picker stays up for the next one (the one you picked shows as added)
+          if (src.rename) return
+          setPicker(false)
           // it goes to the end: bring it into view once the picker is out of the way
           setTimeout(() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }), 320)
         }}
@@ -454,9 +550,9 @@ function Row({
   const meta = metaFor(r.name)
   const tint = r.swapped ? 'var(--swap)' : r.added ? 'var(--added)' : undefined
   const st = r.status
-  const canSwap = !r.added && !!SUBS[r.ex.name]?.length
-  // an addition can come out again, unless you've already done it
-  const canRemove = r.added && st !== 'done'
+  const canSwap = !r.added && !r.removable && !!SUBS[r.ex.name]?.length
+  // an addition (or any exercise of a workout you built) can come out again, unless you've already done it
+  const canRemove = (r.added || !!r.removable) && st !== 'done'
   // its sets, reps or rest aren't the program's (they show in lime)
   const adjusted = r.ex.sets !== r.plan.sets || r.ex.reps !== r.plan.reps || r.ex.rest[0] !== r.plan.rest[0]
   // while viewing (during a workout), a tap jumps to it
@@ -626,20 +722,22 @@ function RowIcon({ equip, status, swapped, added }: { equip: Equipment; status?:
 
 /* ------------------------------------------------------------------ a workout of a routine */
 
-export type WorkoutTarget = { program: ProgramId; day: number; again?: boolean }
+export type WorkoutTarget = { program: RoutineId; day: number; again?: boolean; fresh?: boolean }
 
 /**
  * The drawer's source for a workout of a routine (Home, All workouts): the workout as you'll do it, with your
  * additions, order and pinned swaps; edits are kept for every week of it. Keeps the last workout while closing.
  */
-export function useRoutineSource(target: WorkoutTarget | null, week: number, onStart: (program: ProgramId, day: number, confirmed?: boolean) => void): WorkoutSource | null {
+export function useRoutineSource(target: WorkoutTarget | null, week: number, onStart: (program: RoutineId, day: number, confirmed?: boolean) => void): WorkoutSource | null {
   // re-render on any change to the edits or the pinned swaps
   useStore((s) => s.routines)
   useStore((s) => s.pins)
   useStore((s) => s.tweaks)
+  useStore((s) => s.custom)
   const shown = useLastDefined(target)
   if (!shown) return null
   const { program, day } = shown
+  if (program === 'custom') return customSource(day, week, onStart)
   const s = getState()
   const w = plannedWorkout(program, week, day, s)
   const pins = s.pins ?? {}
@@ -680,6 +778,56 @@ export function useRoutineSource(target: WorkoutTarget | null, week: number, onS
       // the drawer stays up meanwhile: a question (a workout already in progress) comes up over it, and the
       // drawer closes once the workout opens (whoever opens it closes the drawer)
       onClick: () => onStart(program, day, !!shown.again),
+    },
+  }
+}
+
+/* ------------------------------------------------------------------ a workout you built */
+
+/**
+ * The drawer's source for a workout you built (All workouts → Add your own workout): its exercises in your order,
+ * every one of them yours to take out, its name a field while editing. There's no program behind it, so nothing
+ * to reset to; Cancel puts it back as it was when you tapped Edit (a new one: gone again).
+ */
+function customSource(id: number, week: number, onStart: (program: RoutineId, day: number, confirmed?: boolean) => void): WorkoutSource {
+  const s = getState()
+  const w = plannedWorkout('custom', week, id, s)
+  const pins = s.pins ?? {}
+  const names = w.exercises.map((e) => e.name)
+  const nameAt = (i: number) => pins[pinKey('custom', id, names[i])] ?? names[i]
+  return {
+    title: w.title,
+    info: names.length ? `Your workout · ${workoutSize(w)}` : 'Your workout · no exercises yet',
+    rows: w.exercises.map((e, i) => ({ ex: tweaked(s, e, pinKey('custom', id, nameAt(i))), plan: e, name: nameAt(i), added: false, removable: true, swapped: nameAt(i) !== e.name })),
+    summary: '',
+    resetAll: () => {},
+    reorder: (from, to) => actions.updateCustom(id, { exercises: moveItem(names, from, to) }),
+    remove: (i) => actions.updateCustom(id, { exercises: names.filter((_, j) => j !== i) }),
+    swap: (i, alt) => actions.setPin('custom', id, names[i], alt),
+    add: (name) => !names.includes(name) && actions.updateCustom(id, { exercises: [...names, name] }),
+    tweak: (i, field, plan, value) => actions.tweak('custom', id, nameAt(i), field, plan, value),
+    rename: (title) => actions.updateCustom(id, { title }),
+    // (once the drawer has gone, so it doesn't empty under you as it closes)
+    discardNew: () => setTimeout(() => actions.deleteCustom(id), 450),
+    pickerSubtitle: 'Tap each one you want. Drag them into place after.',
+    snapshot: () => {
+      const st = getState()
+      const rec = customWorkout(id, st)
+      const tweaks = ofWorkout(st.tweaks, 'custom', id)
+      const mine = workoutPins(st.pins, 'custom', id)
+      return () => {
+        actions.restoreCustom(id, rec, tweaks)
+        actions.restoreRoutine('custom', id, undefined, mine, tweaks)
+      }
+    },
+    main: {
+      label: (
+        <>
+          <IconPlay size={14} /> Start Workout
+        </>
+      ),
+      disabled: names.length === 0,
+      onClick: () => onStart('custom', id, true),
     },
   }
 }

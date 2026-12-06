@@ -75,85 +75,64 @@ test.describe('all workouts', () => {
     await toAllWorkouts(page)
   }
 
-  test('opens from Home on your path, with the other routines tucked away', async ({ page }) => {
+  test('opens from Home with every routine showing: your path first, then the others, then Add your own workout', async ({ page }) => {
     await openPicker(page, user())
     await expect(page.getByText('All Workouts', { exact: true })).toBeVisible()
-    await expect(page.getByText('Your path · Upper / Lower')).toBeVisible()
-    for (const w of UL) await expect(page.getByText(w, { exact: true })).toBeVisible()
-
-    const others = page.getByRole('button', { name: 'Other routines' })
-    await expect(others).toHaveAttribute('aria-expanded', 'false')
-    await expect(page.getByText('Full Body #1', { exact: true })).toHaveCount(0)
-
-    await others.click()
-    await expect(others).toHaveAttribute('aria-expanded', 'true')
-    await expect(page.getByText('Full Body · 3 days')).toBeVisible()
-    await expect(page.getByText('Body Part Split · 5 days')).toBeVisible()
-    await expect(page.getByText('Full Body #1', { exact: true })).toBeVisible()
-    await expect(page.getByText('Chest & Triceps', { exact: true })).toBeVisible()
-
-    await others.click()
-    await expect(page.getByText('Full Body #1', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Other routines' })).toHaveCount(0)
+    for (const w of [...UL, 'Full Body #1', 'Chest & Triceps']) await expect(page.getByText(w, { exact: true })).toBeAttached()
+    // section by section, top to bottom
+    const headers = await page.locator('.list-header').allInnerTexts()
+    expect(headers.map((h) => h.split('\n')[0].toLowerCase())).toEqual(['your path · upper / lower', 'full body · 3 days', 'body part split · 5 days'])
+    // no workouts of your own yet: just the button, at the bottom
+    await expect(page.getByText('Your workouts', { exact: true })).toHaveCount(0)
+    const add = page.getByRole('button', { name: 'Add your own workout' })
+    await add.scrollIntoViewIfNeeded()
+    await expect(add).toBeVisible()
+    expect((await add.boundingBox())!.y).toBeGreaterThan((await page.getByText('Upper Body #2', { exact: true }).boundingBox())!.y)
   })
 
-  test('the week stepper changes the week you’re on', async ({ page }) => {
-    await openPicker(page, user())
-    const prev = page.getByRole('button', { name: 'Previous week' })
-    const next = page.getByRole('button', { name: 'Next week' })
-    await expect(prev).toBeDisabled()
-
-    await next.click()
-    await expect.poll(() => week(page)).toBe(2)
-    await next.click()
-    await expect.poll(() => week(page)).toBe(3)
-    await prev.click()
-    await expect.poll(() => week(page)).toBe(2)
-    await expect(prev).toBeEnabled()
-
-    // Home follows
-    await headerBack(page, 'Home').click()
-    await atHome(page)
-    await expect(page.getByText('Week 2', { exact: true })).toBeVisible()
-  })
-
-  test('the last week has no week after it', async ({ page }) => {
-    await openPicker(page, user({ week: 7 }))
-    await page.getByRole('button', { name: 'Next week' }).click()
-    await expect.poll(() => week(page)).toBe(8)
-    await expect(page.getByRole('button', { name: 'Next week' })).toBeDisabled()
-  })
-
-  test('the week stepper is the only way to change week here — no week button at the bottom, even once the week is done', async ({ page }) => {
-    await openPicker(page, user({ completed: { upperlower: { 1: [0, 1, 2, 3] } }, sessions: thisWeek(1) }))
-    await expect(page.getByText('4/4 done')).toBeVisible()
-    await expect(page.getByRole('button', { name: /move on to week|start week/i })).toHaveCount(0)
-  })
-
-  test('“x/4 done” counts every workout logged that week, a redo included', async ({ page }) => {
+  test('just the workouts to pick: no week stepper, and nothing about what’s done', async ({ page }) => {
     await openPicker(
       page,
       user({
         completed: { upperlower: { 1: [0, 1] }, fullbody: { 1: [2] } },
-        sessions: [
-          sessionLog('upperlower', 1, 0, MON + 9 * HOUR),
-          sessionLog('upperlower', 1, 1, MON + DAY + 9 * HOUR),
-          sessionLog('upperlower', 1, 0, WED - 2 * HOUR),
-          sessionLog('fullbody', 1, 2, WED - HOUR),
-        ],
+        sessions: [sessionLog('upperlower', 1, 0, MON + 9 * HOUR), sessionLog('upperlower', 1, 1, MON + DAY + 9 * HOUR), sessionLog('fullbody', 1, 2, WED - HOUR)],
       }),
     )
-    await expect(page.getByText('3/4 done')).toBeVisible()
-    await page.getByRole('button', { name: 'Other routines' }).click()
-    await expect(page.getByText('1/3 done')).toBeVisible()
-
-    // another week keeps its own count (nothing there yet)
-    await page.getByRole('button', { name: 'Next week' }).click()
+    await expect(page.getByRole('button', { name: /^(Next|Previous) week$/ })).toHaveCount(0)
     await expect(page.getByText(/\d\/\d done/)).toHaveCount(0)
+    await expect(workoutRow(page, 'Lower Body #1')).not.toContainText('Done')
+    await expect(workoutRow(page, 'Lower Body #1').locator('.cell-icon svg')).toHaveCount(1)
+    // no "up next" either: the next one on your path (Lower Body #2) looks like the rest
+    await expect(workoutRow(page, 'Lower Body #2').first().locator('.cell-title')).toHaveCSS('font-weight', '400')
+    // (the week's still Home's: done ones are ticked off there, and the next one stands out)
   })
 
-  test('tapping a workout starts it, and closing it lands on Home', async ({ page }) => {
+  test('going back, the screen slides away whole — its rows don’t fold up as it goes', async ({ page }) => {
     await openPicker(page, user())
-    await page.getByText('Upper Body #1', { exact: true }).click()
+    const heights = await page.evaluate(async () => {
+      const screen = [...document.querySelectorAll('.screen')].find((el) => el.textContent?.includes('All Workouts'))!
+      const rows = () => [...screen.querySelectorAll<HTMLElement>('.swipe-row')].map((r) => r.getBoundingClientRect().height)
+      const before = Math.min(...rows())
+      ;[...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.trim() === 'Home')!.click()
+      await new Promise((r) => setTimeout(r, 200))
+      return { before, during: Math.min(...rows()) }
+    })
+    expect(heights.during).toBeCloseTo(heights.before, 0)
+  })
+
+  /** tap a workout: its drawer opens (it doesn't start); its main button starts it */
+  async function startFromDrawer(page: Page, title: string, main: string | RegExp = `Start ${title}`) {
+    await page.getByText(title, { exact: true }).click()
+    const sheet = topSheet(page)
+    await expect(sheet.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
+    expect(await savedSession(page)).toBeNull()
+    await tapIn(sheet, main)
+  }
+
+  test('tapping a workout opens its drawer; Start starts it, and closing it lands on Home', async ({ page }) => {
+    await openPicker(page, user())
+    await startFromDrawer(page, 'Upper Body #1')
     await expect(page.getByText('Upper Body #1 · Week 1')).toBeVisible()
     await expect.poll(() => savedSession(page)).toMatchObject({ program: 'upperlower', week: 1, day: 1 })
 
@@ -162,29 +141,26 @@ test.describe('all workouts', () => {
     await expect(page.getByText('Just started')).toBeVisible()
   })
 
+  test('swiping a workout shows Copy, and nothing to look at its exercises (a tap does that)', async ({ page }) => {
+    await openPicker(page, user())
+    const row = workoutRow(page, 'Upper Body #1').first()
+    await swipe(page, row, -130)
+    await expect(row.locator('.swipe-actions.trailing').getByRole('button')).toHaveText(['Copy'])
+    await expect(row.locator('.swipe-actions.leading').getByRole('button')).toHaveCount(0)
+  })
+
   test('a workout from another routine starts without changing your path', async ({ page }) => {
     await openPicker(page, user())
-    await page.getByRole('button', { name: 'Other routines' }).click()
-    await page.getByText('Full Body #1', { exact: true }).click()
+    await startFromDrawer(page, 'Full Body #1')
     await expect(page.getByText('Full Body #1 · Week 1')).toBeVisible()
     const s = await saved(page)
     expect(s.session).toMatchObject({ program: 'fullbody', week: 1, day: 0 })
     expect(s.program).toBe('upperlower')
   })
 
-  test('a workout already done this week asks before doing it again', async ({ page }) => {
+  test('a workout already done this week offers Do it again in its drawer', async ({ page }) => {
     await openPicker(page, user({ completed: { upperlower: { 1: [0] } }, sessions: [sessionLog('upperlower', 1, 0, MON + 9 * HOUR)] }))
-    await page.getByText('Lower Body #1', { exact: true }).click()
-    const sheet = topSheet(page)
-    await expect(sheet.getByText('You already did Lower Body #1 this week')).toBeVisible()
-    await expect(sheet.getByText('Are you sure you want to do it again?')).toBeVisible()
-    await tapIn(sheet, 'Cancel')
-    await noSheet(page)
-    expect(await savedSession(page)).toBeNull()
-
-    await page.getByText('Lower Body #1', { exact: true }).click()
-    await expect(topSheet(page).getByText('You already did Lower Body #1 this week')).toBeVisible()
-    await tapIn(topSheet(page), 'Do It Again')
+    await startFromDrawer(page, 'Lower Body #1', 'Do it again')
     await expect(page.getByText('Lower Body #1 · Week 1')).toBeVisible()
     await expect.poll(() => savedSession(page)).toMatchObject({ program: 'upperlower', week: 1, day: 0 })
   })
