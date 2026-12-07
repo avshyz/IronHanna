@@ -2,7 +2,7 @@ import { useAccount } from '../lib/account'
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
 import { useContext, useEffect, useRef, useState } from 'react'
 import type { Nav } from '../App'
-import { PROGRAMS, prettyName, TOTAL_WEEKS, type ProgramId, type Workout } from '../data'
+import { PROGRAMS, prettyName, routineName, TOTAL_WEEKS, type ProgramId, type Workout } from '../data'
 import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay } from '../components/Icons'
 import { AppSheet } from '../components/SilkSheet'
 import { Btn, Collapse, Confetti, MorphHeight, NavCtx, RollingNumber, Screen, Switch } from '../components/UI'
@@ -21,7 +21,7 @@ import { useStartWorkout } from '../lib/useStartWorkout'
 import { SwipeRow } from '../components/SwipeRow'
 import { useRoutineSource, WorkoutSheet, type WorkoutTarget } from '../components/WorkoutSheet'
 import { FreezeSplash } from '../components/FreezeSplash'
-import { plannedSub, WeekRow, type WeekRowData } from '../components/WeekRow'
+import { customWorkoutRow, plannedSub, WeekRow, type WeekRowData } from '../components/WeekRow'
 import { LogoMark } from '../components/Brand'
 import { WeekRing } from '../components/WeekRing'
 import { weeklyStreak } from '../lib/streak'
@@ -184,8 +184,14 @@ export function Home({ nav }: { nav: Nav }) {
   const doneDays = (program && completed[program]?.[week]) || []
   const cycleStart = useStore((s) => s.cycleStart ?? {})
   // only this lap of each routine counts (after "Keep training", earlier laps don't fill the list)
-  const cycleSessions = sessions.filter((s) => s.t >= (cycleStart[s.program] ?? 0))
-  const rows = buildWeekRows(program, week, days, doneDays, cycleSessions, session)
+  const cycleSessions = sessions.filter((s) => s.t >= ((s.program === 'custom' ? 0 : cycleStart[s.program]) ?? 0))
+  // after this week's workouts: the ones you built (any you're doing is already among them, in progress)
+  const custom = useStore((s) => s.custom ?? []).filter((c) => c.exercises.length > 0)
+  const weekRows = buildWeekRows(program, week, days, doneDays, cycleSessions, session)
+  const rows = [
+    ...weekRows,
+    ...custom.filter((c) => !weekRows.some((r) => r.state === 'active' && r.program === 'custom' && r.day === c.id)).map((c) => customWorkoutRow(c, week, session)),
+  ]
   // on a workout you haven't done: its left swipe shows just Exercises (done / in-progress rows also have
   // Delete / Discard there, which a hint shouldn't flash)
   const peekAt = peekNow ? rows.findIndex((r) => !r.log && (r.state === 'todo' || r.state === 'next')) : -1
@@ -648,7 +654,7 @@ function buildWeekRows(
       program: s.program,
       day: s.day,
       title: w.title,
-      routine: s.program !== program ? PROGRAMS[s.program].name : s.week !== week ? `Week ${s.week}` : undefined,
+      routine: s.program === 'custom' ? undefined : s.program !== program ? routineName(s.program) : s.week !== week ? `Week ${s.week}` : undefined,
       state: 'done',
       sub: `${fmtDay(s.t)} · ${fmtDuration(s.durationSec)}`,
       skipped: s.skipped,
@@ -664,7 +670,7 @@ function buildWeekRows(
       program: session.program,
       day: session.day,
       title: w.title,
-      routine: session.program !== program ? PROGRAMS[session.program].name : undefined,
+      routine: session.program !== program && session.program !== 'custom' ? routineName(session.program) : undefined,
       state: 'active',
       sub: `In progress · ${elapsed(session)}`,
       focus: bodyFocusFor(w.title),

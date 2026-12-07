@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
 import type { Nav } from '../App'
-import { prettyName, PROGRAMS, TOTAL_WEEKS } from '../data'
+import { prettyName, PROGRAMS, routineName, TOTAL_WEEKS } from '../data'
 import { Btn, Confetti, Screen } from '../components/UI'
 import { StreakSplash } from '../components/StreakSplash'
 import { programWorkout, useStore, weeklyGoal, type SessionLog } from '../store'
@@ -44,7 +44,7 @@ export function Finish({
   const currentWeek = useStore((s) => s.week)
   const sessions = useStore((s) => s.sessions)
   const freezes = useStore((s) => s.freezes)
-  const goal = useStore((s) => weeklyGoal({ weeklyGoal: s.weeklyGoal, program: s.program ?? log.program }))
+  const goal = useStore((s) => weeklyGoal({ weeklyGoal: s.weeklyGoal, program: s.program ?? (log.program === 'custom' ? 'fullbody' : log.program) }))
   // Did this workout light the calendar week's streak (the week just reached your weekly goal)?
   // Worked out once, when the screen opens.
   const [streakUp] = useState(() => {
@@ -85,7 +85,7 @@ export function Finish({
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const weekTotal = PROGRAMS[log.program].weeks[log.week - 1].length
+  const weekTotal = log.program === 'custom' ? 0 : PROGRAMS[log.program].weeks[log.week - 1].length
   hasPr.current = prs.length > 0
 
   // schedule once per mount; no "already played" guard — that plus the cleanup's clearTimeout meant any
@@ -147,8 +147,8 @@ export function Finish({
           <div className="muted" style={{ marginTop: 6, fontSize: 15 }}>
             {weekDone
               ? log.week >= TOTAL_WEEKS
-                ? `All ${TOTAL_WEEKS} weeks done · ${PROGRAMS[log.program].name}`
-                : PROGRAMS[log.program].name
+                ? `All ${TOTAL_WEEKS} weeks done · ${routineName(log.program)}`
+                : routineName(log.program)
               : workout.title}
           </div>
         </motion.div>

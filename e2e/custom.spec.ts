@@ -1,0 +1,315 @@
+import type { Locator, Page } from '@playwright/test'
+import { drag, expect, type Json, noSheet, open, saved, savedSession, screenSettled, settled, sheets, step, swipe, tapIn, test, toAllWorkouts, user, workoutRow } from './fixtures'
+
+/*
+ * Workouts of your own: All workouts → Add your own workout opens a new, empty one in the workout drawer, ready to
+ * edit — pick its exercises (the picker stays up), name it, set their sets and reps — and it's listed under
+ * "Your workouts", to start like any other. Also the picker's Push / Pull / Upper / Lower row.
+ */
+
+/* ------------------------------------------------------------------ helpers */
+
+const drawer = (page: Page) => sheets(page).filter({ has: page.getByRole('button', { name: /^(Edit|Cancel editing)$/ }) })
+const picker = (page: Page) => sheets(page).filter({ hasText: /Modify exercises/ })
+const nameField = (sheet: Locator) => sheet.getByRole('textbox', { name: 'Workout name' })
+const rowNames = (sheet: Locator) =>
+  sheet.getByRole('button', { name: /^Reorder / }).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!.replace(/^Reorder /, '')))
+const sheetRow = (sheet: Locator, name: string) => sheet.locator('.reorder-row').filter({ has: sheet.page().getByRole('button', { name: `Reorder ${name}`, exact: true }) })
+const custom = async (page: Page) => (await saved(page)).custom as { id: number; title: string; exercises: string[] }[] | undefined
+
+/** a workout you built, as the app saves it */
+const ARMS = { id: 7, title: 'Arms Day', exercises: ['EZ BAR CURL', 'DUMBBELL SKULL CRUSHER'] }
+
+async function allWorkouts(page: Page, state: Json = user()) {
+  await open(page, state)
+  await toAllWorkouts(page)
+}
+
+/** All workouts → Add your own workout: resolves to the drawer, open on the new workout */
+async function addOwn(page: Page) {
+  const add = page.getByRole('button', { name: 'Add your own workout' })
+  await add.scrollIntoViewIfNeeded()
+  await add.click()
+  const sheet = drawer(page)
+  await expect(nameField(sheet)).toHaveValue('My Workout')
+  await settled(sheet)
+  return sheet
+}
+
+/** in the open picker: search, and tap the exercise */
+async function pick(page: Page, query: string, name: string) {
+  const p = picker(page)
+  await p.getByRole('searchbox', { name: 'Search exercises' }).fill(query)
+  await p.getByRole('button', { name: `Add ${name}`, exact: true }).click()
+  // it shows as added, and stays tappable (to take it out again)
+  await expect(p.getByRole('button', { name: `Remove ${name}`, exact: true })).toHaveAttribute('aria-pressed', 'true')
+}
+
+/** While editing, a row's actions are behind a swipe: drag it open with the mouse, then tap the action. */
+async function rowAction(sheet: Locator, name: string, action: string) {
+  const page = sheet.page()
+  const row = sheetRow(sheet, name).locator('.swipe-scroll')
+  await settled(sheet)
+  const box = (await row.boundingBox())!
+  await drag(page, { x: box.x + box.width * 0.7, y: box.y + box.height / 2 }, { x: box.x + box.width * 0.7 - 180, y: box.y + box.height / 2 }, 12)
+  const button = sheet.getByRole('button', { name: action, exact: true })
+  await expect.poll(async () => (await button.boundingBox())?.x ?? -1).toBeGreaterThan(box.x)
+  await tapIn(sheet, action)
+}
+
+/* ------------------------------------------------------------------ the picker's kinds of workout */
+
+test.describe('the exercise picker', () => {
+  test('a row of Push / Pull / Upper / Lower over the body parts narrows the list, and the two combine', async ({ page }) => {
+    await allWorkouts(page)
+    const sheet = await addOwn(page)
+    await sheet.locator('.workout-empty').getByRole('button', { name: 'Add Exercises' }).click()
+    const p = picker(page)
+    const kind = p.getByRole('tablist', { name: 'Kind of workout' })
+    const part = p.getByRole('tablist', { name: 'Body part' })
+    await expect(kind.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true')
+    const shown = (name: string) => p.getByRole('button', { name: `Add ${name}`, exact: true })
+
+    await kind.getByRole('tab', { name: 'Push' }).click()
+    await expect(shown('Barbell Bench Press')).toBeVisible()
+    await expect(shown('Lat Pulldown')).toHaveCount(0)
+    await kind.getByRole('tab', { name: 'Pull' }).click()
+    await expect(shown('Lat Pulldown')).toBeVisible()
+    await expect(shown('Barbell Bench Press')).toHaveCount(0)
+    // an exercise is both: a squat is push and lower
+    await kind.getByRole('tab', { name: 'Lower' }).click()
+    await expect(shown('Back Squat')).toBeVisible()
+    await expect(shown('Lat Pulldown')).toHaveCount(0)
+    await kind.getByRole('tab', { name: 'Push' }).click()
+    await expect(shown('Back Squat')).toBeVisible()
+    // the body parts with nothing of that kind leave the row below (no lower chest exercises) …
+    const parts = () => part.getByRole('tab').allInnerTexts()
+    await kind.getByRole('tab', { name: 'Lower' }).click()
+    await expect.poll(parts).toEqual(['All', 'Back', 'Legs'])
+    await expect(part.locator('.chip-tab.leaving')).toHaveCount(0)
+    // … and come back with a kind that has them
+    await kind.getByRole('tab', { name: 'Upper' }).click()
+    await expect.poll(parts).toEqual(['All', 'Chest', 'Back', 'Shoulders', 'Arms'])
+    await kind.getByRole('tab', { name: 'All' }).click()
+    await expect.poll(parts).toEqual(['All', 'Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core'])
+
+    // the body part you'd chosen going away takes you back to All
+    await part.getByRole('tab', { name: 'Chest' }).click()
+    await expect(shown('Lat Pulldown')).toHaveCount(0)
+    await kind.getByRole('tab', { name: 'Lower' }).click()
+    await expect(part.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true')
+    await expect(shown('Back Squat')).toBeVisible()
+  })
+})
+
+/* ------------------------------------------------------------------ building one */
+
+test.describe('your own workout', () => {
+  test('All workouts ends with Add your own workout: an empty workout opens in the drawer, ready to edit', async ({ page }) => {
+    await allWorkouts(page)
+    const sheet = await addOwn(page)
+    await expect(sheet.getByRole('button', { name: 'Cancel editing' })).toBeVisible()
+    await expect(sheet.getByText('No exercises yet')).toBeVisible()
+    await expect(sheet.locator('.workout-sheet-sub')).toHaveText('')
+    // nothing to modify or keep yet: no Modify / Done (they come with the first exercise)
+    await expect(sheet.getByRole('button', { name: 'Modify', exact: true })).toHaveCount(0)
+    await expect(sheet.getByRole('button', { name: 'Done', exact: true })).toHaveCount(0)
+    expect(await custom(page)).toMatchObject([{ title: 'My Workout', exercises: [] }])
+
+    // Cancel: there's nothing to go back to — the drawer goes, and so does the empty workout
+    await sheet.getByRole('button', { name: 'Cancel editing' }).click()
+    await noSheet(page)
+    await expect.poll(() => custom(page)).toEqual([])
+    await expect(page.getByText('Your workouts', { exact: true })).toHaveCount(0)
+
+    // closing it some other way doesn't keep it either
+    await addOwn(page)
+    await page.keyboard.press('Escape')
+    await noSheet(page)
+    await expect.poll(() => custom(page)).toEqual([])
+  })
+
+  test('pick several exercises (the picker stays up), name it, Done — and it’s listed under Your workouts', async ({ page }) => {
+    await allWorkouts(page)
+    const sheet = await addOwn(page)
+    await sheet.locator('.workout-empty').getByRole('button', { name: 'Add Exercises' }).click()
+    await expect(picker(page).getByText('Tap each one you want. Drag them into place after.')).toBeVisible()
+    await pick(page, 'bench press', 'Barbell Bench Press')
+    await pick(page, 'lat pulldown', 'Lat Pulldown')
+    // tapping one that's in takes it out again
+    await pick(page, 'hammer', 'Hammer Curl')
+    const names = async () => (await custom(page))?.[0]?.exercises
+    await expect.poll(names).toEqual(['BARBELL BENCH PRESS', 'LAT PULLDOWN', 'HAMMER CURL'])
+    await picker(page).getByRole('button', { name: 'Remove Hammer Curl', exact: true }).click()
+    await expect(picker(page).getByRole('button', { name: 'Add Hammer Curl', exact: true })).toBeEnabled()
+    await expect.poll(names).toEqual(['BARBELL BENCH PRESS', 'LAT PULLDOWN'])
+    await page.keyboard.press('Escape')
+    await expect(picker(page)).toHaveCount(0)
+    await expect.poll(() => rowNames(sheet)).toEqual(['Barbell Bench Press', 'Lat Pulldown'])
+    await expect(sheet.getByText('No exercises yet')).toHaveCount(0)
+
+    await nameField(sheet).fill('Push Pull')
+    await tapIn(sheet, 'Done')
+    await expect(nameField(sheet)).toHaveAttribute('readonly', '')
+    await expect(sheet.getByRole('button', { name: 'Start Workout' })).toBeEnabled()
+    await expect(sheet.getByText('Your workout · 2 exercises · ~')).toBeVisible()
+    expect(await custom(page)).toMatchObject([{ title: 'Push Pull', exercises: ['BARBELL BENCH PRESS', 'LAT PULLDOWN'] }])
+
+    await page.keyboard.press('Escape')
+    await noSheet(page)
+    await expect(page.getByText('Your workouts', { exact: true })).toBeVisible()
+    await expect(workoutRow(page, 'Push Pull')).toContainText('2 exercises · ~')
+  })
+
+  test('closing a new workout with something in it asks first; Discard throws it away', async ({ page }) => {
+    await allWorkouts(page)
+    const sheet = await addOwn(page)
+    await sheet.locator('.workout-empty').getByRole('button', { name: 'Add Exercises' }).click()
+    await pick(page, 'hammer', 'Hammer Curl')
+    await page.keyboard.press('Escape')
+    await expect.poll(() => rowNames(sheet)).toEqual(['Hammer Curl'])
+
+    await page.keyboard.press('Escape')
+    const ask = sheets(page).filter({ hasText: 'Keep your changes?' })
+    await expect(ask.getByText('Save what you changed in My Workout, or discard it.')).toBeVisible()
+    await tapIn(ask, 'Discard Changes')
+    await noSheet(page)
+    await expect.poll(() => custom(page)).toEqual([])
+  })
+})
+
+/* ------------------------------------------------------------------ copying a routine's workout */
+
+test.describe('copying a workout', () => {
+  test('swipe a routine’s workout for Copy: a new workout of your own, “Copy of …”, with its exercises as you do them', async ({ page }) => {
+    // Lower Body #1 with an addition and a pinned swap, and its back squat at 4 sets
+    await allWorkouts(
+      page,
+      user({ routines: { 'upperlower|0': { added: ['CABLE CURL'] } }, pins: { 'upperlower|0|BACK SQUAT': 'HACK SQUAT' }, tweaks: { 'upperlower|0|HACK SQUAT': { sets: { plan: 3, value: 4 } } } }),
+    )
+    const row = workoutRow(page, 'Lower Body #1').first()
+    await swipe(page, row, -130)
+    await row.getByRole('button', { name: 'Copy Lower Body #1 as a workout of your own' }).click()
+    const sheet = drawer(page)
+    await expect(nameField(sheet)).toHaveValue('Copy of Lower Body #1')
+    await expect(sheet.getByRole('button', { name: 'Cancel editing' })).toBeVisible()
+    await expect.poll(() => rowNames(sheet)).toEqual(['Hack Squat', 'Romanian Deadlift', 'Barbell Hip Thrust', 'Leg Extension', 'Lying Leg Curl', 'Machine Seated Hip Abduction', 'Crunch', 'Cable Curl'])
+    await expect(sheetRow(sheet, 'Hack Squat')).toContainText('4 × ')
+    // the routine's own workout isn't touched
+    expect((await saved(page)).routines['upperlower|0']).toEqual({ added: ['CABLE CURL'] })
+
+    // a draft like any new workout: closing asks, and Save keeps it
+    await page.keyboard.press('Escape')
+    const ask = sheets(page).filter({ hasText: 'Keep your changes?' })
+    await tapIn(ask, 'Save Changes')
+    await noSheet(page)
+    expect(await custom(page)).toMatchObject([{ title: 'Copy of Lower Body #1' }])
+    await expect(workoutRow(page, 'Copy of Lower Body #1')).toContainText('8 exercises')
+  })
+
+  test('Cancel throws the copy away', async ({ page }) => {
+    await allWorkouts(page)
+    const row = workoutRow(page, 'Upper Body #1').first()
+    await swipe(page, row, -130)
+    await row.getByRole('button', { name: 'Copy Upper Body #1 as a workout of your own' }).click()
+    const sheet = drawer(page)
+    await expect(nameField(sheet)).toHaveValue('Copy of Upper Body #1')
+    await sheet.getByRole('button', { name: 'Cancel editing' }).click()
+    await noSheet(page)
+    await expect.poll(() => custom(page)).toEqual([])
+  })
+})
+
+/* ------------------------------------------------------------------ using one */
+
+test.describe('a workout of your own', () => {
+  test('Your workouts come first in All workouts, above the week and the routines', async ({ page }) => {
+    await allWorkouts(page, user({ custom: [ARMS] }))
+    const headers = await page.locator('.list-header').allInnerTexts()
+    expect(headers[0].toLowerCase()).toBe('your workouts')
+    expect(headers[1].toLowerCase()).toBe('your path · upper / lower')
+  })
+
+  test('Home lists it after this week’s workouts, to start from there too', async ({ page }) => {
+    await open(page, user({ custom: [ARMS] }))
+    const titles = await page.locator('.list .cell-title').allInnerTexts()
+    expect(titles).toEqual(['Lower Body #1', 'Upper Body #1', 'Lower Body #2', 'Upper Body #2', 'Arms Day'])
+    await expect(workoutRow(page, 'Arms Day')).toContainText('2 exercises · ~')
+    await workoutRow(page, 'Arms Day').click()
+    await screenSettled(page)
+    await expect.poll(() => savedSession(page)).toMatchObject({ program: 'custom', day: 7 })
+  })
+
+  test('on Home it has no Delete — only its exercises (deleting is All workouts’)', async ({ page }) => {
+    await open(page, user({ custom: [ARMS] }))
+    const row = workoutRow(page, 'Arms Day')
+    await swipe(page, row, -130)
+    await expect(row.locator('.swipe-actions.trailing').getByRole('button')).toHaveText(['Exercises'])
+  })
+
+  test('tapping it opens its drawer; Start Workout starts it: its exercises, under its own name, with no week', async ({ page }) => {
+    await allWorkouts(page, user({ custom: [ARMS] }))
+    await workoutRow(page, 'Arms Day').click()
+    await tapIn(drawer(page), 'Start Workout')
+    await screenSettled(page)
+    await expect(page.getByText('Arms Day', { exact: true })).toBeVisible()
+    await expect.poll(() => savedSession(page)).toMatchObject({
+      program: 'custom',
+      day: 7,
+      exercises: [{ name: 'EZ BAR CURL' }, { name: 'DUMBBELL SKULL CRUSHER' }],
+      added: [false, false],
+    })
+  })
+
+  test('its exercises are edited in the drawer: sets and reps, taking one out — and Cancel puts them back', async ({ page }) => {
+    await allWorkouts(page, user({ custom: [ARMS] }))
+    await workoutRow(page, 'Arms Day').click()
+    const sheet = drawer(page)
+    await expect(nameField(sheet)).toHaveValue('Arms Day')
+    await settled(sheet)
+    await tapIn(sheet, 'Edit')
+
+    await rowAction(sheet, 'EZ Bar Curl', 'Change sets, reps and rest of EZ Bar Curl')
+    const tweak = sheets(page).filter({ hasText: 'Kept for every Arms Day.' })
+    await step(tweak, 'Sets', 1)
+    await tapIn(tweak, 'Done')
+    await expect(tweak).toHaveCount(0)
+    await expect(sheetRow(sheet, 'EZ Bar Curl')).toContainText('4 × ')
+
+    // every exercise of your own workout can come out (none is swapped — there's no program behind it)
+    await expect(sheet.getByRole('button', { name: 'Swap Dumbbell Skull Crusher for an alternative' })).toHaveCount(0)
+    await rowAction(sheet, 'Dumbbell Skull Crusher', 'Remove Dumbbell Skull Crusher')
+    await expect.poll(() => rowNames(sheet)).toEqual(['EZ Bar Curl'])
+    expect(await custom(page)).toMatchObject([{ exercises: ['EZ BAR CURL'] }])
+
+    await sheet.getByRole('button', { name: 'Cancel editing' }).click()
+    await expect.poll(() => rowNames(sheet)).toEqual(['EZ Bar Curl', 'Dumbbell Skull Crusher'])
+    expect(await custom(page)).toMatchObject([{ exercises: ARMS.exercises }])
+    expect((await saved(page)).tweaks ?? {}).toEqual({})
+    // (an existing one stays open after Cancel)
+    await expect(drawer(page)).toHaveCount(1)
+  })
+
+  test('swipe left for a copy, or to delete it', async ({ page }) => {
+    await allWorkouts(page, user({ custom: [ARMS] }))
+    const row = workoutRow(page, 'Arms Day')
+    await swipe(page, row, -130)
+    const behind = row.locator('.swipe-actions.trailing').getByRole('button')
+    await expect(behind).toHaveText(['Copy', 'Delete'])
+    await row.getByRole('button', { name: 'Copy Arms Day as a workout of your own' }).click()
+    const sheet = drawer(page)
+    await expect(nameField(sheet)).toHaveValue('Copy of Arms Day')
+    await expect.poll(() => rowNames(sheet)).toEqual(['EZ Bar Curl', 'Dumbbell Skull Crusher'])
+  })
+
+  test('swipe left to delete it, after asking', async ({ page }) => {
+    await allWorkouts(page, user({ custom: [ARMS] }))
+    const row = workoutRow(page, 'Arms Day')
+    await swipe(page, row, -130)
+    await row.locator('.swipe-actions.trailing').getByRole('button', { name: 'Delete', exact: true }).click()
+    const ask = sheets(page).filter({ hasText: 'Delete Arms Day?' })
+    await tapIn(ask, 'Delete Workout')
+    await expect.poll(() => custom(page)).toEqual([])
+    await expect(page.getByText('Your workouts', { exact: true })).toHaveCount(0)
+  })
+})
