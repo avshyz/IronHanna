@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { forgetRings, Home } from '../../../screens/Home'
 import { weekStart } from '../../../lib/streak'
 import type { SessionLog, State } from '../../../store'
-import { logAt, mockNav, Phone, seed } from '../../helpers'
+import { logAt, mockNav, myWorkouts, Phone, seed } from '../../helpers'
 
 /**
  * Back on Home after finishing a workout: Home shows what it showed before for a moment, then (as when the
@@ -63,7 +63,7 @@ const story = (before: Partial<State>, after: Partial<State>): StoryObj => ({
   render: () => <AfterWorkout before={before} after={after} />,
 })
 
-/** No streak yet: the week goes 1 → 2 of 4, and so does the streak's ring ("2 more by Sunday"). */
+/** No streak yet: the week goes 1 → 2 of 4, and so does the streak's ring ("2 more before Monday"). */
 export const StreakAtZero: StoryObj = {
   ...story(
     { week: 6, sessions: today(6, [0]), completed: { upperlower: { 6: [0] } } },
@@ -74,7 +74,8 @@ export const StreakAtZero: StoryObj = {
 
 /**
  * Two weeks of streak, 3 of 4 this week; the workout was another routine's: the program week stays at 3/4,
- * while the streak's ring fills all the way round and the streak goes 2 → 3 ("lit this week").
+ * while the streak's ring fills all the way round and pulses, the streak rolls 2 → 3, and the ring makes way
+ * for the flame: 🔥 3 ("lit this week").
  */
 const twoWeeks = [...fullWeekAgo(2, 4), ...fullWeekAgo(1, 5)]
 const done = { 4: [0, 1, 2, 3], 5: [0, 1, 2, 3], 6: [0, 1, 2] }
@@ -98,4 +99,21 @@ export const StreakOneEmpty: StoryObj = {
     { week: 6, sessions: [...lastWeek, ...today(6, [0], 5)], completed: { upperlower: { 5: [0, 1, 2, 3], 6: [0] } } },
   ),
   name: 'Streak 1, from an empty ring',
+}
+
+/** No path: your own workouts, 2 of 3 this week, then the third — the wide card's ring fills, pulses and goes: 🔥 2. */
+const ownWeekAgo = [0, 1, 2].map((d) => logAt('custom', 1, 1, weekStart(Date.now()) - 7 * DAY + (d + 1) * DAY))
+export const StreakLitNoPath: StoryObj = {
+  ...story(
+    { program: null, week: 1, weeklyGoal: 3, custom: myWorkouts(), sessions: [...ownWeekAgo, ...today(1, [0, 1]).map((x) => ({ ...x, program: 'custom' as const, day: 1 }))], completed: {} },
+    {
+      program: null,
+      week: 1,
+      weeklyGoal: 3,
+      custom: myWorkouts(),
+      sessions: [...ownWeekAgo, ...today(1, [0, 1, 2]).map((x) => ({ ...x, program: 'custom' as const, day: 2 }))],
+      completed: {},
+    },
+  ),
+  name: 'No path: the week lit',
 }

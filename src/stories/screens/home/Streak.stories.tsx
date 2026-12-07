@@ -52,7 +52,7 @@ export const HomeStreakOneEmpty: StoryObj = {
   ),
 }
 
-/** Saturday, 0 of 4 done this week: can't make it by Sunday → the streak-freeze pill. */
+/** Saturday, 0 of 4 done this week: can't make it before Monday → the streak-freeze pill. */
 export const HomeStreakInDanger: StoryObj = {
   name: 'Streak in danger',
   beforeEach: () => {

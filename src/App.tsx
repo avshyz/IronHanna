@@ -39,8 +39,8 @@ const isModal = (r: Route) => r.name === 'session' || r.name === 'finish'
 const keyOf = (r: Route) => (r.name === 'exercise' ? `exercise-${r.exercise}` : r.name)
 
 export default function App() {
-  // you need a week and a path before anything else
-  const configured = useStore((s) => s.week != null && s.program != null)
+  // onboarding comes before anything else (a path, or none, and a weekly goal)
+  const configured = useStore((s) => !!s.onboarded)
   const sound = useStore((s) => s.sound)
   const [stack, setStack] = useState<Route[]>([{ name: 'home' }])
   const [trans, setTrans] = useState<NavTransition>({ dir: 1, modal: false })

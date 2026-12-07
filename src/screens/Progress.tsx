@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import type { Nav } from '../App'
-import { metaFor, prettyName, PROGRAM_IDS, PROGRAMS, routineName, TOTAL_WEEKS, type ProgramId } from '../data'
+import { metaFor, prettyName, PROGRAM_IDS, PROGRAMS, routineName, TOTAL_WEEKS, type ProgramId, type RoutineId } from '../data'
 import { BarChart, Sparkline } from '../components/Charts'
 import { EquipIcon, IconChevron } from '../components/Icons'
 import { Collapse, Screen } from '../components/UI'
@@ -9,7 +9,7 @@ import { DeleteWorkoutSheet } from '../components/ConfirmSheet'
 import { ChipTabs } from '../components/ChipTabs'
 import { SwipeRow } from '../components/SwipeRow'
 import { Segmented } from './Home'
-import { getState, lastProgram, pinKey, plannedWorkout, programWorkout, useStore, weekDoneCount, type SessionLog } from '../store'
+import { getState, lastProgram, pathDays, pinKey, plannedWorkout, programWorkout, useStore, weekDoneCount, type SessionLog } from '../store'
 import { easeOut, moveUI, tf } from '../lib/motion'
 import { fmtDate, fmtDuration, fmtWeight } from '../lib/format'
 import { haptic } from '../lib/haptics'
@@ -36,16 +36,18 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
   const completedAll = useStore((s) => s.completed)
   const unit = useStore((s) => s.unit)
   const currentWeek = useStore((s) => s.week)
-  const path = useStore(lastProgram) ?? initial
+  // the path you're on — none: your own workouts
+  const path = useStore(lastProgram)
+  const custom = useStore((s) => s.custom)
   const [pendingDelete, setPendingDelete] = useState<SessionLog | null>(null)
 
-  // one view across routines: the target per week is the routine you're on now
-  const perWeekMax = PROGRAMS[path].weeks[0].length
   // every workout logged that week counts, doing one twice included (like the week ring)
   const cycleStart = useStore((s) => s.cycleStart ?? {})
   const perWeek = Array.from({ length: TOTAL_WEEKS }, (_, i) =>
     PROGRAM_IDS.reduce((n, p) => n + weekDoneCount({ completed: completedAll, sessions, cycleStart }, p, i + 1), 0),
   )
+  // one view across routines: the target per week is the routine you're on now (none: the chart's own top)
+  const perWeekMax = path ? pathDays(path) : Math.max(1, ...perWeek)
   const allSessions = useMemo(() => sessions.slice().sort((a, b) => b.t - a.t), [sessions])
 
   // exercises grouped by this week's workouts on your path (pinned swaps shown as what you actually do);
@@ -57,19 +59,22 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
       const ws = entries.filter((e) => e.weight != null).map((e) => e.weight as number)
       return { name, entries, ws, last: ws[ws.length - 1], first: ws[0] }
     }
-    const days = PROGRAMS[path].weeks[(currentWeek ?? 1) - 1]
+    // this week's workouts on your path — with none, the workouts you built
+    const workouts: { routine: RoutineId; day: number; title: string }[] = path
+      ? PROGRAMS[path].weeks[(currentWeek ?? 1) - 1].map((d, day) => ({ routine: path, day, title: d.title }))
+      : (custom ?? []).filter((c) => c.exercises.length).map((c) => ({ routine: 'custom' as const, day: c.id, title: c.title }))
     const inWorkouts = new Set<string>()
-    const list = days.map((d, day) => {
+    const list = workouts.map(({ routine, day, title }) => {
       // as you do it: your additions and order, then pinned swaps
-      const names = plannedWorkout(path, currentWeek ?? 1, day, getState()).exercises.map((e) => pins[pinKey(path, day, e.name)] ?? e.name)
+      const names = plannedWorkout(routine, currentWeek ?? 1, day, getState()).exercises.map((e) => pins[pinKey(routine, day, e.name)] ?? e.name)
       names.forEach((n) => inWorkouts.add(n))
-      return { id: d.title, rows: names.map(row) }
+      return { id: title, rows: names.map(row) }
     })
     const misc: string[] = []
     history.forEach((h) => !inWorkouts.has(h.ex) && !misc.includes(h.ex) && misc.push(h.ex))
     if (misc.length) list.push({ id: 'Misc', rows: misc.map(row) })
     return list
-  }, [history, path, currentWeek, pins, routines])
+  }, [history, path, currentWeek, pins, routines, custom])
   const active = groups.find((g) => g.id === group) ?? groups[0]
   const logged = active ? active.rows.filter((r) => r.entries.length) : []
   const unlogged = active ? active.rows.filter((r) => !r.entries.length) : []
@@ -102,7 +107,7 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
               <div className="card" style={{ padding: '16px 14px 10px' }}>
                 <BarChart
                   max={perWeekMax}
-                  highlight={currentWeek ? currentWeek - 1 : undefined}
+                  highlight={path && currentWeek ? currentWeek - 1 : undefined}
                   bars={perWeek.map((v, i) => ({
                     label: `W${i + 1}`,
                     value: Math.min(v, perWeekMax),
@@ -114,7 +119,7 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
                   }))}
                 />
               </div>
-              <div className="list-footer">Target: {perWeekMax} a week ({PROGRAMS[path].name}).</div>
+              {path && <div className="list-footer">Target: {perWeekMax} a week ({PROGRAMS[path].name}).</div>}
 
               <div className="list-header">Past workouts</div>
               {allSessions.length === 0 ? (
@@ -179,7 +184,7 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
                   ) : (
                     <div className="list" style={{ ['--sep-inset' as string]: '58px', marginTop: 12 }}>
                       {logged.map((r) => (
-                        <ExerciseCell key={r.name} r={r} unit={unit} onClick={() => nav.go({ name: 'exercise', program: path, exercise: r.name })} />
+                        <ExerciseCell key={r.name} r={r} unit={unit} onClick={() => nav.go({ name: 'exercise', program: path ?? initial, exercise: r.name })} />
                       ))}
                     </div>
                   )}
@@ -255,7 +260,8 @@ function PathTimeline({ sessions, path }: { sessions: SessionLog[]; path: Progra
       </div>
       <div className="stack">
         {stints.map((st, i) => {
-          const current = i === stints.length - 1
+          // (with no path, none is current)
+          const current = !!path && i === stints.length - 1
           return (
             <div key={i} style={{ display: 'flex', gap: 12 }}>
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 12 }}>

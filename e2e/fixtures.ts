@@ -53,6 +53,8 @@ type SessionLog = {
 }
 /** everything the app saves */
 type Saved = {
+  /** onboarding is done (older saves with a path and a week count as done) */
+  onboarded?: boolean
   program: string | null
   week: number | null
   unit: 'kg' | 'lb'
@@ -67,8 +69,12 @@ type Saved = {
   history: Lift[]
   sessions: SessionLog[]
   freezes: number[]
+  /** workouts a calendar week that light the streak */
+  weeklyGoal?: number
   routines: Record<string, { added?: string[]; order?: string[] }>
   swipeLearned?: boolean
+  /** workouts you built */
+  custom?: { id: number; title: string; exercises: string[] }[]
   /** sets / reps changed in a workout, by pinKey: each with the prescription it was changed from */
   tweaks?: Record<string, Partial<Record<'sets' | 'reps', { plan: number; value: number }>>>
 }

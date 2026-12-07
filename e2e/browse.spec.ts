@@ -391,7 +391,7 @@ test.describe('settings', () => {
     return topSheet(page)
   }
 
-  test('the gear opens Settings: unit, sound, path and week', async ({ page }) => {
+  test('the gear opens Settings: unit, sound, path, week and weekly goal', async ({ page }) => {
     const sheet = await openSettings(page, user({ week: 3 }))
     await expect(sheet.getByRole('button', { name: 'Kilograms' })).toHaveAttribute('aria-pressed', 'true')
     await expect(sheet.getByRole('button', { name: 'Pounds' })).toHaveAttribute('aria-pressed', 'false')
@@ -400,6 +400,78 @@ test.describe('settings', () => {
     await expect(sheet.getByRole('switch', { name: 'Keep screen on' })).toHaveAttribute('aria-checked', 'false')
     await expect(sheet.getByRole('button', { name: /Switch path/ })).toContainText('Upper / Lower')
     await expect(sheet.getByRole('button', { name: /Change week/ })).toContainText('Week 3')
+    await expect(sheet.getByRole('button', { name: /Weekly goal/ })).toContainText('4 workouts')
+  })
+
+  test('with no path, Settings says None and has no week to change', async ({ page }) => {
+    const sheet = await openSettings(page, user({ program: null, onboarded: true, weeklyGoal: 3 }))
+    await expect(sheet.getByRole('button', { name: /Pick a path/ })).toContainText('None')
+    await expect(sheet.getByRole('button', { name: /Change week/ })).toHaveCount(0)
+    await expect(sheet.getByRole('button', { name: /Weekly goal/ })).toContainText('3 workouts')
+    await expect(sheet.getByText('No program running: Home shows your own workouts.')).toBeVisible()
+  })
+
+  test('Pick a path (having none): the path, then its week, starts a new run of it; the goal stays', async ({ page }) => {
+    // Full Body done long ago, up to week 2: a new run doesn't count those
+    const sheet = await openSettings(
+      page,
+      user({ program: null, onboarded: true, weeklyGoal: 2, week: 5, completed: { fullbody: { 1: [0, 1, 2], 2: [0, 1, 2] } }, sessions: [sessionLog('fullbody', 2, 0, PREV_MON)] }),
+    )
+    await sheet.getByRole('button', { name: /Pick a path/ }).click()
+    await screenSettled(page)
+    await expect(page.getByRole('heading', { name: 'Pick a path' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Your own workouts/ })).toContainText('Current')
+    await expect(page.getByRole('button', { name: 'Pick a path', exact: true })).toBeDisabled()
+    await page.getByRole('button', { name: /Full Body/ }).click()
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await expect(page.getByText('Which week are you on?')).toBeVisible()
+    // Back goes to the paths; Cancel would leave it all as it was
+    await headerBack(page, 'Back').click()
+    await expect(page.getByRole('heading', { name: 'Pick a path' })).toBeVisible()
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('button', { name: '1', exact: true }).click()
+    await page.getByRole('button', { name: 'Start week 1' }).click()
+    await atHome(page)
+    await expect(page.getByText('Week 1 workouts')).toBeVisible()
+    await expect(page.getByText('0/3')).toBeVisible()
+    const s = await saved(page)
+    expect(s.program).toBe('fullbody')
+    expect(s.week).toBe(1)
+    expect(s.completed.fullbody).toEqual({})
+    expect(s.cycleStart.fullbody).toBe(WED)
+    expect(s.weeklyGoal).toBe(2)
+    await expect(page.getByRole('img', { name: '0 of 2 workouts this calendar week' })).toBeVisible()
+  })
+
+  test('Switch path to no routine ends the program: Home shows your own workouts, the goal stays', async ({ page }) => {
+    const sheet = await openSettings(page, user({ week: 3, weeklyGoal: 2, custom: [{ id: 7, title: 'Arms Day', exercises: ['EZ BAR CURL', 'HAMMER CURL'] }] }))
+    await sheet.getByRole('button', { name: /Switch path/ }).click()
+    await screenSettled(page)
+    await page.getByRole('button', { name: /Your own workouts/ }).click()
+    await page.getByRole('button', { name: 'End program' }).click()
+    await atHome(page)
+    await expect(page.getByText('Your workouts', { exact: true })).toBeVisible()
+    await expect(workoutRow(page, 'Arms Day')).toBeVisible()
+    await expect(page.getByText('Week 3 workouts')).toHaveCount(0)
+    const s = await saved(page)
+    expect(s.program).toBeNull()
+    expect(s.weeklyGoal).toBe(2)
+    // the streak goes on, on its own
+    await expect(page.getByRole('group', { name: /week streak/ })).toBeVisible()
+    await expect(page.getByRole('img', { name: '0 of 2 workouts this calendar week' })).toBeVisible()
+  })
+
+  test('the weekly goal is apart from the path: switching path keeps it', async ({ page }) => {
+    // saved before the goal was its own (never set: it went with the path's 4)
+    const sheet = await openSettings(page, user())
+    await sheet.getByRole('button', { name: /Switch path/ }).click()
+    await screenSettled(page)
+    await page.getByRole('button', { name: /^5 days a week/ }).click()
+    await page.getByRole('button', { name: 'Switch to Body Part Split' }).click()
+    await atHome(page)
+    await expect(page.getByText('0/5')).toBeVisible()
+    expect((await saved(page)).weeklyGoal).toBe(4)
+    await expect(page.getByRole('img', { name: '0 of 4 workouts this calendar week' })).toBeVisible()
   })
 
   test('kg ⇄ lb converts saved weights and logged lifts', async ({ page }) => {
@@ -522,7 +594,7 @@ test.describe('settings', () => {
     await sheet.getByRole('button', { name: /Switch path/ }).click()
     await screenSettled(page)
     await expect(page.getByText('Switch your path')).toBeVisible()
-    await expect(page.getByText('continue at week 3.', { exact: false })).toBeVisible()
+    await expect(page.getByText('continues at week 3', { exact: false })).toBeVisible()
     await expect(page.getByRole('button', { name: /Upper \/ Lower/ })).toContainText('Current')
     await expect(page.getByRole('button', { name: 'Pick a different path' })).toBeDisabled()
 
@@ -559,17 +631,17 @@ test.describe('streak on home', () => {
 
   test('with nothing done yet, the line says how many workouts light the streak', async ({ page }) => {
     await openAt(page, WED, user())
-    await expect(streakCard(page)).toHaveAttribute('aria-label', '0 week streak, 4 more by Sunday')
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '0 week streak, 4 more before Monday')
   })
 
   test('one workout short, it says one more', async ({ page }) => {
     await openAt(page, WED, user({ completed: { upperlower: { 1: [0, 1, 2] } }, sessions: thisWeek(1, 3) }))
-    await expect(streakCard(page)).toHaveAttribute('aria-label', '0 week streak, 1 more by Sunday')
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '0 week streak, 1 more before Monday')
   })
 
   test('full calendar weeks in a row make a streak; mid-week it isn’t in danger yet', async ({ page }) => {
     await openAt(page, WED, user({ week: 3, completed: { upperlower: { 1: [0, 1, 2, 3], 2: [0, 1, 2, 3] } }, sessions: [...fullWeek(PREV_MON, 1), ...fullWeek(LAST_MON, 2)] }))
-    await expect(streakCard(page)).toHaveAttribute('aria-label', '2 week streak, 4 more by Sunday')
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '2 week streak, 4 more before Monday')
     // four to do with five days left: still doable
     await expect(page.getByText('Streak in danger')).toHaveCount(0)
   })
@@ -579,7 +651,7 @@ test.describe('streak on home', () => {
     const week3 = [-2, -1, 0, 1].map((d, i) => sessionLog('upperlower', 3, i, MON + d * DAY + 9 * HOUR))
     await openAt(page, WED, user({ week: 3, completed: { upperlower: { 1: [0, 1, 2, 3], 2: [0, 1, 2, 3], 3: [0, 1, 2, 3] } }, sessions: [...fullWeek(PREV_MON, 1), ...fullWeek(LAST_MON, 2), ...week3] }))
     await expect(page.getByText('Week 3 complete')).toBeVisible()
-    await expect(streakCard(page)).toHaveAttribute('aria-label', '2 week streak, 2 more by Sunday')
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '2 week streak, 2 more before Monday')
   })
 
   test('a full week now adds to a running streak', async ({ page }) => {
@@ -590,7 +662,7 @@ test.describe('streak on home', () => {
   test('a frozen week doesn’t break the streak', async ({ page }) => {
     // full the week before last, nothing last week — but it was frozen
     await openAt(page, WED, user({ week: 2, completed: { upperlower: { 1: [0, 1, 2, 3] } }, sessions: fullWeek(PREV_MON, 1), freezes: [LAST_MON] }))
-    await expect(streakCard(page)).toHaveAttribute('aria-label', '1 week streak, 4 more by Sunday')
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '1 week streak, 4 more before Monday')
   })
 
   // two full weeks, then nothing this week, on Saturday: four to do in two days can't be done
@@ -608,7 +680,7 @@ test.describe('streak on home', () => {
   test('two workouts in two days can still be done: no danger', async ({ page }) => {
     const twoDone = [sessionLog('upperlower', 3, 0, MON + 9 * HOUR), sessionLog('upperlower', 3, 1, MON + DAY + 9 * HOUR)]
     await openAt(page, SAT, inDanger({ sessions: [...fullWeek(PREV_MON, 1), ...fullWeek(LAST_MON, 2), ...twoDone], completed: { upperlower: { 1: [0, 1, 2, 3], 2: [0, 1, 2, 3], 3: [0, 1] } } }))
-    await expect(streakCard(page)).toHaveAttribute('aria-label', '2 week streak, 2 more by Sunday')
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '2 week streak, 2 more before Monday')
     await expect(page.getByText('Streak in danger')).toHaveCount(0)
   })
 
@@ -670,7 +742,7 @@ test.describe('streak on home', () => {
     await expect(page.getByText('Fri, Nov 20', { exact: false })).toBeVisible()
     await expect(page.getByText('Mon, Nov 23', { exact: false })).toBeVisible()
     // the streak only counts this calendar week's one
-    await expect(streakCard(page)).toHaveAttribute('aria-label', '0 week streak, 3 more by Sunday')
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '0 week streak, 3 more before Monday')
   })
 
   test('no nudge to move on: a week ends when its workouts are done, however long it takes', async ({ page }) => {
@@ -697,12 +769,12 @@ test.describe('streak on home', () => {
   // week 8 done: four workouts this week
   const lastWeekDone = () => user({ week: 8, completed: { upperlower: { 8: [0, 1, 2, 3] } }, sessions: thisWeek(8) })
 
-  test('the last week complete: Program complete, and Keep training starts week 8 over', async ({ page }) => {
+  test('the last week complete: Program complete, and Repeat week 8 starts week 8 over', async ({ page }) => {
     await openAt(page, WED, lastWeekDone())
     await expect(page.getByText('Program complete')).toBeVisible()
     await expect(page.getByRole('button', { name: /Start Week/ })).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Keep training' }).click()
+    await page.getByRole('button', { name: 'Repeat week 8' }).click()
     await expect(page.getByText('Week 8', { exact: true })).toBeVisible()
     await expect(page.getByText('0/4')).toBeVisible()
     const s = await saved(page)
@@ -713,13 +785,38 @@ test.describe('streak on home', () => {
     expect(s.sessions).toHaveLength(4)
   })
 
-  test('the last week complete: Finish program opens the path picker', async ({ page }) => {
-    await openAt(page, WED, lastWeekDone())
-    await page.getByRole('button', { name: 'Finish program' }).click()
-    await screenSettled(page)
-    await expect(page.getByText('Switch your path')).toBeVisible()
-    await headerBack(page, 'Cancel').click()
-    await atHome(page)
+  test('the last week complete: End program asks first, then Home has no path — just your own workouts', async ({ page }) => {
+    await openAt(page, WED, user({ ...lastWeekDone(), weeklyGoal: 3 }))
+    await page.getByRole('button', { name: 'End program' }).click()
+    const ask = topSheet(page)
+    await expect(ask.getByText('End Upper / Lower?')).toBeVisible()
+    // Cancel: still on it
+    await tapIn(ask, 'Cancel')
+    await noSheet(page)
     await expect(page.getByText('Program complete')).toBeVisible()
+    expect((await saved(page)).program).toBe('upperlower')
+
+    await page.getByRole('button', { name: 'End program' }).click()
+    await tapIn(topSheet(page), 'End Program')
+    await noSheet(page)
+    await expect(page.getByText('Program complete')).toHaveCount(0)
+    await expect(page.getByText('Week 8 workouts')).toHaveCount(0)
+    // nothing built yet: how to make one
+    await expect(page.getByText('Create your own workouts')).toBeVisible()
+    // this week's four still light the streak, at the goal of 3
+    await expect(page.getByRole('group', { name: /week streak/ })).toHaveAttribute('aria-label', '1 week streak, lit this week')
+    // the week lit: the ring has made way for the flame by the number
+    await expect(page.locator('.streak-title')).toHaveText('Week Streak')
+    await expect(page.locator('.streak-badge-flame')).toHaveCSS('opacity', '1')
+    await expect(page.locator('.streak-badge-ring')).toHaveCount(0)
+    const s = await saved(page)
+    expect(s.program).toBeNull()
+    expect(s.weeklyGoal).toBe(3)
+    // the history stays
+    expect(s.sessions).toHaveLength(4)
+
+    // Settings says so
+    await settingsButton(page).click()
+    await expect(topSheet(page).getByRole('button', { name: /Pick a path/ })).toContainText('None')
   })
 })

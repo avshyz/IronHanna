@@ -111,7 +111,8 @@ export function SessionScreen({
     setSheet(null)
     const log = actions.finishSession()
     if (!log) return
-    nav.replace({ name: 'finish', log, weekDone: weekComplete(getState(), log.program, log.week) })
+    // (a week of your path: another routine's week, or one done with no path, doesn't move anything on)
+    nav.replace({ name: 'finish', log, weekDone: log.program === getState().program && weekComplete(getState(), log.program, log.week) })
   }
 
   // anything not done (skipped, or never reached besides the current one) needs a confirm before finishing

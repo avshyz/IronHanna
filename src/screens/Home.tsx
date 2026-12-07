@@ -2,10 +2,11 @@ import { useAccount } from '../lib/account'
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
 import { useContext, useEffect, useRef, useState } from 'react'
 import type { Nav } from '../App'
+import type { SetupMode } from './Setup'
 import { PROGRAMS, prettyName, routineName, TOTAL_WEEKS, type ProgramId, type Workout } from '../data'
-import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay } from '../components/Icons'
+import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus, WorkoutIcon } from '../components/Icons'
 import { AppSheet } from '../components/SilkSheet'
-import { Btn, Collapse, Confetti, MorphHeight, NavCtx, RollingNumber, Screen, Switch } from '../components/UI'
+import { Btn, Collapse, Confetti, MorphHeight, NavCtx, Screen, Switch } from '../components/UI'
 import { ConfirmSheet, DeleteWorkoutSheet } from '../components/ConfirmSheet'
 import { actions, doneAs, lastProgram, programWorkout, sessionExercises, useStore, weekDoneCount, weeklyGoal, type Session, type SessionLog } from '../store'
 import { fmtDay, fmtDuration } from '../lib/format'
@@ -24,7 +25,9 @@ import { FreezeSplash } from '../components/FreezeSplash'
 import { customWorkoutRow, plannedSub, WeekRow, type WeekRowData } from '../components/WeekRow'
 import { LogoMark } from '../components/Brand'
 import { WeekRing } from '../components/WeekRing'
+import { StreakBadge, useStreakFlame } from '../components/StreakBadge'
 import { weeklyStreak } from '../lib/streak'
+import { dropIfEmpty, newOwnWorkout } from '../lib/ownWorkout'
 
 // the top slot's two cards (running workout ⇄ week + streak) cross-fade in place
 const slotSwap = {
@@ -39,45 +42,63 @@ type StreakShown = { key: number; done: number; weeks: number }
 
 /**
  * The weekly streak, in its own card beside the week's: calendar weeks (Mon–Sun) in a row with as many workouts
- * as your path asks for, any routine and repeats included — apart from the program week the main ring shows.
- * Its ring is this calendar week's workouts toward that; the streak's weeks sit in the middle.
+ * as your weekly goal, any routine and repeats included — apart from the program week the main ring shows.
+ * Its badge is this calendar week's workouts toward the goal as a ring, the streak's weeks in the middle; once
+ * the week is lit, the ring makes way for a flame by the number (🔥 3). Its title: Week Streak.
  * `from`: what it showed before (back on Home after a workout): it holds that, then fills just after the main ring.
+ * `draw`: the ring draws in from empty (Home's first show) — unless the week is already lit.
+ * `wide`: on its own across the top (no path, so no week card): the badge, the title beside it.
  */
-export function StreakCard({ streak, from, landed, onLanded, draw }: { streak: Streak; from: StreakShown | null; landed: boolean; onLanded: () => void; draw: boolean }) {
+export function StreakCard({ streak, from, landed, onLanded, draw, wide = false }: { streak: Streak; from: StreakShown | null; landed: boolean; onLanded: () => void; draw: boolean; wide?: boolean }) {
   const done = streak.doneThisWeek
   const shownDone = landed || !from ? done : from.done
   const weeks = landed || !from ? streak.weeks : from.weeks
   const needed = Math.max(0, streak.target - shownDone)
-  const frozen = streak.thisWeekFrozen
-  const sub = frozen ? 'frozen this week' : needed === 0 ? 'lit this week' : `${needed} more by Sunday`
+  const lit = needed === 0
+  // (a frozen week that's lit after all is just lit)
+  const frozen = streak.thisWeekFrozen && !lit
+  // (for a screen reader: the card shows it by the ring, the flame and the ring's colour)
+  const sub = lit ? 'lit this week' : frozen ? 'frozen this week' : `${needed} more before Monday`
   const color = frozen ? 'var(--swap)' : 'var(--skip)'
+  // (with no week ring before it, it doesn't wait for one)
+  const after = wide ? 0 : STREAK_AFTER
+  const ringFrom = from?.done ?? (draw && done < streak.target ? 0 : undefined)
+  const delay = from ? RING_WAIT + after : 0.15 + after
+  const flame = useStreakFlame({ done, target: streak.target, from: ringFrom, delay, onLanded })
   return (
-    <div className="card streak-card" role="group" aria-label={`${weeks} week streak, ${sub}`}>
-      <WeekRing
+    <div className={`card streak-card ${wide ? 'wide' : ''}`} role="group" aria-label={`${weeks} week streak, ${sub}`}>
+      <StreakBadge
         done={done}
-        total={streak.target}
-        from={from?.done ?? (draw ? 0 : undefined)}
-        delay={from ? RING_WAIT + STREAK_AFTER : 0.15 + STREAK_AFTER}
-        onLanded={onLanded}
-        size={56}
+        target={streak.target}
+        weeks={weeks}
+        fire={flame.fire}
+        from={ringFrom}
+        delay={delay}
+        onLanded={flame.landed}
+        size={wide ? 68 : 56}
         color={color}
         track={frozen ? 'var(--swap-soft)' : 'var(--skip-soft)'}
         label={`${done} of ${streak.target} workouts this calendar week`}
-        center={() => (
-          <span className="streak-weeks num ring-num" style={{ color: weeks > 0 ? color : undefined }}>
-            <RollingNumber value={weeks} />
-          </span>
-        )}
       />
-      <span className="streak-label">
-        <span className="streak-icon" style={{ color: weeks > 0 ? color : undefined }}>
-          {frozen ? <IconSnowflake size={12} /> : <IconFire size={12} />}
+      <div className={`streak-title ${wide ? 'display h2' : ''}`}>Week Streak</div>
+    </div>
+  )
+}
+
+/** Home with no path and no workouts of your own yet: what to do about it. */
+export function OwnWorkoutsEmpty({ onCreate }: { onCreate: () => void }) {
+  return (
+    <div className="card">
+      <div className="workout-empty own-empty">
+        <span className="workout-empty-icon">
+          <WorkoutIcon focus="full" size={30} />
         </span>
-        <span className="streak-label-text">week streak</span>
-      </span>
-      <span className="streak-sub" style={{ color: frozen ? 'var(--swap)' : undefined }}>
-        {sub}
-      </span>
+        <div className="workout-empty-title">Create your own workouts</div>
+        <div className="footnote">Build one from any exercise, or copy one from a routine in All workouts. Every workout counts toward your streak.</div>
+        <Btn className="btn btn-primary workout-empty-add" onClick={onCreate}>
+          <IconPlus size={18} /> Create a workout
+        </Btn>
+      </div>
     </div>
   )
 }
@@ -216,15 +237,24 @@ export function Home({ nav }: { nav: Nav }) {
   const current = session ? doneAs(session, sessionExercises(session)[session.current]?.name ?? '', session.current) : null
   const freezes = useStore((s) => s.freezes ?? [])
   const goal = useStore(weeklyGoal)
-  const streak = program ? weeklyStreak(sessions, goal, freezes) : null
+  // the streak is yours, path or none
+  const streak = weeklyStreak(sessions, goal, freezes)
   const [streakFrom] = useState(() =>
-    streak && !firstShow && !reducedMotion() && streakShown?.key === streak.thisWeek && streakShown.done !== streak.doneThisWeek ? streakShown : null,
+    !firstShow && !reducedMotion() && streakShown?.key === streak.thisWeek && streakShown.done !== streak.doneThisWeek ? streakShown : null,
   )
   const [streakLanded, setStreakLanded] = useState(streakFrom == null)
   useEffect(() => {
-    if (streak) streakShown = { key: streak.thisWeek, done: streak.doneThisWeek, weeks: streak.weeks }
+    streakShown = { key: streak.thisWeek, done: streak.doneThisWeek, weeks: streak.weeks }
   })
   const [freezeAsk, setFreezeAsk] = useState(false)
+  // the program's done: end it (asks first)
+  const [endAsk, setEndAsk] = useState(false)
+  // a new workout of your own (no path, nothing built yet): its drawer opens ready to edit
+  const createOwn = () => setPreview(newOwnWorkout())
+  const closePreview = () => {
+    setPreview(null)
+    dropIfEmpty(preview)
+  }
   // "Start Week N": a small pop of confetti from the button (y = where on the screen it was)
   const [burst, setBurst] = useState<{ id: number; y: number } | null>(null)
   useEffect(() => {
@@ -325,9 +355,14 @@ export function Home({ nav }: { nav: Nav }) {
                 </button>
               </div>
           </motion.div>
+        ) : !program ? (
+          // no path: your week is the calendar's, toward your goal
+          <motion.div key="streak" {...slotSwap}>
+            <StreakCard wide streak={streak} from={streakFrom} landed={streakLanded} onLanded={() => setStreakLanded(true)} draw={firstShow} />
+          </motion.div>
         ) : (
           <motion.div key="week" {...slotSwap}>
-          <div className={streak ? 'week-row' : undefined}>
+          <div className="week-row">
           <div className="card" style={{ padding: 16, overflow: 'hidden', minWidth: 0, display: 'grid', alignContent: 'center' }}>
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.div
@@ -366,7 +401,7 @@ export function Home({ nav }: { nav: Nav }) {
             </AnimatePresence>
           </div>
           {/* the streak: its own card on the right, a third of the row */}
-          {streak && <StreakCard streak={streak} from={streakFrom} landed={streakLanded} onLanded={() => setStreakLanded(true)} draw={firstShow} />}
+          <StreakCard streak={streak} from={streakFrom} landed={streakLanded} onLanded={() => setStreakLanded(true)} draw={firstShow} />
           </div>
           {/* the next step: a bar under the week and the streak, opening once the ring has filled */}
           <AnimatePresence initial={false}>
@@ -396,9 +431,9 @@ export function Home({ nav }: { nav: Nav }) {
               <Collapse key="program-done">
                 <div style={{ paddingTop: 10 }}>
                   <div className="card next-step">
-                    {/* done with this path: pick the next one */}
-                    <Btn className="btn btn-secondary grow" onClick={() => nav.go({ name: 'setup', mode: 'path' })}>
-                      Finish program
+                    {/* done with this path: end it (just your own workouts from here), or stay on its last week */}
+                    <Btn className="btn btn-secondary grow" onClick={() => setEndAsk(true)}>
+                      End program
                     </Btn>
                     <Btn
                       className="btn btn-primary grow"
@@ -409,7 +444,7 @@ export function Home({ nav }: { nav: Nav }) {
                         actions.keepTraining(program)
                       }}
                     >
-                      Keep training
+                      Repeat week {TOTAL_WEEKS}
                     </Btn>
                   </div>
                 </div>
@@ -422,46 +457,59 @@ export function Home({ nav }: { nav: Nav }) {
       </MorphHeight>
       </motion.div>
 
-      {/* the program week: your path's workouts in order, then anything extra you did (redos, other routines) */}
-      {program && (
-        <motion.div {...it(2)}>
-          <div className="list-header">Week {week} workouts</div>
-          <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
-            <AnimatePresence initial={false}>
-              {rows.map((r, i) => {
-                const open = () => {
-                  haptic('select')
-                  if (r.state === 'active') nav.go({ name: 'session' })
-                  else choose(r.program, r.day)
-                }
-                // Every row: swipe either way for its exercises (editing lives in that drawer) — on a workout not
-                // done yet, to look at them before starting. A left swipe also has Delete on a done one (to remove
-                // a faulty log) and Discard on the one in progress.
-                const peek = { label: 'Exercises', icon: <IconList size={18} />, tone: 'accent' as const, onPress: () => setPreview({ program: r.program, day: r.day, again: !!r.log }) }
-                return (
-                  <SwipeRow
-                    key={r.key}
-                    onTap={open}
-                    leading={peek}
-                    trailing={r.state === 'active' ? [peek, { label: 'Discard', icon: <IconClose size={16} />, tone: 'danger', onPress: () => setConfirmDiscard(true) }] : peek}
-                    onDelete={r.log ? () => setPendingDelete(r.log!) : undefined}
-                    peek={i === peekAt}
-                    onOpened={actions.learnSwipe}
-                  >
-                    <WeekRow row={r} />
-                  </SwipeRow>
-                )
-              })}
-            </AnimatePresence>
-          </div>
-        </motion.div>
-      )}
+      {/* the program week: your path's workouts in order, then anything extra you did (redos, other routines) and
+          the workouts you built. With no path: just the ones you built — or, none yet, how to make one. Switching
+          between them (ending the program, building your first) cross-fades while the height morphs. */}
+      <motion.div {...it(2)}>
+        <MorphHeight>
+          <AnimatePresence initial={false} mode="popLayout">
+            {program || rows.length ? (
+              <motion.div key={program ? 'week' : 'own'} {...slotSwap} className="flow-root">
+                <div className="list-header">{program ? `Week ${week} workouts` : 'Your workouts'}</div>
+                <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
+                  <AnimatePresence initial={false}>
+                    {rows.map((r, i) => {
+                      const open = () => {
+                        haptic('select')
+                        if (r.state === 'active') nav.go({ name: 'session' })
+                        else choose(r.program, r.day)
+                      }
+                      // Every row: swipe either way for its exercises (editing lives in that drawer) — on a workout not
+                      // done yet, to look at them before starting. A left swipe also has Delete on a done one (to remove
+                      // a faulty log) and Discard on the one in progress.
+                      const peek = { label: 'Exercises', icon: <IconList size={18} />, tone: 'accent' as const, onPress: () => setPreview({ program: r.program, day: r.day, again: !!r.log }) }
+                      return (
+                        <SwipeRow
+                          key={r.key}
+                          onTap={open}
+                          leading={peek}
+                          trailing={r.state === 'active' ? [peek, { label: 'Discard', icon: <IconClose size={16} />, tone: 'danger', onPress: () => setConfirmDiscard(true) }] : peek}
+                          onDelete={r.log ? () => setPendingDelete(r.log!) : undefined}
+                          peek={i === peekAt}
+                          onOpened={actions.learnSwipe}
+                        >
+                          <WeekRow row={r} />
+                        </SwipeRow>
+                      )
+                    })}
+                  </AnimatePresence>
+                </div>
+              </motion.div>
+            ) : (
+              <motion.div key="empty" {...slotSwap} className="flow-root">
+                <div className="list-header">Your workouts</div>
+                <OwnWorkoutsEmpty onCreate={createOwn} />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </MorphHeight>
+      </motion.div>
 
       <div className="spacer" style={{ minHeight: 24 }} />
 
       {/* a streak in danger, right above the actions */}
       <AnimatePresence initial={false}>
-        {streak?.inDanger && (
+        {streak.inDanger && (
           <Collapse key="danger">
           <div className="nudge danger" style={{ marginBottom: 12 }}>
             {/* the snowflake gives a little shiver when the card appears */}
@@ -495,7 +543,7 @@ export function Home({ nav }: { nav: Nav }) {
       </AnimatePresence>
       <div className="tile-grid">
         <motion.div {...it(3)}>
-          <ActionTile icon={<IconList size={22} />} title="All workouts" sub="Other weeks & routines" onClick={() => nav.go({ name: 'picker' })} />
+          <ActionTile icon={<IconList size={22} />} title="All workouts" sub={program ? 'Other weeks & routines' : 'Routines & your own'} onClick={() => nav.go({ name: 'picker' })} />
         </motion.div>
         <motion.div {...it(4)}>
           <ActionTile
@@ -566,10 +614,8 @@ export function Home({ nav }: { nav: Nav }) {
             className="btn btn-love btn-block"
             hapticKind="success"
             onClick={() => {
-              if (streak) {
-                actions.freezeWeek(streak.thisWeek)
-                setFreezeSplash(streak.weeks)
-              }
+              actions.freezeWeek(streak.thisWeek)
+              setFreezeSplash(streak.weeks)
               sfx.next()
               setFreezeAsk(false)
             }}
@@ -581,7 +627,22 @@ export function Home({ nav }: { nav: Nav }) {
           </Btn>
         </div>
       </AppSheet>
-      <WorkoutSheet open={!!preview} onClose={() => setPreview(null)} source={previewSource} />
+      <WorkoutSheet open={!!preview} onClose={closePreview} source={previewSource} startInEdit={!!preview?.fresh} />
+
+      {/* ending the program: Home shows your own workouts from then on */}
+      <ConfirmSheet
+        open={endAsk}
+        onClose={() => setEndAsk(false)}
+        title={program ? `End ${PROGRAMS[program].name}?` : 'End program?'}
+        message="Home will show just your own workouts. Your history, weekly goal and streak stay, and Settings can start a path again."
+        confirmLabel="End Program"
+        tone="primary"
+        onConfirm={() => {
+          sfx.next()
+          actions.endProgram()
+          setEndAsk(false)
+        }}
+      />
 
       {/* delete a logged workout — always confirm */}
       <DeleteWorkoutSheet log={pendingDelete} onClose={() => setPendingDelete(null)} />
@@ -722,7 +783,27 @@ function ActionTile({ icon, title, sub, onClick }: { icon: React.ReactNode; titl
   )
 }
 
-function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => void; nav: Nav }) {
+/** a row in Settings that opens a screen to change something: its name, what it is now, a chevron */
+function SettingsLink({ title, value, onClick }: { title: string; value: string; onClick: () => void }) {
+  return (
+    <button
+      className="cell"
+      onClick={() => {
+        haptic('tap')
+        onClick()
+      }}
+    >
+      <div className="grow cell-title">{title}</div>
+      <span className="cell-value">{value}</span>
+      <span className="cell-chevron">
+        <IconChevron size={18} />
+      </span>
+    </button>
+  )
+}
+
+/** Settings: units, sound, the screen staying on; the path (or none), its week and your weekly goal; the account. */
+export function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => void; nav: Nav }) {
   const unit = useStore((s) => s.unit)
   const sound = useStore((s) => s.sound)
   const keepAwake = useStore((s) => !!s.keepAwake)
@@ -730,6 +811,10 @@ function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => v
   const week = useStore((s) => s.week)
   const goal = useStore(weeklyGoal)
   const account = useAccount()
+  const setup = (mode: SetupMode) => {
+    onClose()
+    nav.go({ name: 'setup', mode })
+  }
   return (
     <AppSheet
       open={open}
@@ -764,50 +849,17 @@ function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => v
             <Switch checked={keepAwake} label="Keep screen on" onChange={(v) => actions.setKeepAwake(v)} />
           </div>
         )}
-        <button
-          className="cell"
-          onClick={() => {
-            haptic('tap')
-            onClose()
-            nav.go({ name: 'setup', mode: 'path' })
-          }}
-        >
-          <div className="grow cell-title">Switch path</div>
-          <span className="cell-value">{path ? PROGRAMS[path].name : ''}</span>
-          <span className="cell-chevron">
-            <IconChevron size={18} />
-          </span>
-        </button>
-        <button
-          className="cell"
-          onClick={() => {
-            haptic('tap')
-            onClose()
-            nav.go({ name: 'setup', mode: 'week' })
-          }}
-        >
-          <div className="grow cell-title">Change week</div>
-          <span className="cell-value">Week {week}</span>
-          <span className="cell-chevron">
-            <IconChevron size={18} />
-          </span>
-        </button>
-        <button
-          className="cell"
-          onClick={() => {
-            haptic('tap')
-            onClose()
-            nav.go({ name: 'setup', mode: 'goal' })
-          }}
-        >
-          <div className="grow cell-title">Weekly goal</div>
-          <span className="cell-value">
-            {goal} workout{goal === 1 ? '' : 's'}
-          </span>
-          <span className="cell-chevron">
-            <IconChevron size={18} />
-          </span>
-        </button>
+      </div>
+
+      {/* the path and the weekly goal are apart: each changes on its own, and the goal stays whatever the path */}
+      <div className="list-header">Training</div>
+      <div className="list">
+        <SettingsLink title={path ? 'Switch path' : 'Pick a path'} value={path ? PROGRAMS[path].name : 'None'} onClick={() => setup('path')} />
+        {path && <SettingsLink title="Change week" value={`Week ${week}`} onClick={() => setup('week')} />}
+        <SettingsLink title="Weekly goal" value={`${goal} workout${goal === 1 ? '' : 's'}`} onClick={() => setup('goal')} />
+      </div>
+      <div className="list-footer">
+        {path ? 'Your weekly goal stays as it is when you switch or end the path.' : 'No program running: Home shows your own workouts.'}
       </div>
 
       <div className="list-header">Account</div>

@@ -1,7 +1,7 @@
 import { fn } from 'storybook/test'
 import { Fragment, useState, type ReactNode } from 'react'
 import type { Nav } from '../App'
-import { setState, type LogEntry, type SessionLog, type State } from '../store'
+import { setState, type CustomWorkout, type LogEntry, type SessionLog, type State } from '../store'
 
 export const mockNav = (): Nav => ({ go: fn(), replace: fn(), back: fn(), home: fn() })
 
@@ -96,8 +96,12 @@ export const logAt = (program: SessionLog['program'], week: number, day: number,
 
 export function seed(patch: Partial<State>) {
   setState({
+    onboarded: true,
     program: 'upperlower',
     week: 6,
+    // (what an earlier story set doesn't carry over)
+    weeklyGoal: undefined,
+    custom: [],
     unit: 'kg',
     sound: false,
     weights: { 'BACK SQUAT': 75, 'BARBELL BENCH PRESS': 57.5, 'LAT PULLDOWN': 52.5 },
@@ -110,3 +114,18 @@ export function seed(patch: Partial<State>) {
     ...patch,
   })
 }
+
+/** Workouts of your own: a push, a pull and a leg day. */
+export const myWorkouts = (): CustomWorkout[] => [
+  { id: 1, title: 'Push Day', exercises: ['BARBELL BENCH PRESS', 'DUMBBELL INCLINE PRESS', 'OVERHEAD PRESS', 'CABLE TRICEP KICKBACK'] },
+  { id: 2, title: 'Pull Day', exercises: ['LAT PULLDOWN', 'CABLE SEATED ROW', 'EZ BAR CURL', 'SEATED FACE PULL'] },
+  { id: 3, title: 'Leg Day', exercises: ['BACK SQUAT', 'ROMANIAN DEADLIFT', 'LEG EXTENSION', 'STANDING CALF RAISE'] },
+]
+
+/** Onboarding's intro (the logo building) is skipped as a tap would: on to the path picker. */
+export function skipIntro(root: HTMLElement) {
+  root.querySelector<HTMLElement>('div[aria-hidden="true"][style*="z-index: 50"]')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+}
+
+/** a beat, for a screen or a sheet to arrive before the next tap */
+export const beat = (ms = 450) => new Promise((r) => setTimeout(r, ms))

@@ -67,8 +67,13 @@ export interface PR {
 }
 
 export interface State {
-  /** the chosen path (routine) for the 8 weeks */
+  /** onboarding is done (a path, or none, and a weekly goal picked). Saved data from before it was kept: set up
+   *  once it has a path and a week (see `migrate`) */
+  onboarded?: boolean
+  /** the path (routine) you're following through its 8 weeks — null: none, just your own workouts (never picked
+   *  one, or ended it) */
   program: ProgramId | null
+  /** the program week you're on (with no path: the week whose workouts All workouts shows) */
   week: number | null
   unit: Unit
   sound: boolean
@@ -86,8 +91,8 @@ export interface State {
   sessions: SessionLog[]
   /** calendar weeks (Monday 00:00 timestamps) covered by an approved streak freeze */
   freezes: number[]
-  /** workouts a calendar week (Mon–Sun) that light the streak — your own goal, apart from the path's days;
-   *  unset, it's the path's (see weeklyGoal) */
+  /** workouts a calendar week (Mon–Sun) that light the streak — your own goal, apart from the path: switching or
+   *  ending the path leaves it as it is. Onboarding suggests the path's days (see suggestedGoal) */
   weeklyGoal?: number
   /** your edits to each workout (routineKey(program, day)), applied to every week of it */
   routines: Record<string, RoutineEdit>
@@ -146,11 +151,20 @@ const initial: State = {
   routines: {},
 }
 
+/**
+ * Saved data from before a field existed: someone with a path and a week is set up, and their goal — until now
+ * the path's days whenever they hadn't set one — becomes their own, so it stays put when the path changes.
+ */
+function migrate(s: State): State {
+  if (s.onboarded != null || s.program == null || s.week == null) return s
+  return { ...s, onboarded: true, weeklyGoal: s.weeklyGoal ?? pathDays(s.program) }
+}
+
 function load(): State {
   try {
     const raw = localStorage.getItem(KEY)
     if (!raw) return initial
-    return { ...initial, ...JSON.parse(raw) }
+    return migrate({ ...initial, ...JSON.parse(raw) })
   } catch {
     return initial
   }
@@ -203,10 +217,14 @@ function shallowEqual(a: unknown, b: unknown) {
 /** the routine you're running (chosen in onboarding, switchable in Settings) */
 export const lastProgram = (s: State): ProgramId | null => s.program
 
-/** a path's own workouts a week: what the weekly goal starts at */
-export const pathDays = (program: ProgramId) => PROGRAMS[program].weeks[0].length
-/** workouts a calendar week that light the streak: your goal, or (never set) your path's days */
-export const weeklyGoal = (s: Pick<State, 'weeklyGoal' | 'program'>) => s.weeklyGoal ?? (s.program ? pathDays(s.program) : 3)
+/** a path's own workouts a week */
+export function pathDays(program: ProgramId) {
+  return PROGRAMS[program].weeks[0].length
+}
+/** the weekly goal onboarding suggests: the path's days, or three a week with no path */
+export const suggestedGoal = (program: ProgramId | null) => (program ? pathDays(program) : 3)
+/** workouts a calendar week that light the streak: your goal (never set: what onboarding would suggest) */
+export const weeklyGoal = (s: Pick<State, 'weeklyGoal' | 'program'>) => s.weeklyGoal ?? suggestedGoal(s.program)
 /** the goal's range: from one a week to every day */
 export const GOAL_MIN = 1
 export const GOAL_MAX = 7
@@ -359,8 +377,32 @@ export function routineChanges(program: RoutineId, day: number, s: State = state
 /* ---------------------------------------------------------------- actions */
 
 export const actions = {
+  /** onboarding's last step: your path (or none), its week, and your weekly goal */
+  onboard(program: ProgramId | null, week: number, goal: number) {
+    if (program) actions.startProgram(program, week)
+    else setState({ program: null, week: 1 })
+    actions.setWeeklyGoal(goal)
+    setState({ onboarded: true })
+  },
+  /** switch to another path, keeping your week (past workouts stay in Progress under their routine) */
   setProgram(program: ProgramId) {
     setState({ program })
+  },
+  /**
+   * Follow a path again, from the week you pick (having had none): a new run of it — earlier runs' checkmarks
+   * don't count (history and graphs keep them).
+   */
+  startProgram(program: ProgramId, week: number) {
+    setState((s) => ({
+      program,
+      week: Math.min(TOTAL_WEEKS, Math.max(1, week)),
+      completed: { ...s.completed, [program]: {} },
+      cycleStart: { ...s.cycleStart, [program]: Date.now() },
+    }))
+  },
+  /** stop following a path: Home shows your own workouts (your week, goal, streak and history stay) */
+  endProgram() {
+    setState({ program: null })
   },
   setWeek(week: number) {
     setState({ week: Math.min(TOTAL_WEEKS, Math.max(1, week)) })

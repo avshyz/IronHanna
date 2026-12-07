@@ -8,10 +8,11 @@ import { SwipeRow } from '../components/SwipeRow'
 import { customWorkoutRow, plannedSub, WeekRow, type WeekRowData } from '../components/WeekRow'
 import { useRoutineSource, WorkoutSheet, type WorkoutTarget } from '../components/WorkoutSheet'
 import { Btn, Collapse, Screen } from '../components/UI'
-import { actions, customWorkout, getState, lastProgram, pinKey, plannedWorkout, tweaked, useStore, type CustomWorkout } from '../store'
+import { actions, getState, lastProgram, pinKey, plannedWorkout, tweaked, useStore, type CustomWorkout } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
 import { useStartWorkout } from '../lib/useStartWorkout'
+import { dropIfEmpty, freeTitle, newOwnWorkout } from '../lib/ownWorkout'
 
 export function Picker({ nav }: { nav: Nav }) {
   const recent = useStore(lastProgram)
@@ -34,10 +35,7 @@ export function Picker({ nav }: { nav: Nav }) {
   })
   const previewSource = useRoutineSource(preview, week, choose)
   // a new workout of your own: it opens in the drawer, ready to edit (and goes again if you leave it empty)
-  const addOwn = () => {
-    sfx.select()
-    setPreview({ program: 'custom', day: actions.createCustom(freeTitle('My Workout')), fresh: true })
-  }
+  const addOwn = () => setPreview(newOwnWorkout())
   // a workout as a new one of your own ("Copy of Upper Body #1"): its exercises as you'd do them (your additions,
   // order and swaps), with their sets, reps and rest — opened like a new one, to change before keeping
   const copy = (program: RoutineId, day: number) => {
@@ -64,10 +62,8 @@ export function Picker({ nav }: { nav: Nav }) {
     onPress: () => copy(program, day),
   })
   const closePreview = () => {
-    const was = preview
     setPreview(null)
-    // a workout of your own with nothing in it isn't kept (once the drawer is gone, so it doesn't change under you)
-    if (was?.program === 'custom' && !customWorkout(was.day)?.exercises.length) setTimeout(() => actions.deleteCustom(was.day), 450)
+    dropIfEmpty(preview)
   }
 
 
@@ -161,11 +157,3 @@ export function Picker({ nav }: { nav: Nav }) {
   )
 }
 
-
-/** `base`, or `base 2`, `base 3`… — the first that none of your workouts is called */
-function freeTitle(base: string) {
-  const taken = new Set((getState().custom ?? []).map((c) => c.title))
-  let title = base
-  for (let n = 2; taken.has(title); n++) title = `${base} ${n}`
-  return title
-}

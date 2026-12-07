@@ -5,7 +5,7 @@ import { PROGRAM_IDS, PROGRAM_META, PROGRAMS, TOTAL_WEEKS, type ProgramId } from
 import { IconCheck } from '../components/Icons'
 import { LogoMark, logoIntro } from '../components/Brand'
 import { Btn, Screen } from '../components/UI'
-import { actions, GOAL_MAX, GOAL_MIN, getState, pathDays, weeklyGoal } from '../store'
+import { actions, GOAL_MAX, GOAL_MIN, getState, pathDays, suggestedGoal, weeklyGoal } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
 import { debug } from '../lib/debug'
@@ -32,11 +32,15 @@ export type SetupMode = 'first' | 'week' | 'path' | 'goal' | 'welcome'
 type Step = 'path' | 'goal' | 'week'
 /** the first run's steps, in order */
 const STEPS: Step[] = ['path', 'goal', 'week']
+/** a path, or none: just your own workouts */
+export type PathChoice = ProgramId | 'none'
 
 /**
- * First run: path → weekly goal → week. From Settings: just the week, just the path ("Switch path"), or just
- * the weekly goal. Switching path keeps your week number and your goal; past workouts stay in Progress under
- * their routine. The goal (workouts a calendar week that light the streak) starts at the path's days.
+ * First run: path (or no routine) → weekly goal → week (with a path). From Settings: just the week, just the
+ * weekly goal, or the path — switching to another keeps your week and your goal, past workouts staying in Progress
+ * under their routine; switching to none ends the program; with none, picking one goes on to its week and starts
+ * a new run of it. The goal (workouts a calendar week that light the streak) is suggested from the path, and
+ * after that it's yours: the path never changes it.
  * Just signed in, already set up ('welcome'): only the brand's intro, then `onWelcomed` (on to Home).
  * `loading`: the account is still settling after signing in — the logo spins in its tile until it has, then
  * builds as usual.
@@ -101,13 +105,19 @@ export function Setup({ nav, mode, loading = false, onWelcomed }: { nav: Nav; mo
     setStepState(next)
   }
   const [week, setWeek] = useState<number>(s.week ?? 1)
-  const [program, setProgram] = useState<ProgramId | null>(s.program)
+  // the path you're on (Settings), or none picked yet (the first run)
+  const current: PathChoice | null = firstRun ? null : (s.program ?? 'none')
+  const [choice, setChoice] = useState<PathChoice | null>(current)
+  const program = choice === 'none' ? null : choice
   const [goal, setGoal] = useState<number>(() => weeklyGoal(s))
   // on the first run the goal follows the path you pick, until you change it yourself
-  const goalSet = useRef(s.weeklyGoal != null)
+  const goalSet = useRef(!firstRun && s.weeklyGoal != null)
+  /** from Settings, on a path: switch to another, or to none */
   const switching = mode === 'path' && s.program != null
+  /** from Settings, with no path: pick one, then its week */
+  const starting = mode === 'path' && s.program == null
   // very first launch: the logo plays big in the middle, then rises into the header and the path picker fades in
-  const [intro, setIntro] = useState<'logo' | 'name' | 'rise' | 'done'>(() => ((firstRun && s.week == null) || welcome ? 'logo' : 'done'))
+  const [intro, setIntro] = useState<'logo' | 'name' | 'rise' | 'done'>(() => (firstRun || welcome ? 'logo' : 'done'))
   // the logo builds once signing in has settled (and its spinner has finished the turn it was on)
   const [loaded, setLoaded] = useState(() => !loading || intro !== 'logo')
   const headRef = useRef<HTMLDivElement>(null)
@@ -178,12 +188,15 @@ export function Setup({ nav, mode, loading = false, onWelcomed }: { nav: Nav; mo
   })
 
   const finish = () => {
-    if (!program) return
+    if (!choice) return
     haptic('success')
     sfx.next()
-    if (firstRun || mode === 'week') actions.setWeek(week)
-    if (firstRun || mode === 'path') actions.setProgram(program)
-    if (firstRun || mode === 'goal') actions.setWeeklyGoal(goal)
+    if (firstRun) actions.onboard(program, week, goal)
+    else if (mode === 'week') actions.setWeek(week)
+    else if (mode === 'goal') actions.setWeeklyGoal(goal)
+    else if (!program) actions.endProgram()
+    else if (starting) actions.startProgram(program, week)
+    else actions.setProgram(program)
     if (!firstRun) nav.back()
   }
 
@@ -193,18 +206,27 @@ export function Setup({ nav, mode, loading = false, onWelcomed }: { nav: Nav; mo
       : step === 'week'
         ? { label: 'Back', onClick: () => setStep('goal') }
         : undefined
-    : { label: 'Cancel', onClick: nav.back }
+    : starting && step === 'week'
+      ? { label: 'Back', onClick: () => setStep('path') }
+      : { label: 'Cancel', onClick: nav.back }
 
   const bottom = welcome ? undefined : firstRun ? (
       <motion.div {...reveal(3)}>
         {step === 'path' ? (
-          <Btn className="btn btn-primary btn-block" disabled={!program} onClick={() => setStep('goal')}>
+          <Btn className="btn btn-primary btn-block" disabled={!choice} onClick={() => setStep('goal')}>
             Continue
           </Btn>
         ) : step === 'goal' ? (
-          <Btn className="btn btn-primary btn-block" onClick={() => setStep('week')}>
-            Continue
-          </Btn>
+          // with a path, on to its week; with none, that's all
+          program ? (
+            <Btn className="btn btn-primary btn-block" onClick={() => setStep('week')}>
+              Continue
+            </Btn>
+          ) : (
+            <Btn className="btn btn-primary btn-block" hapticKind={null} onClick={finish}>
+              Let’s go
+            </Btn>
+          )
         ) : (
           <Btn className="btn btn-primary btn-block" hapticKind={null} onClick={finish}>
             Start week {week}
@@ -213,17 +235,34 @@ export function Setup({ nav, mode, loading = false, onWelcomed }: { nav: Nav; mo
       </motion.div>
     ) : step === 'week' ? (
       <Btn className="btn btn-primary btn-block" hapticKind={null} onClick={finish}>
-        Switch to week {week}
+        {starting ? `Start week ${week}` : `Switch to week ${week}`}
       </Btn>
     ) : step === 'goal' ? (
       <Btn className="btn btn-primary btn-block" hapticKind={null} disabled={goal === weeklyGoal(s)} onClick={finish}>
         {goal === weeklyGoal(s) ? 'Pick a different goal' : `Set goal to ${goal} a week`}
       </Btn>
+    ) : choice === current ? (
+      <Btn className="btn btn-primary btn-block" disabled>
+        {starting ? 'Pick a path' : 'Pick a different path'}
+      </Btn>
+    ) : starting ? (
+      // a path again: on to its week
+      <Btn className="btn btn-primary btn-block" onClick={() => setStep('week')}>
+        Continue
+      </Btn>
     ) : (
-      <Btn className="btn btn-primary btn-block" hapticKind={null} disabled={!program || (switching && program === s.program)} onClick={finish}>
-        {program === s.program ? 'Pick a different path' : `Switch to ${program ? PROGRAMS[program].name : ''}`}
+      <Btn className="btn btn-primary btn-block" hapticKind={null} onClick={finish}>
+        {program ? `Switch to ${PROGRAMS[program].name}` : 'End program'}
       </Btn>
     )
+  const pick = (c: PathChoice) => {
+    haptic('select')
+    sfx.select()
+    setChoice(c)
+    // the goal starts at the path's days (until you set it yourself)
+    if (!goalSet.current) setGoal(suggestedGoal(c === 'none' ? null : c))
+  }
+
   // each step slides in from the side it's on (the next from the right), and out the other way
   const slide = {
     initial: (d: number) => ({ opacity: 0, transform: tf(20 * d) }),
@@ -310,72 +349,72 @@ export function Setup({ nav, mode, loading = false, onWelcomed }: { nav: Nav; mo
               label={(g) => `${g} a week`}
             />
             <p className="list-footer" style={{ marginTop: 14 }}>
-              {program ? `${PROGRAMS[program].name} has ${pathDays(program)} workouts a week.` : ''} Your program moves on a week when its workouts are done, whatever your goal.
+              {program
+                ? `${PROGRAMS[program].name} has ${pathDays(program)} workouts a week. Your program moves on a week when its workouts are done, whatever your goal.`
+                : 'Every workout counts: your own, or any routine’s from All workouts.'}
             </p>
           </motion.div>
         ) : (
           <motion.div key="path" custom={dir} variants={slide} initial="initial" animate="in" exit="out">
             <div style={{ margin: firstRun ? 0 : '8px 0 0' }}>
               <motion.h1 className="display h1" style={{ marginTop: firstRun ? 0 : 4 }} {...reveal(0)}>
-                {switching ? 'Switch your path' : 'Choose your path'}
+                {switching ? 'Switch your path' : starting ? 'Pick a path' : 'Choose your path'}
               </motion.h1>
               <motion.p className="muted" style={{ margin: '8px 0 0', fontSize: 15 }} {...reveal(1)}>
                 {switching
-                  ? `You'll continue at week ${week}. Workouts you've logged stay in Progress under their routine.`
-                  : 'Run one split for the full 8 weeks, then repeat it or try another. All three work equally well — pick the one you’ll stick to.'}
+                  ? `Another routine continues at week ${week}; with none, Home shows just your own workouts. Workouts you've logged stay in Progress.`
+                  : starting
+                    ? 'Follow a routine through its 8 weeks, from the week you pick. Your weekly goal stays as it is.'
+                    : 'Run one split for the full 8 weeks, then repeat it or try another. All three work equally well — pick the one you’ll stick to.'}
               </motion.p>
             </div>
 
             <motion.div {...reveal(2)}>
             <div className="list-header">Routines</div>
             <div className="list">
-              {PROGRAM_IDS.map((id) => {
-                const sel = program === id
-                const current = switching && s.program === id
-                return (
-                  <button
-                    key={id}
-                    className="cell"
-                    style={{ minHeight: 56 }}
-                    onClick={() => {
-                      haptic('select')
-                      sfx.select()
-                      setProgram(id)
-                      // the goal starts at the path's days (until you set it yourself)
-                      if (!goalSet.current) setGoal(pathDays(id))
-                    }}
-                  >
-                    {/* selection is a colour change only (background + text), eased in CSS */}
-                    <span className={`days-chip ${sel ? 'selected' : ''}`}>{PROGRAM_META[id].days} days a week</span>
-                    <span className="grow cell-title" style={{ fontWeight: 600 }}>
-                      {PROGRAMS[id].name}
-                    </span>
-                    {current && (
-                      <span className="chip" style={{ height: 22, fontSize: 12 }}>
-                        Current
-                      </span>
-                    )}
-                    <AnimatePresence>
-                      {sel && (
-                        <motion.span
-                          initial={{ transform: 'scale(0.8)', opacity: 0 }}
-                          animate={{ transform: 'scale(1)', opacity: 1 }}
-                          exit={{ transform: 'scale(0.8)', opacity: 0 }}
-                          transition={moveUI}
-                          className="accent"
-                        >
-                          <IconCheck />
-                        </motion.span>
-                      )}
-                    </AnimatePresence>
-                  </button>
-                )
-              })}
+              {PROGRAM_IDS.map((id) => (
+                <PathCell key={id} chip={`${PROGRAM_META[id].days} days a week`} title={PROGRAMS[id].name} selected={choice === id} current={current === id} onPick={() => pick(id)} />
+              ))}
             </div>
+            <div className="list" style={{ marginTop: 12 }}>
+              <PathCell chip="No routine" title="Your own workouts" selected={choice === 'none'} current={current === 'none'} onPick={() => pick('none')} />
+            </div>
+            <p className="list-footer">Build workouts from any exercise, or copy one from a routine. Every workout counts toward your streak.</p>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
     </Screen>
+  )
+}
+
+/** A path to pick (or none): what it asks of your week, its name, Current (from Settings) and a check once picked. */
+function PathCell({ chip, title, selected, current, onPick }: { chip: string; title: string; selected: boolean; current: boolean; onPick: () => void }) {
+  return (
+    <button className="cell" style={{ minHeight: 56 }} aria-pressed={selected} onClick={onPick}>
+      {/* selection is a colour change only (background + text), eased in CSS */}
+      <span className={`days-chip ${selected ? 'selected' : ''}`}>{chip}</span>
+      <span className="grow cell-title" style={{ fontWeight: 600 }}>
+        {title}
+      </span>
+      {current && (
+        <span className="chip" style={{ height: 22, fontSize: 12 }}>
+          Current
+        </span>
+      )}
+      <AnimatePresence>
+        {selected && (
+          <motion.span
+            initial={{ transform: 'scale(0.8)', opacity: 0 }}
+            animate={{ transform: 'scale(1)', opacity: 1 }}
+            exit={{ transform: 'scale(0.8)', opacity: 0 }}
+            transition={moveUI}
+            className="accent"
+          >
+            <IconCheck />
+          </motion.span>
+        )}
+      </AnimatePresence>
+    </button>
   )
 }

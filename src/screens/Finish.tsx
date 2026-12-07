@@ -44,7 +44,7 @@ export function Finish({
   const currentWeek = useStore((s) => s.week)
   const sessions = useStore((s) => s.sessions)
   const freezes = useStore((s) => s.freezes)
-  const goal = useStore((s) => weeklyGoal({ weeklyGoal: s.weeklyGoal, program: s.program ?? (log.program === 'custom' ? 'fullbody' : log.program) }))
+  const goal = useStore(weeklyGoal)
   // Did this workout light the calendar week's streak (the week just reached your weekly goal)?
   // Worked out once, when the screen opens.
   const [streakUp] = useState(() => {

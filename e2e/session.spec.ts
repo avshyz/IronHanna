@@ -923,7 +923,7 @@ test.describe('back on Home after finishing', () => {
     await expect.poll(fillEnd(ring)).toBe(90)
     await expect(ring).toHaveText('1/4')
     await expect.poll(fillEnd(streakRing)).toBe(90)
-    await expect(page.getByRole('group', { name: /week streak/ })).toHaveAttribute('aria-label', '0 week streak, 3 more by Sunday')
+    await expect(page.getByRole('group', { name: /week streak/ })).toHaveAttribute('aria-label', '0 week streak, 3 more before Monday')
   })
 })
 
