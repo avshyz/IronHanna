@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { Nav } from '../App'
 import { metaFor, prettyName, routineName, type ProgramId } from '../data'
 import { LineChart } from '../components/Charts'
@@ -39,11 +39,20 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
   const shown = (e: LogEntry) => (e.weight == null ? null : liftWeight(e.weight, unit))
   const weighted = entries.filter((e) => e.weight != null)
   const ws = weighted.map((e) => shown(e)!)
-  const last = ws[ws.length - 1]
-  const first = ws[0]
-  const best = ws.length ? Math.max(...ws) : null
+  // reps (or seconds, for a hold): a graph of their own when they've changed, and the headline when there's no weight
+  const repWord = entries[entries.length - 1]?.unit === 'sec' ? 's' : 'reps'
+  const reps = entries.map((e) => e.reps)
+  const showWeight = weighted.length > 0
+  const showReps = new Set(reps).size > 1
+  const values = showWeight ? ws : reps
+  const last = values[values.length - 1]
+  const first = values[0]
+  const best = values.length ? Math.max(...values) : null
   const delta = last != null && first != null ? last - first : 0
-  const lowerIsBetter = meta.weightLabel === 'Assist'
+  const lowerIsBetter = showWeight && meta.weightLabel === 'Assist'
+  const headUnit = showWeight ? unit : repWord
+  const sessionInfo = (e: LogEntry) => `${fmtDate(e.t)} · W${e.week}${multiPath ? ` · ${routineName(e.program)}` : ''}`
+  const amount = (e: LogEntry) => `${e.sets} × ${e.reps}${e.unit === 'sec' ? 's' : ''}`
 
   return (
     <Screen title={prettyName(exercise)} back={{ label: 'Progress', onClick: nav.back }}>
@@ -62,48 +71,76 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
       <div className="card">
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
           <div>
-            <div className="footnote">{meta.weightLabel === 'Assist' ? 'Current assist' : 'Current weight'}</div>
+            <div className="footnote">{!showWeight ? (repWord === 's' ? 'Current hold' : 'Current reps') : meta.weightLabel === 'Assist' ? 'Current assist' : 'Current weight'}</div>
             <motion.div className="num" style={{ fontSize: 48, lineHeight: 1.05 }} initial={{ opacity: 0, transform: tf(0, 8, 1, 0) }} animate={{ opacity: 1, transform: tf(0, 0, 1, 0) }}>
               {fmtWeight(last)}
-              <span style={{ fontSize: 20, color: 'var(--muted)', marginLeft: 4 }}>{unit}</span>
+              <span style={{ fontSize: 20, color: 'var(--muted)', marginLeft: 4 }}>{headUnit}</span>
             </motion.div>
           </div>
           <div style={{ textAlign: 'right' }}>
             {delta !== 0 && (
               <div className={(delta > 0) !== lowerIsBetter ? 'delta-up' : 'delta-down'} style={{ fontWeight: 700, fontSize: 17 }}>
                 {delta > 0 ? '▲ +' : '▼ '}
-                {fmtWeight(delta)} {unit}
+                {fmtWeight(delta)} {headUnit}
               </div>
             )}
-            <div className="footnote">{best != null && !lowerIsBetter ? `Best ${fmtWeight(best)} ${unit}` : `${entries.length} sessions`}</div>
+            <div className="footnote">{best != null && !lowerIsBetter ? `Best ${fmtWeight(best)} ${headUnit}` : `${entries.length} sessions`}</div>
           </div>
         </div>
 
-        <div style={{ marginTop: 16 }}>
-          {weighted.length ? (
-            <LineChart
-              unit={unit}
-              points={weighted.map((e) => ({
-                y: shown(e)!,
-                label: fmtDate(e.t),
-                tip: (
-                  <>
-                    <b>
-                      {fmtWeight(shown(e))} {unit}
-                    </b>{' '}
-                    · {fmtDate(e.t)} · W{e.week}{multiPath ? ` · ${routineName(e.program)}` : ''}
-                  </>
-                ),
-              }))}
-            />
-          ) : (
-            <div className="footnote center" style={{ padding: '32px 0' }}>
-              No weights logged — set a weight during the workout to see a graph.
-            </div>
+        {/* a graph for each measure that tells you something: weight when one's been set, reps when they've changed */}
+        <AnimatePresence initial={false}>
+          {showWeight && (
+            <Collapse key="weight">
+              <ChartBlock title={meta.weightLabel === 'Assist' ? 'Assist' : 'Weight'}>
+                <LineChart
+                  unit={unit}
+                  points={weighted.map((e) => ({
+                    y: shown(e)!,
+                    label: fmtDate(e.t),
+                    tip: (
+                      <>
+                        <b>
+                          {fmtWeight(shown(e))} {unit}
+                        </b>{' '}
+                        · {sessionInfo(e)}
+                      </>
+                    ),
+                  }))}
+                />
+              </ChartBlock>
+            </Collapse>
           )}
-        </div>
+          {showReps && (
+            <Collapse key="reps">
+              <ChartBlock title={repWord === 's' ? 'Hold' : 'Reps'}>
+                <LineChart
+                  unit={repWord}
+                  points={entries.map((e) => ({
+                    y: e.reps,
+                    label: fmtDate(e.t),
+                    tip: (
+                      <>
+                        <b>{amount(e)}</b> · {sessionInfo(e)}
+                      </>
+                    ),
+                  }))}
+                />
+              </ChartBlock>
+            </Collapse>
+          )}
+          {!showWeight && !showReps && (
+            <Collapse key="none">
+              <div className="footnote center" style={{ padding: '32px 0 16px' }}>
+                {entries.length
+                  ? 'Same reps every session. Set a weight or change the reps to see a graph.'
+                  : 'Nothing logged yet.'}
+              </div>
+            </Collapse>
+          )}
+        </AnimatePresence>
       </div>
-      <div className="list-footer">Weight used each session. Touch and drag the graph to inspect.</div>
+      <div className="list-footer">Each session's {showWeight && showReps ? 'weight and reps' : showWeight ? 'weight' : 'reps'}. Touch and drag a graph to inspect.</div>
 
       <AnimatePresence initial={false}>
         {missing && (
@@ -152,5 +189,15 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
       />
 
     </Screen>
+  )
+}
+
+/** one of the exercise's graphs, under a small title */
+function ChartBlock({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div style={{ paddingTop: 16 }}>
+      <div className="footnote" style={{ marginBottom: 4 }}>{title}</div>
+      {children}
+    </div>
   )
 }

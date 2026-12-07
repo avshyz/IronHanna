@@ -84,7 +84,10 @@ export function Progress({ nav, program: initial, group: groupProp }: { nav: Nav
       const last = ws.length ? ws[ws.length - 1] : older?.last ? liftWeight(older.last.weight, unit) : undefined
       // (the server's are those before the phone's oldest)
       const count = (older?.count ?? 0) + entries.length
-      return { name, count, ws, last, first, lifted: count > 0 || bests?.[name] != null }
+      // no weight ever set (pull-ups, crunches): its reps instead (seconds, for a hold)
+      const reps = entries.map((e) => e.reps)
+      const repWord = entries[entries.length - 1]?.unit === 'sec' ? 's' : 'reps'
+      return { name, count, ws, last, first, reps, repWord, lifted: count > 0 || bests?.[name] != null }
     }
     const inWorkouts = new Set(planned.flatMap((w) => w.names))
     const list = planned.map(({ id, title, names }) => ({ id, title, rows: names.map(row) }))
@@ -245,11 +248,16 @@ function ExerciseCell({
   unit,
   onClick,
 }: {
-  r: { name: string; count: number; ws: number[]; last?: number; first?: number }
+  r: { name: string; count: number; ws: number[]; last?: number; first?: number; reps: number[]; repWord: string }
   unit: string
   onClick: () => void
 }) {
-  const delta = r.last != null && r.first != null ? r.last - r.first : 0
+  const byReps = r.last == null && r.reps.length > 0
+  const last = byReps ? r.reps[r.reps.length - 1] : r.last
+  const first = byReps ? r.reps[0] : r.first
+  const delta = last != null && first != null ? last - first : 0
+  // reps that never changed draw no line
+  const trend = byReps ? (new Set(r.reps).size > 1 ? r.reps : []) : r.ws
   return (
     <button
       className="cell"
@@ -266,7 +274,7 @@ function ExerciseCell({
           {prettyName(r.name)}
         </div>
         <div className="cell-sub">
-          {r.last != null ? `${fmtWeight(r.last)} ${unit}` : 'No weight'} · {r.count} session{r.count === 1 ? '' : 's'}
+          {last != null ? `${fmtWeight(last)} ${byReps ? r.repWord : unit}` : 'No weight'} · {r.count} session{r.count === 1 ? '' : 's'}
           {delta !== 0 && (
             <span className={delta > 0 ? 'delta-up' : 'delta-down'}>
               {' '}
@@ -276,7 +284,7 @@ function ExerciseCell({
           )}
         </div>
       </div>
-      <Sparkline values={r.ws} />
+      <Sparkline values={trend} />
       <span className="cell-chevron">
         <IconChevron size={16} />
       </span>

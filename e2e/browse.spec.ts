@@ -374,6 +374,64 @@ test.describe('progress', () => {
     expect(s.sessions).toHaveLength(3)
   })
 
+  // Pull-ups (a swap, so under Misc) over three weeks, with no weight: 6 → 8 → 10 reps
+  const pullUps = (weights: (number | null)[] = [null, null, null], reps = [6, 8, 10]) => {
+    const ts = [PREV_MON + 10 * HOUR, LAST_MON + 10 * HOUR, MON + 10 * HOUR]
+    return user({
+      week: 3,
+      completed: { upperlower: { 1: [0], 2: [0], 3: [0] } },
+      sessions: ts.map((t, i) => sessionLog('upperlower', i + 1, 0, t)),
+      history: ts.map((t, i) => lift('PULL-UP', t, weights[i], { week: i + 1, reps: reps[i] })),
+    })
+  }
+  const openPullUps = async (page: Page, state: Json) => {
+    await openProgress(page, state)
+    await page.getByRole('tab', { name: 'Misc' }).click()
+    await page.getByRole('button', { name: /^Pull-Up/ }).click()
+    await screenSettled(page)
+  }
+
+  test('an exercise without weight tracks its reps: a reps graph while they change, none once they stop', async ({ page }) => {
+    await openProgress(page, pullUps())
+    await page.getByRole('tab', { name: 'Misc' }).click()
+    await expect(page.getByRole('button', { name: /^Pull-Up/ })).toContainText('10 reps · 3 sessions · +4')
+    await page.getByRole('button', { name: /^Pull-Up/ }).click()
+    await screenSettled(page)
+
+    await expect(page.getByText('Current reps')).toBeVisible()
+    await expect(page.getByText('▲ +4 reps')).toBeVisible()
+    await expect(page.getByText('Best 10 reps')).toBeVisible()
+    // reps only: no weight was ever set
+    await expect(page.getByRole('img', { name: 'Line chart, 3 points in reps' })).toBeVisible()
+    await expect(page.getByRole('img', { name: /in kg$/ })).toHaveCount(0)
+
+    // delete the first entry: 8 and 10 still differ; then the latest: one session left, nothing to graph
+    const rows = page.locator('.swipe-row')
+    for (const i of [2, 0]) {
+      await rows.nth(i).click()
+      await topSheet(page).getByRole('button', { name: 'Delete Entry' }).click()
+      await noSheet(page)
+    }
+    await expect(rows).toHaveCount(1)
+    await expect(page.getByRole('img', { name: /^Line chart/ })).toHaveCount(0)
+    await expect(page.getByText('Same reps every session.', { exact: false })).toBeVisible()
+  })
+
+  test('an exercise with a weight and changing reps shows a graph of each', async ({ page }) => {
+    // added weight in the last two sessions only: the weight graph has their two points
+    await openPullUps(page, pullUps([null, 5, 10]))
+    await expect(page.getByText('Current weight')).toBeVisible()
+    await expect(page.getByText('▲ +5 kg')).toBeVisible()
+    await expect(page.getByRole('img', { name: 'Line chart, 2 points in kg' })).toBeVisible()
+    await expect(page.getByRole('img', { name: 'Line chart, 3 points in reps' })).toBeVisible()
+  })
+
+  test('an exercise with a weight and the same reps every session shows only the weight graph', async ({ page }) => {
+    await openPullUps(page, pullUps([5, 7.5, 10], [8, 8, 8]))
+    await expect(page.getByRole('img', { name: 'Line chart, 3 points in kg' })).toBeVisible()
+    await expect(page.getByRole('img', { name: /in reps$/ })).toHaveCount(0)
+  })
+
   test('back from an exercise returns to Progress on the Exercises tab, then Home', async ({ page }) => {
     await openProgress(page, squats())
     await page.getByRole('button', { name: /^Back Squat/ }).click()

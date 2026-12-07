@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { easeInOut } from '../lib/motion'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { haptic } from '../lib/haptics'
 
 function useWidth<T extends HTMLElement>() {
@@ -46,6 +46,8 @@ export function LineChart({ points, height = 200, unit }: { points: LinePoint[];
   const [ref, width] = useWidth<HTMLDivElement>()
   const [active, setActive] = useState<number | null>(null)
   const lastActive = useRef<number | null>(null)
+  // its own gradient: two charts can share a screen
+  const fill = `lc-fill-${useId()}`
 
   const ys = points.map((p) => p.y)
   const ticks = niceTicks(Math.min(...ys), Math.max(...ys))
@@ -86,7 +88,7 @@ export function LineChart({ points, height = 200, unit }: { points: LinePoint[];
       {width > 0 && (
         <svg width={width} height={height} style={{ overflow: 'visible' }}>
           <defs>
-            <linearGradient id="lc-fill" x1="0" x2="0" y1="0" y2="1">
+            <linearGradient id={fill} x1="0" x2="0" y1="0" y2="1">
               <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.22" />
               <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
             </linearGradient>
@@ -107,7 +109,7 @@ export function LineChart({ points, height = 200, unit }: { points: LinePoint[];
               {points[points.length - 1].label}
             </text>
           )}
-          {area && <motion.path d={area} fill="url(#lc-fill)" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2, duration: 0.3 }} />}
+          {area && <motion.path d={area} fill={`url(#${fill})`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2, duration: 0.3 }} />}
           {points.length > 1 && (
             <motion.path
               d={d}
