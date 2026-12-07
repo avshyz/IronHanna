@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { drag, expect, type Json, noSheet, open, saved, savedSession, screenSettled, settled, sheets, step, swipe, tapIn, test, toAllWorkouts, user, workoutRow } from './fixtures'
+import { drag, expect, type Json, live, noSheet, open, saved, savedSession, screenSettled, settled, sheets, step, swipe, tapIn, test, toAllWorkouts, user, workoutRow } from './fixtures'
 
 /*
  * Workouts of your own: All workouts → Add your own workout opens a new, empty one in the workout drawer, ready to
@@ -15,7 +15,10 @@ const nameField = (sheet: Locator) => sheet.getByRole('textbox', { name: 'Workou
 const rowNames = (sheet: Locator) =>
   sheet.getByRole('button', { name: /^Reorder / }).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!.replace(/^Reorder /, '')))
 const sheetRow = (sheet: Locator, name: string) => sheet.locator('.reorder-row').filter({ has: sheet.page().getByRole('button', { name: `Reorder ${name}`, exact: true }) })
-const custom = async (page: Page) => (await saved(page)).custom as { id: number; title: string; exercises: string[] }[] | undefined
+/** the workouts of your own that are saved (a draft's aren't, until its Done) */
+const custom = async (page: Page) => ((await saved(page)).custom ?? []) as { id: number; title: string; exercises: string[] }[]
+/** the workouts of your own the screen knows of, a draft's included */
+const shownCustom = async (page: Page) => ((await live(page)).custom ?? []) as { id: number; title: string; exercises: string[] }[]
 
 /** a workout you built, as the app saves it */
 const ARMS = { id: 7, title: 'Arms Day', exercises: ['EZ BAR CURL', 'DUMBBELL SKULL CRUSHER'] }
@@ -114,19 +117,22 @@ test.describe('your own workout', () => {
     // nothing to modify or keep yet: no Modify / Done (they come with the first exercise)
     await expect(sheet.getByRole('button', { name: 'Modify', exact: true })).toHaveCount(0)
     await expect(sheet.getByRole('button', { name: 'Done', exact: true })).toHaveCount(0)
-    expect(await custom(page)).toMatchObject([{ title: 'My Workout', exercises: [] }])
+    // a new workout is a draft: nothing is kept until its Done
+    expect(await custom(page)).toEqual([])
 
-    // Cancel: there's nothing to go back to — the drawer goes, and so does the empty workout
+    // Cancel: there's nothing to go back to — the drawer goes, and so does the empty workout (once it has gone)
     await sheet.getByRole('button', { name: 'Cancel editing' }).click()
     await noSheet(page)
-    await expect.poll(() => custom(page)).toEqual([])
+    await expect.poll(() => shownCustom(page)).toEqual([])
+    expect(await custom(page)).toEqual([])
     await expect(page.getByText('Your workouts', { exact: true })).toHaveCount(0)
 
     // closing it some other way doesn't keep it either
     await addOwn(page)
     await page.keyboard.press('Escape')
     await noSheet(page)
-    await expect.poll(() => custom(page)).toEqual([])
+    await expect.poll(() => shownCustom(page)).toEqual([])
+    expect(await custom(page)).toEqual([])
   })
 
   test('pick several exercises (the picker stays up), name it, Done — and it’s listed under Your workouts', async ({ page }) => {
@@ -138,11 +144,13 @@ test.describe('your own workout', () => {
     await pick(page, 'lat pulldown', 'Lat Pulldown')
     // tapping one that's in takes it out again
     await pick(page, 'hammer', 'Hammer Curl')
-    const names = async () => (await custom(page))?.[0]?.exercises
+    const names = async () => (await shownCustom(page))[0]?.exercises
     await expect.poll(names).toEqual(['BARBELL BENCH PRESS', 'LAT PULLDOWN', 'HAMMER CURL'])
     await picker(page).getByRole('button', { name: 'Remove Hammer Curl', exact: true }).click()
     await expect(picker(page).getByRole('button', { name: 'Add Hammer Curl', exact: true })).toBeEnabled()
     await expect.poll(names).toEqual(['BARBELL BENCH PRESS', 'LAT PULLDOWN'])
+    // still a draft: nothing kept yet
+    expect(await custom(page)).toEqual([])
     await page.keyboard.press('Escape')
     await expect(picker(page)).toHaveCount(0)
     await expect.poll(() => rowNames(sheet)).toEqual(['Barbell Bench Press', 'Lat Pulldown'])
@@ -175,6 +183,36 @@ test.describe('your own workout', () => {
     await tapIn(ask, 'Discard Changes')
     await noSheet(page)
     await expect.poll(() => custom(page)).toEqual([])
+  })
+})
+
+test.describe('a new workout is a draft', () => {
+  test('a reload while making one keeps nothing', async ({ page }) => {
+    await allWorkouts(page)
+    const sheet = await addOwn(page)
+    await sheet.locator('.workout-empty').getByRole('button', { name: 'Add Exercises' }).click()
+    await pick(page, 'hammer', 'Hammer Curl')
+    await page.keyboard.press('Escape')
+    await expect.poll(() => rowNames(sheet)).toEqual(['Hammer Curl'])
+    await nameField(sheet).fill('Arms')
+
+    await page.reload()
+    expect(await custom(page)).toEqual([])
+    await expect(page.getByText('Your workouts', { exact: true })).toHaveCount(0)
+  })
+
+  test('a copy is kept only once its drawer keeps it: a reload before that keeps nothing', async ({ page }) => {
+    await allWorkouts(page)
+    const row = workoutRow(page, 'Upper Body #1').first()
+    await swipe(page, row, -130)
+    await row.getByRole('button', { name: 'Copy Upper Body #1 as a workout of your own' }).click()
+    await expect(nameField(drawer(page))).toHaveValue('Copy of Upper Body #1')
+    expect(await custom(page)).toEqual([])
+    expect((await saved(page)).tweaks ?? {}).toEqual({})
+
+    await page.reload()
+    expect(await custom(page)).toEqual([])
+    expect((await saved(page)).tweaks ?? {}).toEqual({})
   })
 })
 
@@ -280,7 +318,9 @@ test.describe('a workout of your own', () => {
     await expect(sheet.getByRole('button', { name: 'Swap Dumbbell Skull Crusher for an alternative' })).toHaveCount(0)
     await rowAction(sheet, 'Dumbbell Skull Crusher', 'Remove Dumbbell Skull Crusher')
     await expect.poll(() => rowNames(sheet)).toEqual(['EZ Bar Curl'])
-    expect(await custom(page)).toMatchObject([{ exercises: ['EZ BAR CURL'] }])
+    // the edit is a draft: what's saved stays as it was until Done
+    expect(await custom(page)).toMatchObject([{ exercises: ARMS.exercises }])
+    expect((await saved(page)).tweaks ?? {}).toEqual({})
 
     await sheet.getByRole('button', { name: 'Cancel editing' }).click()
     await expect.poll(() => rowNames(sheet)).toEqual(['EZ Bar Curl', 'Dumbbell Skull Crusher'])

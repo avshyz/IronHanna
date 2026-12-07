@@ -233,11 +233,8 @@ export function SessionScreen({
     add: actions.addToSession,
     tweak: (i, field, plan, value) => actions.tweak(ses.program, ses.day, exAt(i).name, field, plan, value),
     pickerSubtitle: `Goes to the end of today’s ${workout.title}. Drag it into place after.`,
-    snapshot: () => {
-      const st = getState()
-      const snap = { session: st.session, routines: st.routines, pins: st.pins, tweaks: st.tweaks }
-      return () => actions.restoreSessionEdit(snap)
-    },
+    // today's workout, and — through "every time" — the routine's edits and swaps; sets, reps, rest and weights too
+    draftKeys: ['session', 'routines', 'pins', 'tweaks', 'weights'],
     saveForGood: differsFromRoutine ? actions.saveSessionToRoutine : undefined,
     onRowTap: jumpTo,
     main: { label: 'Finish Workout Now', onClick: requestFinish, tinted: true },

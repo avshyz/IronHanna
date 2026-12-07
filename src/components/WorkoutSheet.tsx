@@ -7,7 +7,8 @@ import { haptic } from '../lib/haptics'
 import { easeOut, easeOutCSS } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { useLastDefined } from '../lib/useLastDefined'
-import { actions, customWorkout, getState, moveItem, pinKey, tweaked, plannedWorkout, routineChanges, routineKey, useStore, workoutPins, ofWorkout, type ExStatus, type RoutineEdit, type TweakField } from '../store'
+import { CUSTOM_DRAFT } from '../lib/ownWorkout'
+import { actions, beginDraft, getState, moveItem, pinKey, tweaked, plannedWorkout, routineChanges, useStore, type Draft, type DraftKey, type ExStatus, type TweakField } from '../store'
 import { ExercisePicker } from './ExercisePicker'
 import { ConfirmSheet } from './ConfirmSheet'
 import { AppSheet } from './SilkSheet'
@@ -57,8 +58,8 @@ export interface WorkoutSource {
   /** change a row's sets, reps or rest (kept for this workout) */
   tweak: (i: number, field: TweakField, plan: number, value: number) => void
   pickerSubtitle: string
-  /** remember things as they are now; the returned function puts them back (Cancel) */
-  snapshot: () => () => void
+  /** what an edit can change: the slices of the store it drafts (rule 2), from its first change until Done or Cancel */
+  draftKeys: readonly DraftKey[]
   /** tapping a row while viewing (jump to it, during a workout) */
   onRowTap?: (i: number) => void
   /** the main button while viewing (Start, or Finish Workout Now): it turns into Done while editing */
@@ -68,8 +69,6 @@ export interface WorkoutSource {
   /** a workout you build yourself: its name is a field while editing, an empty one says so, and the picker stays
    *  up so you can add one exercise after another */
   rename?: (title: string) => void
-  /** a new workout of your own, thrown away (Cancel, or Discard, on the edit it opened in) */
-  discardNew?: () => void
 }
 
 /** the drawer's main button while viewing: its label, what it does, and `tinted` for the softer lime one */
@@ -86,27 +85,23 @@ const fade = { duration: 0.22, ease: easeOut }
  * Home and All workouts use it for a routine's workout (useRoutineSource); a running workout uses it for its
  * overview, with the exercises' progress on the rows and Finish Workout Now instead of Start.
  */
-/** remember where an edit starts — weights included: they're the exercises', not the workout's, but an edit can change one */
-const snapshotOf = (source: WorkoutSource) => {
-  const weights = getState().weights
-  const undo = source.snapshot()
-  return () => {
-    undo()
-    actions.restoreWeights(weights)
-  }
-}
+/** how long a drawer takes to go: a new workout that's thrown away stays until then, so it doesn't empty as it leaves */
+const LEAVE_MS = 450
 
 export function WorkoutSheet({
   open,
   onClose,
   source,
   startInEdit = false,
+  draft: given = null,
 }: {
   open: boolean
   onClose: () => void
   source: WorkoutSource | null
   /** opens in edit mode — a new workout you're building: Cancel then throws it away and closes the drawer */
   startInEdit?: boolean
+  /** the draft a new workout was made in (by whoever opened the drawer): the edit it opens in carries on with it */
+  draft?: Draft | null
 }) {
   const [editing, setEditing] = useState(false)
   const [picker, setPicker] = useState(false)
@@ -116,8 +111,8 @@ export function WorkoutSheet({
   const [tweakAt, setTweakAt] = useState<number | null>(null)
   const [askKeep, setAskKeep] = useState(false)
   const [askClose, setAskClose] = useState(false)
-  // what things were like when you tapped Edit, for Cancel — and whether you've changed anything since
-  const undo = useRef<(() => void) | null>(null)
+  // the edit's changes, held back until Done (begun at the first change) — and whether you've changed anything
+  const draft = useRef<Draft | null>(null)
   const touched = useRef(false)
   // the edit it opened in (a new workout): cancelling it closes the drawer
   const fresh = useRef(false)
@@ -184,18 +179,28 @@ export function WorkoutSheet({
     wasOpen.current = true
     if (startInEdit && (debug.peek || !getState().drawerSwipeLearned)) setWave((w) => ({ id: w.id + 1, from: 560 }))
     if (editing !== startInEdit) setEditing(startInEdit)
-    undo.current = startInEdit && source ? snapshotOf(source) : null
+    draft.current = startInEdit ? given : null
     fresh.current = startInEdit
     // a new workout that comes with exercises (a copy) is already something to lose: closing it asks
     touched.current = startInEdit && !!source?.rows.length
   }
   if (!open) wasOpen.current = false
+  // gone (closed, or taken away) with a draft still open: nothing kept it, so it's thrown away
+  useEffect(() => {
+    if (open) return
+    const d = draft.current
+    draft.current = null
+    if (d) setTimeout(d.discard, LEAVE_MS)
+  }, [open])
+  useEffect(() => () => draft.current?.discard(), [])
   if (!source) return null
-  // every change made in edit mode goes through here, so Done knows whether there's anything to keep
+  // every change made in edit mode goes through here: the first one starts the draft, and Done knows there's
+  // something to keep
   const touch =
     <A extends unknown[]>(fn: (...a: A) => void) =>
     (...a: A) => {
       touched.current = true
+      draft.current ??= beginDraft(source.draftKeys)
       fn(...a)
     }
   const src: WorkoutSource = {
@@ -214,7 +219,6 @@ export function WorkoutSheet({
   const startEditing = () => {
     haptic('select')
     sfx.select()
-    undo.current = snapshotOf(src)
     touched.current = false
     fresh.current = false
     setEditing(true)
@@ -222,23 +226,29 @@ export function WorkoutSheet({
     // (?debug=peek shows it again after it's been learned)
     if (debug.peek || !getState().drawerSwipeLearned) setWave((w) => ({ id: w.id + 1, from: 120 }))
   }
-  const leaveEditing = () => {
-    setEditing(false)
-    undo.current = null
+  /** end the edit's draft: keep it, or throw it away (`later`: once the drawer has gone) */
+  const endDraft = (keep: boolean, later = false) => {
+    const d = draft.current
+    draft.current = null
     touched.current = false
+    if (!d) return
+    if (keep) d.commit()
+    else if (later) setTimeout(d.discard, LEAVE_MS)
+    else d.discard()
+  }
+  const leaveEditing = (keep: boolean) => {
+    setEditing(false)
+    endDraft(keep)
   }
   // outside a workout every edit is the routine's; during one, changes are today's — Done asks whether they're for all workouts
-  const done = () => (touched.current && src.saveForGood ? setAskKeep(true) : leaveEditing())
+  const done = () => (touched.current && src.saveForGood ? setAskKeep(true) : leaveEditing(true))
   const cancel = () => {
-    undo.current?.()
-    // a new workout you were building: nothing's left to look at, so the drawer goes
+    // a new workout you were building: nothing's left to look at, so the drawer goes (and the workout with it)
     if (fresh.current) {
-      src.discardNew?.()
-      undo.current = null
-      touched.current = false
+      endDraft(false, true)
       return onClose()
     }
-    leaveEditing()
+    leaveEditing(false)
   }
   const openPicker = () => {
     if (!editing) startEditing()
@@ -250,11 +260,8 @@ export function WorkoutSheet({
   const requestClose = () => (dirty ? setAskClose(true) : onClose())
   const closeWith = (keep: 'forGood' | 'today' | 'discard') => {
     if (keep === 'forGood') src.saveForGood?.()
-    if (keep === 'discard') undo.current?.()
-    if (keep === 'discard' && fresh.current) src.discardNew?.()
     // the drawer goes away as it is (still in edit mode); it opens in its own mode next time
-    undo.current = null
-    touched.current = false
+    endDraft(keep !== 'discard', fresh.current)
     setAskClose(false)
     onClose()
   }
@@ -467,10 +474,7 @@ export function WorkoutSheet({
         workout={src.title}
         onTweak={(field, plan, value) => tweakAt != null && src.tweak(tweakAt, field, plan, value)}
         // (a weight is the exercise's, wherever it's done — but it's still part of this edit: Cancel takes it back)
-        onWeight={(name, weight) => {
-          touched.current = true
-          actions.setWeight(name, weight)
-        }}
+        onWeight={touch((name: string, weight: number) => actions.setWeight(name, weight))}
       />
 
       {/* resetting everything can't be undone from here (Cancel only covers this edit) — ask first */}
@@ -499,12 +503,12 @@ export function WorkoutSheet({
         onConfirm={() => {
           setAskKeep(false)
           src.saveForGood?.()
-          leaveEditing()
+          leaveEditing(true)
         }}
         cancelLabel="Just Today"
         onCancel={() => {
           setAskKeep(false)
-          leaveEditing()
+          leaveEditing(true)
         }}
       />
 
@@ -722,7 +726,12 @@ function RowIcon({ equip, status, swapped, added }: { equip: Equipment; status?:
 
 /* ------------------------------------------------------------------ a workout of a routine */
 
-export type WorkoutTarget = { program: RoutineId; day: number; again?: boolean; fresh?: boolean }
+/** what an edit of a routine's workout changes: its additions and order, swaps, sets/reps/rest — and weights,
+ *  which are the exercises' but can be changed from here */
+const ROUTINE_DRAFT: readonly DraftKey[] = ['routines', 'pins', 'tweaks', 'weights']
+
+/** a workout to show in the drawer; `fresh`: a new one of your own, opened to edit — made in `draft` */
+export type WorkoutTarget = { program: RoutineId; day: number; again?: boolean; fresh?: boolean; draft?: Draft }
 
 /**
  * The drawer's source for a workout of a routine (Home, All workouts): the workout as you'll do it, with your
@@ -762,13 +771,7 @@ export function useRoutineSource(target: WorkoutTarget | null, week: number, onS
       actions.tweak(program, day, pins[pinKey(program, day, e.name)] ?? e.name, field, plan, value)
     },
     pickerSubtitle: `Added to the end of every ${w.title}. Drag it into place after.`,
-    snapshot: () => {
-      const st = getState()
-      const routine: RoutineEdit | undefined = st.routines?.[routineKey(program, day)]
-      const mine = workoutPins(st.pins, program, day)
-      const tweaks = ofWorkout(st.tweaks, program, day)
-      return () => actions.restoreRoutine(program, day, routine, mine, tweaks)
-    },
+    draftKeys: ROUTINE_DRAFT,
     main: {
       label: (
         <>
@@ -807,19 +810,8 @@ function customSource(id: number, week: number, onStart: (program: RoutineId, da
     add: (name) => !names.includes(name) && actions.updateCustom(id, { exercises: [...names, name] }),
     tweak: (i, field, plan, value) => actions.tweak('custom', id, nameAt(i), field, plan, value),
     rename: (title) => actions.updateCustom(id, { title }),
-    // (once the drawer has gone, so it doesn't empty under you as it closes)
-    discardNew: () => setTimeout(() => actions.deleteCustom(id), 450),
     pickerSubtitle: 'Tap each one you want. Drag them into place after.',
-    snapshot: () => {
-      const st = getState()
-      const rec = customWorkout(id, st)
-      const tweaks = ofWorkout(st.tweaks, 'custom', id)
-      const mine = workoutPins(st.pins, 'custom', id)
-      return () => {
-        actions.restoreCustom(id, rec, tweaks)
-        actions.restoreRoutine('custom', id, undefined, mine, tweaks)
-      }
-    },
+    draftKeys: CUSTOM_DRAFT,
     main: {
       label: (
         <>

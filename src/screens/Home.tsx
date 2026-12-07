@@ -627,7 +627,7 @@ export function Home({ nav }: { nav: Nav }) {
           </Btn>
         </div>
       </AppSheet>
-      <WorkoutSheet open={!!preview} onClose={closePreview} source={previewSource} startInEdit={!!preview?.fresh} />
+      <WorkoutSheet open={!!preview} onClose={closePreview} source={previewSource} startInEdit={!!preview?.fresh} draft={preview?.draft} />
 
       {/* ending the program: Home shows your own workouts from then on */}
       <ConfirmSheet

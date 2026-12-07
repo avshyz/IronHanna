@@ -170,22 +170,91 @@ function load(): State {
   }
 }
 
-let state: State = load()
+/** what's kept: saved to the phone (and, later, synced) */
+let saved: State = load()
+/**
+ * Drafts (CLAUDE.md rule 2): a drawer's changes that aren't kept yet. Each is a layer over the saved state, for
+ * the slices it was begun with; a write to one of those goes into the draft instead. Drafts live in memory only:
+ * never saved, never synced — a reload, or the app being killed, drops them. Done commits one; any other way
+ * of closing discards it.
+ */
+interface DraftLayer {
+  keys: ReadonlySet<keyof State>
+  values: Partial<State>
+}
+let drafts: DraftLayer[] = []
+/** what everyone reads: the saved state with the open drafts over it */
+let state: State = saved
 const listeners = new Set<() => void>()
 
 export function getState() {
   return state
 }
 
-export function setState(update: Partial<State> | ((s: State) => Partial<State>)) {
-  const patch = typeof update === 'function' ? update(state) : update
-  state = { ...state, ...patch }
+const hasValues = (o: object) => Object.keys(o).length > 0
+
+/** the saved state with the drafts over it */
+function recompute() {
+  let v = saved
+  for (const d of drafts) if (hasValues(d.values)) v = { ...v, ...d.values }
+  state = v
+}
+
+/** each key of `patch` into the topmost of the first `depth` drafts that holds it, or else into the saved state */
+function route(patch: Partial<State>, depth: number) {
+  const keep: Partial<State> = {}
+  for (const k of Object.keys(patch) as (keyof State)[]) {
+    let d: DraftLayer | undefined
+    for (let i = depth - 1; i >= 0 && !d; i--) if (drafts[i].keys.has(k)) d = drafts[i]
+    if (d) d.values = { ...d.values, [k]: patch[k] }
+    else Object.assign(keep, { [k]: patch[k] })
+  }
+  if (!hasValues(keep)) return
+  saved = { ...saved, ...keep }
   try {
-    localStorage.setItem(KEY, JSON.stringify(state))
+    localStorage.setItem(KEY, JSON.stringify(saved))
   } catch {
     /* storage full or blocked — keep in memory */
   }
+}
+
+export function setState(update: Partial<State> | ((s: State) => Partial<State>)) {
+  const patch = typeof update === 'function' ? update(state) : update
+  route(patch, drafts.length)
+  recompute()
   listeners.forEach((l) => l())
+}
+
+// e2e (the dev server only): the state as the screen shows it, drafts included — localStorage has only what's kept
+if (import.meta.env.DEV && typeof window !== 'undefined') Object.assign(window, { __ironhanna: { state: () => state } })
+
+/** the slices of the state a draft can hold */
+export type DraftKey = 'weights' | 'routines' | 'pins' | 'tweaks' | 'custom' | 'session'
+export interface Draft {
+  /** keep what the draft holds (into the draft under it, if any, or the saved state) */
+  commit(): void
+  /** throw it away */
+  discard(): void
+}
+
+/**
+ * Start a draft of these slices: until it's committed or discarded, writes to them go into the draft — everyone
+ * sees them, nothing keeps them. (Starting one changes nothing on screen, so it's safe anywhere outside a render.)
+ * Ending a draft twice does nothing.
+ */
+export function beginDraft(keys: readonly DraftKey[]): Draft {
+  const layer: DraftLayer = { keys: new Set(keys), values: {} }
+  drafts.push(layer)
+  const end = (keep: boolean) => {
+    const at = drafts.indexOf(layer)
+    if (at < 0) return
+    drafts = drafts.filter((d) => d !== layer)
+    if (!hasValues(layer.values)) return
+    if (keep) route(layer.values, at)
+    recompute()
+    listeners.forEach((l) => l())
+  }
+  return { commit: () => end(true), discard: () => end(false) }
 }
 
 function subscribe(l: () => void) {
@@ -433,10 +502,6 @@ export const actions = {
       for (const k of Object.keys(t) as TweakField[]) if (!t[k]) delete t[k]
       return { tweaks: putKey(s.tweaks, key, Object.keys(t).length ? t : undefined) }
     })
-  },
-  /** put every exercise's weight back as it was (a cancelled edit) */
-  restoreWeights(weights: State['weights']) {
-    setState({ weights })
   },
   setWeight(name: string, w: number) {
     setState((s) => ({ weights: { ...s.weights, [name]: Math.max(0, Math.round(w * 100) / 100) } }))
@@ -695,11 +760,6 @@ export const actions = {
     })
   },
 
-  /** put the running workout, the routine edits and the pins back as they were (Cancel in edit mode) */
-  restoreSessionEdit(snap: { session: Session | null; routines: State['routines']; pins: State['pins']; tweaks: State['tweaks'] }) {
-    setState(snap)
-  },
-
   /** always add `name` to this workout (on) — or stop adding it (off) */
   setRoutineAdded(program: RoutineId, day: number, name: string, on: boolean) {
     setState((s) => {
@@ -721,18 +781,13 @@ export const actions = {
     })
   },
 
-  /** put this workout's edits and pinned swaps back to an earlier snapshot */
-  restoreRoutine(program: RoutineId, day: number, routine: RoutineEdit | undefined, pins: Record<string, string>, tweaks: Record<string, Tweaks> = {}) {
-    setState((s) => ({
-      routines: putKey(s.routines, routineKey(program, day), routine),
-      pins: { ...workoutPins(s.pins, program, day, false), ...pins },
-      tweaks: { ...ofWorkout(s.tweaks, program, day, false), ...tweaks },
-    }))
-  },
-
   /** back to the program: no additions, the book's order, no pinned swaps or changed sets/reps/rest in this workout */
   resetRoutine(program: RoutineId, day: number) {
-    actions.restoreRoutine(program, day, undefined, {})
+    setState((s) => ({
+      routines: putKey(s.routines, routineKey(program, day)),
+      pins: workoutPins(s.pins, program, day, false),
+      tweaks: ofWorkout(s.tweaks, program, day, false),
+    }))
   },
 
   /** swap exercise idx for a substitute (null = back to the planned exercise) */
@@ -778,14 +833,6 @@ export const actions = {
       tweaks: ofWorkout(s.tweaks, 'custom', id, false),
       pins: workoutPins(s.pins, 'custom', id, false),
     }))
-  },
-  /** put a workout you built back as it was (undefined: it didn't exist), with its sets, reps and rest */
-  restoreCustom(id: number, rec: CustomWorkout | undefined, tweaks: Record<string, Tweaks>) {
-    setState((s) => {
-      const list = s.custom ?? []
-      const custom = rec ? (list.some((c) => c.id === id) ? list.map((c) => (c.id === id ? rec : c)) : [...list, rec]) : list.filter((c) => c.id !== id)
-      return { custom, tweaks: { ...ofWorkout(s.tweaks, 'custom', id, false), ...tweaks } }
-    })
   },
 
   /** remove a single logged lift */

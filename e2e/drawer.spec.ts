@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { appRecedes, cardOnGrey, centre, drag, expect, firstDone, type Json, LOWER_1, noSheet, open, openWorkout, pinFor, ROUTINE, running, saved, savedSession, sessionLog, settled, sheetBox, sheets, shows, step, swipe, tapAbove, tapIn, test, topSheet, toAllWorkouts, user, workoutRow } from './fixtures'
+import { appRecedes, cardOnGrey, centre, drag, expect, firstDone, type Json, liveSession, LOWER_1, noSheet, open, openWorkout, pinFor, ROUTINE, running, saved, savedSession, sessionLog, settled, sheetBox, sheets, shows, step, swipe, tapAbove, tapIn, test, topSheet, toAllWorkouts, user, workoutRow } from './fixtures'
 
 /*
  * The workout drawer (a page sheet): looking at a workout's exercises, editing a routine's workout from Home,
@@ -137,7 +137,8 @@ async function openOverview(page: Page, state: Json) {
 }
 
 /** the exercises of the workout in progress, as saved */
-const sessionNames = async (page: Page) => (await savedSession(page))!.exercises.map((e) => e.name)
+/** today's exercises as the screen shows them (an edit's draft included) */
+const sessionNames = async (page: Page) => (await liveSession(page))!.exercises.map((e) => e.name)
 
 /* ------------------------------------------------------------------ Home: the drawer */
 
@@ -267,14 +268,27 @@ test.describe('Home: a workout’s drawer', () => {
     await expect(tweakSheet).toHaveCount(0)
     await expect(sheetRow(sheet, 'Back Squat')).toContainText('4 × 6 reps')
     await expect(subLine(sheet)).toContainText('1 adjusted')
-    expect((await saved(page)).tweaks).toEqual({ [pinFor('BACK SQUAT')]: { sets: { plan: 3, value: 4 } } })
-    expect((await saved(page)).weights).toEqual({ 'BACK SQUAT': 5 })
+    // still part of the drawer's edit: kept only by the drawer's Done
+    expect((await saved(page)).tweaks ?? {}).toEqual({})
+    expect((await saved(page)).weights ?? {}).toEqual({})
 
     // Cancel takes it back with the rest of the edit — the weight too
     await cancelPill(sheet).click()
     await expect(sheetRow(sheet, 'Back Squat')).toContainText('3 × 6 reps')
-    await expect.poll(async () => (await saved(page)).tweaks ?? {}).toEqual({})
+    expect((await saved(page)).tweaks ?? {}).toEqual({})
     expect((await saved(page)).weights ?? {}).toEqual({})
+
+    // the drawer's Done keeps them
+    await startEditing(sheet)
+    await rowAction(sheet, 'Back Squat', 'Change sets, reps and rest of Back Squat')
+    await step(tweakSheet, 'Sets', 1)
+    await step(tweakSheet, 'Weight', 2)
+    await tapIn(tweakSheet, 'Done')
+    await expect(tweakSheet).toHaveCount(0)
+    await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(editPill(sheet)).toBeVisible()
+    expect((await saved(page)).tweaks).toEqual({ [pinFor('BACK SQUAT')]: { sets: { plan: 3, value: 4 } } })
+    expect((await saved(page)).weights).toEqual({ 'BACK SQUAT': 5 })
   })
 
   test('the numbers drawer is a draft: Cancel, or closing it without Done, keeps nothing; a changed number’s label puts it back', async ({ page }) => {
@@ -423,7 +437,8 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     await moveRow(sheet, 'Back Squat', 'Romanian Deadlift')
     const moved = ['ROMANIAN DEADLIFT', 'BACK SQUAT', ...PLAN.slice(2)]
     await expect.poll(() => rowNames(sheet)).toEqual(moved.map(pretty))
-    expect((await saved(page)).routines).toEqual({ [ROUTINE]: { order: moved } })
+    // a draft until Done (rule 2)
+    expect((await saved(page)).routines).toEqual({})
     await expect(subLine(sheet)).toHaveText('Drag to reorder · your order')
     await expect(sheet.getByRole('button', { name: 'Reset All Changes' })).toBeVisible()
 
@@ -449,8 +464,8 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     await startEditing(sheet)
     await swapIn(page, sheet, 'BACK SQUAT', 'HACK SQUAT')
 
-    await expect.poll(async () => (await saved(page)).pins).toEqual({ [pinFor('BACK SQUAT')]: 'HACK SQUAT' })
-    expect((await rowNames(sheet))[0]).toBe('Hack Squat')
+    await expect.poll(async () => (await rowNames(sheet))[0]).toBe('Hack Squat')
+    expect((await saved(page)).pins).toEqual({})
     expect(await tint(sheet, 'Hack Squat')).toBe('swap')
     await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 swapped')
 
@@ -464,6 +479,8 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     await expect(page.getByText('Swap Back Squat', { exact: true })).toHaveCount(0)
 
     await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(editPill(sheet)).toBeVisible()
+    expect((await saved(page)).pins).toEqual({ [pinFor('BACK SQUAT')]: 'HACK SQUAT' })
     await page.keyboard.press('Escape')
     await expect(workoutRow(page, 'Lower Body #1')).toContainText('· edited')
   })
@@ -499,8 +516,9 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     expect((await sheetBox(picker)).height).toBeCloseTo(tall.height, 0)
     expect((await sheetBox(picker)).y).toBeCloseTo(tall.y, 0)
     await picker.getByRole('button', { name: 'Add Roman Chair Back Extension', exact: true }).click()
-    await expect.poll(async () => (await saved(page)).routines[ROUTINE]?.added).toEqual(['ROMAN CHAIR BACK EXTENSION'])
     await expect.poll(async () => (await rowNames(sheet)).at(-1)).toBe('Roman Chair Back Extension')
+    await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect.poll(async () => (await saved(page)).routines[ROUTINE]?.added).toEqual(['ROMAN CHAIR BACK EXTENSION'])
   })
 
   test('the picker’s search takes a near miss: a typo, a plural, two words written as one — the closest first', async ({ page }) => {
@@ -577,7 +595,7 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     await picker.getByRole('button', { name: 'Add Cable Curl', exact: true }).click()
 
     await expect.poll(() => rowNames(sheet)).toEqual([...PLAN.map(pretty), 'Cable Curl'])
-    expect((await saved(page)).routines[ROUTINE]).toMatchObject({ added: ['CABLE CURL'] })
+    expect((await saved(page)).routines).toEqual({})
     expect(await tint(sheet, 'Cable Curl')).toBe('added')
     await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added')
     // additions have no swap — they're removed instead
@@ -585,8 +603,10 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
 
     await rowAction(sheet, 'Cable Curl', 'Remove Cable Curl')
     await expect.poll(() => rowNames(sheet)).toEqual(PLAN.map(pretty))
-    expect((await saved(page)).routines[ROUTINE]).toMatchObject({ added: [] })
     await expect(subLine(sheet)).toHaveText('Drag to reorder')
+    await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(editPill(sheet)).toBeVisible()
+    expect((await saved(page)).routines[ROUTINE]?.added ?? []).toEqual([])
   })
 
   test('Reset All Changes asks first, then clears the routine and its pins', async ({ page }) => {
@@ -612,14 +632,16 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
 
     await sheet.getByRole('button', { name: 'Reset All Changes' }).click()
     await ask.getByRole('button', { name: 'Reset All Changes' }).click()
-    await expect.poll(async () => (await saved(page)).routines).toEqual({})
-    // only this workout's pins go
-    expect((await saved(page)).pins).toEqual(otherPin)
     await expect.poll(() => rowNames(sheet)).toEqual(PLAN.map(pretty))
     await expect(subLine(sheet)).toHaveText('Drag to reorder')
     await expect(sheet.getByRole('button', { name: 'Reset All Changes' })).toHaveCount(0)
+    // part of the edit, like any change: Done keeps it
+    expect((await saved(page)).routines[ROUTINE]).toEqual({ added: ['CABLE CURL'], order })
 
     await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect.poll(async () => (await saved(page)).routines).toEqual({})
+    // only this workout's pins go
+    expect((await saved(page)).pins).toEqual(otherPin)
     await page.keyboard.press('Escape')
     await expect(workoutRow(page, 'Lower Body #1')).not.toContainText('edited')
   })
@@ -636,7 +658,8 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     await swapIn(page, sheet, 'LEG EXTENSION', 'GOBLET SQUAT')
     await addFromPicker(page, 'cable curl', 'Cable Curl')
     await expect.poll(() => rowNames(sheet)).toContain('Cable Curl')
-    await expect.poll(async () => Object.keys((await saved(page)).pins).length).toBe(2)
+    // nothing kept mid-edit
+    expect((await saved(page)).pins).toEqual(before)
 
     await cancelPill(sheet).click()
     await expect(editPill(sheet)).toBeVisible()
@@ -882,14 +905,14 @@ test.describe('during a workout: the overview drawer', () => {
     // the current one moves down two places
     await moveRow(sheet, 'Romanian Deadlift', 'Leg Extension')
     await expect.poll(() => sessionNames(page)).toEqual(['BACK SQUAT', 'BARBELL HIP THRUST', 'LEG EXTENSION', 'ROMANIAN DEADLIFT', ...PLAN.slice(4)])
-    let s = (await savedSession(page))!
+    let s = (await liveSession(page))!
     expect(s.current).toBe(3)
     expect(s.status[0]).toBe('done')
 
     // another one jumps over it, from below to the top
     await moveRow(sheet, 'Crunch', 'Back Squat')
     await expect.poll(async () => (await sessionNames(page))[0]).toBe('CRUNCH')
-    s = (await savedSession(page))!
+    s = (await liveSession(page))!
     expect(s.exercises[s.current].name).toBe('ROMANIAN DEADLIFT')
     expect(s.current).toBe(4)
     // the done exercise's progress moved with it
@@ -904,6 +927,8 @@ test.describe('during a workout: the overview drawer', () => {
     await ask.getByRole('button', { name: 'Just Today' }).click()
     await expect(editPill(sheet)).toBeVisible()
     expect((await saved(page)).routines).toEqual({})
+    // today's workout is kept as it now is
+    expect((await savedSession(page))!.exercises[(await savedSession(page))!.current].name).toBe('ROMANIAN DEADLIFT')
     await expect(sheetRow(sheet, 'Romanian Deadlift').getByText('Current')).toBeVisible()
   })
 
@@ -911,7 +936,7 @@ test.describe('during a workout: the overview drawer', () => {
     const sheet = await openOverview(page, user({ session: running() }))
     await startEditing(sheet)
     await swapIn(page, sheet, 'ROMANIAN DEADLIFT', 'GLUTE HAM RAISE')
-    await expect.poll(async () => (await savedSession(page))?.swaps[1]).toBe('GLUTE HAM RAISE')
+    await expect.poll(async () => (await liveSession(page))?.swaps[1]).toBe('GLUTE HAM RAISE')
     expect(await tint(sheet, 'Glute Ham Raise')).toBe('swap')
 
     await moveRow(sheet, 'Back Squat', 'Glute Ham Raise')
@@ -920,12 +945,13 @@ test.describe('during a workout: the overview drawer', () => {
     await addFromPicker(page, 'cable curl', 'Cable Curl')
     const today = ['ROMANIAN DEADLIFT', 'BACK SQUAT', ...PLAN.slice(2), 'CABLE CURL']
     await expect.poll(() => sessionNames(page)).toEqual(today)
-    expect((await savedSession(page))?.added.at(-1)).toBe(true)
+    expect((await liveSession(page))?.added.at(-1)).toBe(true)
     expect(await tint(sheet, 'Cable Curl')).toBe('added')
     await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added · 1 swapped · new order')
-    // nothing is kept for good yet
+    // nothing is kept yet — not for good, and not today's workout either
     expect((await saved(page)).routines).toEqual({})
     expect((await saved(page)).pins).toEqual({})
+    expect((await savedSession(page))!.exercises.map((e) => e.name)).toEqual(PLAN)
 
     await sheet.getByRole('button', { name: 'Done', exact: true }).click()
     const ask = sheetWith(page, 'Keep these changes?')
@@ -937,7 +963,7 @@ test.describe('during a workout: the overview drawer', () => {
     expect(s.routines).toEqual({ [ROUTINE]: { added: ['CABLE CURL'], order: today } })
     expect(s.pins).toEqual({ [pinFor('ROMANIAN DEADLIFT')]: 'GLUTE HAM RAISE' })
     // today's workout is untouched by saving it
-    expect(await sessionNames(page)).toEqual(today)
+    expect(s.session!.exercises.map((e) => e.name)).toEqual(today)
   })
 
   test('Done → Just Today keeps the changes for today only', async ({ page }) => {
@@ -1104,7 +1130,7 @@ test.describe('during a workout: the overview drawer', () => {
     await ask.getByRole('button', { name: 'Reset All Changes' }).click()
 
     await expect.poll(() => sessionNames(page)).toEqual([...PLAN, 'CABLE CURL'])
-    const s = (await savedSession(page))!
+    const s = (await liveSession(page))!
     expect(s.status).toEqual(['done', 'pending', 'pending', 'pending', 'pending', 'pending', 'pending', 'done'])
     expect(s.swaps).toEqual([null, null, null, null, null, null, null, null])
     expect(s.added).toEqual([false, false, false, false, false, false, false, true])
@@ -1117,6 +1143,7 @@ test.describe('during a workout: the overview drawer', () => {
     await expect(editPill(sheet)).toBeVisible()
     await expect(page.getByText('Keep these changes?')).toHaveCount(0)
     expect((await saved(page)).routines).toEqual({})
+    expect((await savedSession(page))!.exercises.map((e) => e.name)).toEqual([...PLAN, 'CABLE CURL'])
   })
 
   test('a swap on an exercise already done still counts: Reset is there, and puts the program’s exercise back', async ({ page }) => {
@@ -1125,8 +1152,8 @@ test.describe('during a workout: the overview drawer', () => {
     await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 swapped')
     await sheet.getByRole('button', { name: 'Reset All Changes' }).click()
     await sheetWith(page, 'Are you sure?').getByRole('button', { name: 'Reset All Changes' }).click()
-    await expect.poll(async () => (await savedSession(page))!.swaps[0]).toBeNull()
-    expect((await savedSession(page))!.status[0]).toBe('done')
+    await expect.poll(async () => (await liveSession(page))!.swaps[0]).toBeNull()
+    expect((await liveSession(page))!.status[0]).toBe('done')
     await expect.poll(async () => (await rowNames(sheet))[0]).toBe('Back Squat')
   })
 
@@ -1149,11 +1176,11 @@ test.describe('during a workout: the overview drawer', () => {
     const sheet = await openOverview(page, user({ session: running() }))
     await startEditing(sheet)
     await swapIn(page, sheet, 'ROMANIAN DEADLIFT', 'GLUTE HAM RAISE')
-    await expect.poll(async () => (await savedSession(page))?.swaps[1]).toBe('GLUTE HAM RAISE')
+    await expect.poll(async () => (await liveSession(page))?.swaps[1]).toBe('GLUTE HAM RAISE')
 
     await sheet.getByRole('button', { name: 'Reset All Changes' }).click()
     await tapIn(sheetWith(page, 'Are you sure?'), 'Reset All Changes')
-    await expect.poll(async () => (await savedSession(page))?.swaps[1]).toBeNull()
+    await expect.poll(async () => (await liveSession(page))?.swaps[1]).toBeNull()
 
     await sheet.getByRole('button', { name: 'Done', exact: true }).click()
     await expect(editPill(sheet)).toBeVisible()
@@ -1207,9 +1234,42 @@ test.describe('during a workout: the overview drawer', () => {
     await drag(page, from, { x: from.x, y: area.y + area.height - 12 }, 20, () => expect.poll(atEnd, { intervals: [50] }).toBe(true))
 
     await expect.poll(() => sessionNames(page)).toEqual([...PLAN.slice(1), ...extra, 'BACK SQUAT'])
-    const s = (await savedSession(page))!
+    const s = (await liveSession(page))!
     expect(s.current).toBe(names.length - 1)
     await expect.poll(async () => (await rowNames(sheet)).at(-1)).toBe('Back Squat')
+  })
+})
+
+/* ------------------------------------------------------------------ drafts (CLAUDE.md rule 2) */
+
+test.describe('an edit is a draft until Done', () => {
+  test('a reload in the middle of an edit keeps nothing: the workout is as it was', async ({ page }) => {
+    await open(page, user())
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await startEditing(sheet)
+    await moveRow(sheet, 'Back Squat', 'Romanian Deadlift')
+    await swapIn(page, sheet, 'LEG EXTENSION', 'GOBLET SQUAT')
+    await expect.poll(() => rowNames(sheet)).toEqual(['Romanian Deadlift', 'Back Squat', 'Barbell Hip Thrust', 'Goblet Squat', ...PLAN.slice(4).map(pretty)])
+
+    await page.reload()
+    const s = await saved(page)
+    expect(s.routines).toEqual({})
+    expect(s.pins).toEqual({})
+    const again = await openExercises(page, 'Lower Body #1')
+    expect(await rowNames(again)).toEqual(PLAN.map(pretty))
+  })
+
+  test('during a workout, a reload mid-edit leaves today’s workout as it was before Edit', async ({ page }) => {
+    const before = running(firstDone())
+    const sheet = await openOverview(page, user({ session: before }))
+    await startEditing(sheet)
+    await moveRow(sheet, 'Romanian Deadlift', 'Back Squat')
+    await addFromPicker(page, 'cable curl', 'Cable Curl')
+    await expect.poll(() => sessionNames(page)).toEqual(['ROMANIAN DEADLIFT', 'BACK SQUAT', ...PLAN.slice(2), 'CABLE CURL'])
+
+    await page.reload()
+    expect(await savedSession(page)).toEqual(before)
+    expect((await saved(page)).routines).toEqual({})
   })
 })
 
@@ -1233,7 +1293,7 @@ test.describe('closing the drawer mid-edit', () => {
     await startEditing(sheet)
     await moveRow(sheet, 'Back Squat', 'Romanian Deadlift')
     const moved = ['ROMANIAN DEADLIFT', 'BACK SQUAT', ...PLAN.slice(2)]
-    await expect.poll(async () => (await saved(page)).routines).toEqual({ [ROUTINE]: { order: moved } })
+    await expect.poll(() => rowNames(sheet)).toEqual(moved.map(pretty))
 
     await page.keyboard.press('Escape')
     const q = closeQuestion(page)
@@ -1246,7 +1306,8 @@ test.describe('closing the drawer mid-edit', () => {
     await tapAbove(page, q)
     await expect(closeQuestion(page)).toHaveCount(0)
     await expect(cancelPill(sheet)).toBeVisible()
-    expect((await saved(page)).routines).toEqual({ [ROUTINE]: { order: moved } })
+    expect(await rowNames(sheet)).toEqual(moved.map(pretty))
+    expect((await saved(page)).routines).toEqual({})
 
     await page.keyboard.press('Escape')
     await tapIn(closeQuestion(page), 'Save Changes')
@@ -1260,7 +1321,7 @@ test.describe('closing the drawer mid-edit', () => {
     const sheet = await openExercises(page, 'Lower Body #1')
     await startEditing(sheet)
     await swapIn(page, sheet, 'BACK SQUAT', 'HACK SQUAT')
-    await expect.poll(async () => Object.keys((await saved(page)).pins).length).toBe(2)
+    await expect.poll(async () => (await rowNames(sheet))[0]).toBe('Hack Squat')
 
     await page.keyboard.press('Escape')
     await tapIn(closeQuestion(page), 'Discard Changes')

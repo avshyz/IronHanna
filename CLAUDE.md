@@ -7,6 +7,7 @@ A mobile workout web app (Vite + React 19 + TypeScript + framer-motion), used mo
 1. **Drawers and surfaces use Silk.** Every bottom sheet, drawer and page sheet is built on Silk's components (`@silk-hq/components`, through `src/components/SilkSheet.tsx`). Don't hand-build a new one or add one on the old `Sheet` in `src/components/UI.tsx`; that one only remains as the `?debug=oursheet` fallback.
 
 2. **Drawers are staging grounds.** Changes made in a drawer are a draft. A confirm button (Done, Save…) commits them. Closing the drawer any other way (swipe down, tap outside, Escape) commits nothing and throws the draft away. If closing would lose real edits, ask first rather than saving silently.
+   A drawer that edits the store holds its changes in a draft (`beginDraft` in `src/store.ts`): everyone sees them, but they live in memory only, never saved (or synced), so a reload drops them. Done commits the draft; anything else discards it. Don't write a drawer's edits straight into the store and put them back on cancel. (e2e: `saved` reads what's kept, `live` what the screen shows, draft included.)
 
 3. **Nothing jumps.** When an element mounts or unmounts, or a list's items are added, removed or reordered, animate it, and animate the layout around it so neighbours move into place instead of jumping (the app's helpers: `Collapse`, `MorphHeight`, the reorder list's FLIP moves in `src/components/Reorder.tsx`).
 

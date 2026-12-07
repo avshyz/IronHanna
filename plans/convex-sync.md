@@ -45,23 +45,24 @@ The local store stays the source of truth for the UI (every screen keeps reading
 - **Only while connected and signed in to Convex** (WebSocket up and `useConvexAuth().isAuthenticated`). The engine never leaves a mutation in Convex's own in-memory queue: what's waiting stays in our outbox until a push is acknowledged. That queue is lost when the app is killed, and its behaviour after a long offline stretch (an auth token that expired meanwhile, the order of replays) isn't something the plan should rely on.
 - Why not Convex's own reactivity for everything: a reactive query over all history re-sends the whole result on every change, and still wouldn't cover offline. `head` + `pull(since)` sends only what changed.
 
-## Drafts: a layer of the store that isn't saved or synced
+## Drafts: a layer of the store that isn't saved or synced (step 1: built)
 
 ```ts
-let saved: State                        // persisted to localStorage, synced
-let draft: Partial<Drafted> | null      // in memory only
-// what getState() / useStore() return: the draft over the saved data
-let view = draft ? { ...saved, ...draft } : saved
-type Drafted = Pick<State, 'weights' | 'routines' | 'pins' | 'tweaks' | 'custom' | 'session'>
+let saved: State                // persisted to localStorage (and, later, synced)
+let drafts: DraftLayer[]        // in memory only: { keys, values } each
+let state: State                // what getState() / useStore() return: saved with the drafts over it
+beginDraft(keys: DraftKey[]): { commit(): void; discard(): void }
+type DraftKey = 'weights' | 'routines' | 'pins' | 'tweaks' | 'custom' | 'session'
 ```
 
-- `drafts.begin(keys)`: a drawer opens a draft of the slices it edits. While it's open, `setState` sends those keys to the draft and every other key (a hint learned, the rest timer's sound setting) to the saved data.
-- Every screen and helper (`plannedWorkout`, `tweaked`, `routineChanges`…) reads the view, so they show the draft without knowing about it: the actions stay as they are.
-- `drafts.commit()` (Done, Save, "every workout" / "just today"): the draft goes into the saved data in one `setState`, so one persist and one sync diff.
-- `drafts.discard()` (swipe down, tap outside, Escape, the app killed): the draft is dropped. Nothing to restore: `restoreWeights`, `restoreRoutine`, `restoreCustom`, `restoreSessionEdit` and their snapshots go (`WorkoutSheet.tsx:95, 770, 819`, `Session.tsx:238`).
-- Drawers inside a drawer (an exercise's sheet inside a workout's): drafts nest; the inner Done commits into the outer draft, and only the outermost Done reaches the saved data.
-- Change from today: an app killed mid-draft loses the draft (today it's persisted). That is rule 2.
-- CLAUDE.md rule 2 gets a line pointing at `drafts`.
+- `beginDraft(keys)`: while it's open, a write to one of its keys goes into the draft; every other key (a hint learned) goes to the saved data. Starting one changes nothing on screen.
+- Every screen and helper reads the state with the drafts over it, so they show a draft without knowing about it: the actions stay as they are.
+- `commit()` merges the draft into the draft under it, or into the saved data (one persist). `discard()` drops it. Ending one twice does nothing.
+- The workout drawer (`WorkoutSheet`) begins its draft at the edit's **first change**, with the keys its source names (`draftKeys`): a routine's workout `routines, pins, tweaks, weights`; one you built `custom, pins, tweaks, weights`; today's workout `session, routines, pins, tweaks, weights`. Done (and "Every Time" / "Just Today", "Save Changes") commits; Cancel, "Discard Changes" or the drawer going any other way discards.
+- A new workout of your own (Add your own, Copy) is made inside a draft that All workouts begins and hands to the drawer (`draft` prop), so it exists only once Done keeps it. Thrown away, it goes once the drawer has left (450ms), as before.
+- Gone: `restoreWeights`, `restoreRoutine`, `restoreCustom`, `restoreSessionEdit`, the sources' `snapshot` and `discardNew`. The two sheets inside the drawer (an exercise's numbers, its wheels) already kept their own local drafts until their Done.
+- Change from before: an app killed or reloaded mid-edit loses the edit (before, it was saved as you went). That is rule 2.
+- CLAUDE.md rule 2 points at `beginDraft`. Tests: `saved(page)` reads what's kept, `live(page)` what the screen shows (`window.__ironhanna`, dev server only).
 
 ## What syncs, and how it merges
 
@@ -164,7 +165,7 @@ One element, `SyncPill`, **next to the logo** on Home's title row (Decided 6): l
 
 ## Steps (each one a PR that works on its own)
 
-1. **Draft layer**: `drafts.begin / commit / discard`, the drawers moved onto it, the `restore*` actions removed. Useful on its own (rule 2 gets stricter); no sync yet.
+1. **Draft layer** (built): `beginDraft` / `commit` / `discard`, the drawers moved onto it, the `restore*` actions removed. Useful on its own (rule 2 gets stricter); no sync yet.
 2. **Local model v2, no network**: ids, `updatedAt`, tombstones, weights in kg (`toKg` / `fromKg`), `logTitle`, `completed` derived; migration from v1. The app behaves as before, except that switching units no longer rewrites anything.
 3. **Per-user local data**: `last-user`, the v1 claim, sign-out clearing.
 4. **Convex backend**: schema, auth, `head` / `pull` / `push`, deploy in CI.

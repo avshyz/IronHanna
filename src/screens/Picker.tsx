@@ -8,11 +8,11 @@ import { SwipeRow } from '../components/SwipeRow'
 import { customWorkoutRow, plannedSub, WeekRow, type WeekRowData } from '../components/WeekRow'
 import { useRoutineSource, WorkoutSheet, type WorkoutTarget } from '../components/WorkoutSheet'
 import { Btn, Collapse, Screen } from '../components/UI'
-import { actions, getState, lastProgram, pinKey, plannedWorkout, tweaked, useStore, type CustomWorkout } from '../store'
+import { actions, beginDraft, getState, lastProgram, pinKey, plannedWorkout, tweaked, useStore, type CustomWorkout } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
 import { useStartWorkout } from '../lib/useStartWorkout'
-import { dropIfEmpty, freeTitle, newOwnWorkout } from '../lib/ownWorkout'
+import { CUSTOM_DRAFT, dropIfEmpty, freeTitle, newOwnWorkout } from '../lib/ownWorkout'
 
 export function Picker({ nav }: { nav: Nav }) {
   const recent = useStore(lastProgram)
@@ -37,10 +37,12 @@ export function Picker({ nav }: { nav: Nav }) {
   // a new workout of your own: it opens in the drawer, ready to edit (and goes again if you leave it empty)
   const addOwn = () => setPreview(newOwnWorkout())
   // a workout as a new one of your own ("Copy of Upper Body #1"): its exercises as you'd do them (your additions,
-  // order and swaps), with their sets, reps and rest — opened like a new one, to change before keeping
+  // order and swaps), with their sets, reps and rest — opened like a new one, to change before keeping (made in a
+  // draft, like a new one: kept only once its drawer's Done keeps it)
   const copy = (program: RoutineId, day: number) => {
     sfx.select()
     const s = getState()
+    const draft = beginDraft(CUSTOM_DRAFT)
     const w = plannedWorkout(program, week, day, s)
     const list = w.exercises.map((e) => ({ e, name: s.pins?.[pinKey(program, day, e.name)] ?? e.name })).filter((x, i, all) => all.findIndex((y) => y.name === x.name) === i)
     const id = actions.createCustom(freeTitle(`Copy of ${w.title}`), list.map((x) => x.name))
@@ -51,7 +53,7 @@ export function Picker({ nav }: { nav: Nav }) {
       actions.tweak('custom', id, name, 'reps', plan.reps, ex.reps)
       actions.tweak('custom', id, name, 'rest', plan.rest[0], ex.rest[0])
     }
-    setPreview({ program: 'custom', day: id, fresh: true })
+    setPreview({ program: 'custom', day: id, fresh: true, draft })
   }
   // a row's swipe action: make a copy of your own (a tap opens the workout's drawer, to look at it or start it)
   const copyOf = (day: number, title: string, program: RoutineId = 'custom') => ({
@@ -150,7 +152,7 @@ export function Picker({ nav }: { nav: Nav }) {
         <IconPlus size={18} /> Add your own workout
       </Btn>
 
-      <WorkoutSheet open={!!preview} onClose={closePreview} source={previewSource} startInEdit={!!preview?.fresh} />
+      <WorkoutSheet open={!!preview} onClose={closePreview} source={previewSource} startInEdit={!!preview?.fresh} draft={preview?.draft} />
       {confirmSheet}
       <DeleteCustomSheet workout={deleting} onClose={() => setDeleting(null)} />
     </Screen>

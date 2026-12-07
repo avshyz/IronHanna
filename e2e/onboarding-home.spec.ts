@@ -1,4 +1,4 @@
-import { expect, noSheet, open, saved, sessionLog, test, topSheet, user, workoutRow } from './fixtures'
+import { expect, live, noSheet, open, saved, sessionLog, test, topSheet, user, workoutRow } from './fixtures'
 
 test.describe('onboarding', () => {
   test('a first run picks a path, a weekly goal and a week, then lands on Home', async ({ page }) => {
@@ -151,10 +151,13 @@ test.describe('home with no path', () => {
     const sheet = topSheet(page)
     await expect(sheet.getByRole('textbox', { name: 'Workout name' })).toHaveValue('My Workout')
     await expect(sheet.getByRole('button', { name: 'Cancel editing' })).toBeVisible()
-    expect((await saved(page)).custom).toMatchObject([{ title: 'My Workout', exercises: [] }])
+    // made in a draft: on screen, but not kept
+    expect((await live(page)).custom).toMatchObject([{ title: 'My Workout', exercises: [] }])
+    expect((await saved(page)).custom ?? []).toEqual([])
     await page.keyboard.press('Escape')
     await noSheet(page)
-    await expect.poll(async () => (await saved(page)).custom).toEqual([])
+    await expect.poll(async () => (await live(page)).custom ?? []).toEqual([])
+    expect((await saved(page)).custom ?? []).toEqual([])
     await expect(page.getByText('Create your own workouts')).toBeVisible()
   })
 })

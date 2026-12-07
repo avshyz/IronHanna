@@ -182,6 +182,19 @@ export async function savedSession(page: Page): Promise<Session | null> {
   return (await saved(page)).session
 }
 
+/**
+ * The app's state as the screen shows it right now: an open drawer's draft included, which `saved` leaves out
+ * until its Done keeps it (CLAUDE.md rule 2). Read from the dev server's `window.__ironhanna` (store.ts).
+ */
+export async function live(page: Page): Promise<Saved> {
+  return page.evaluate(() => (window as unknown as { __ironhanna: { state: () => Saved } }).__ironhanna.state())
+}
+
+/** The workout in progress as the screen shows it, a draft included. */
+export async function liveSession(page: Page): Promise<Session | null> {
+  return (await live(page)).session
+}
+
 /* ------------------------------------------------------------------ getting around */
 
 /** Seed a state and open the app at `path` (default: Home). */
