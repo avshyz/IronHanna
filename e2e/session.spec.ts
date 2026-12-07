@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { appRecedes, atHome, DAY, expect, firstDone, lift, LOWER_1, noSheet, open, openWorkout, pinFor, running, saved, savedSession, sessionLog, settled, shows, type Status, step, stubWakeLock, tapIn, tapWheel, test, topSheet, user, wake, wheel, workoutRow } from './fixtures'
+import { appRecedes, atHome, DAY, expect, firstDone, lift, LOWER_1, noSheet, open, openWorkout, pinFor, running, saved, savedSession, screenSettled, sessionLog, settled, shows, type Status, step, stubWakeLock, tapIn, tapWheel, test, topSheet, user, wake, wheel, workoutRow } from './fixtures'
 
 /**
  * The in-workout flow: the warm-up, the exercise screen (weight, rest, next), skipping and swapping, the
@@ -109,6 +109,8 @@ test.describe('warm-up', () => {
     await open(page, user())
     await page.getByText('Lower Body #1', { exact: true }).first().click()
     await expect(page.getByRole('timer')).toHaveAttribute('aria-label', /^(5:00|4:5\d) of warm-up left$/)
+    // (once the workout has finished sliding up: a tap while it's still moving can be lost in WebKit)
+    await screenSettled(page)
 
     await page.getByRole('button', { name: 'Add a minute to the warm-up' }).click()
     await expect.poll(() => warmLeft(page)).toBeGreaterThan(330)
