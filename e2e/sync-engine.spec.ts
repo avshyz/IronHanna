@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { historyOf, MAX_CHANGES, PAGE, PROTOCOL } from '../convex/syncProtocol'
-import { liftsFrom, merge, SyncEngine, trim, waiting, type Change, type Local, type ServerChange, type SyncMeta, type Transport } from '../src/sync/engine'
+import { historyOf, LIFTS_KEPT, MAX_CHANGES, PAGE, PROTOCOL } from '../convex/syncProtocol'
+import { merge, SyncEngine, trim, workoutsFrom, type Change, type Local, type ServerChange, type SyncMeta, type Transport } from '../src/sync/engine'
+import { waiting } from '../src/sync/engine'
 import { applyRecords, isSynced, sliceRecords, stampSlice, SYNCED, type Stamps } from '../src/sync/records'
 import type { State } from '../src/store'
 
@@ -123,14 +124,23 @@ function server() {
     },
     async pullStart(from, _after, at) {
       await reach()
-      const kept = [...rows].map(([key, r]) => ({ key, ...r })).filter((r) => !(historyOf(r.key)?.kind === 'lift' && historyOf(r.key)!.t < from))
-      return { state: kept.filter((r) => !historyOf(r.key)), rows: kept.filter((r) => historyOf(r.key)), next: null, seq: at ?? seq }
+      const all = [...rows].map(([key, r]) => ({ key, ...r }))
+      const logs = all.filter((r) => historyOf(r.key)?.kind === 'workout' && historyOf(r.key)!.t >= from)
+      // each exercise's last lifts
+      const lifts = all.filter((r) => historyOf(r.key)?.kind === 'lift' && !r.deleted).sort((a, b) => historyOf(b.key)!.t - historyOf(a.key)!.t)
+      const seen = new Map<string, number>()
+      const last = lifts.filter((r) => {
+        const ex = historyOf(r.key)!.ex!
+        seen.set(ex, (seen.get(ex) ?? 0) + 1)
+        return seen.get(ex)! <= LIFTS_KEPT
+      })
+      return { state: all.filter((r) => !historyOf(r.key)), rows: [...logs, ...last], next: null, seq: at ?? seq }
     },
     async pull(since, from) {
       await reach()
       const all = [...rows]
         .map(([key, r]) => ({ key, ...r }))
-        .filter((r) => r.seq > since && !(historyOf(r.key)?.kind === 'lift' && historyOf(r.key)!.t < from))
+        .filter((r) => r.seq > since && !(historyOf(r.key)?.kind === 'workout' && historyOf(r.key)!.t < from))
         .sort((a, b) => a.seq - b.seq)
       const page = all.slice(0, PAGE)
       return { changes: page, seq: all.length > PAGE ? page[page.length - 1].seq : seq, more: all.length > PAGE }
@@ -140,6 +150,14 @@ function server() {
     },
     async exerciseStats() {
       return { count: 0, first: null, last: null, best: null }
+    },
+    async workoutDays(from) {
+      await reach()
+      const ts = [...rows].filter(([key, r]) => historyOf(key)?.kind === 'workout' && !r.deleted).map(([key]) => historyOf(key)!.t)
+      return { days: ts.filter((t) => t >= from).sort((a, b) => a - b), total: ts.length }
+    },
+    async workoutsOn() {
+      return []
     },
     async push(changes) {
       await reach()
@@ -276,9 +294,9 @@ test.describe('whole runs', () => {
 
   test('a long history goes up in pushes of at most MAX_CHANGES, and comes down whole', async () => {
     const srv = server()
-    // (inside the phone's lift window: recent)
+    // (all kept on a phone: the last LIFTS_KEPT of each of many exercises)
     const recent = Date.now() - 3_600_000
-    const history = Array.from({ length: MAX_CHANGES + 30 }, (_, i) => lift(recent + i, 'BACK SQUAT', recent - 5000))
+    const history = Array.from({ length: MAX_CHANGES + 30 }, (_, i) => lift(recent + i, `EXERCISE ${Math.floor(i / LIFTS_KEPT)}`, recent - 5000))
     const a = phone({ ...empty, history })
     const ea = new SyncEngine(srv.transport, a.local)
     await synced(ea, () => ea.start())
@@ -334,46 +352,63 @@ test.describe('whole runs', () => {
   })
 })
 
-test.describe('the lift window', () => {
+test.describe('what the phone keeps', () => {
   const now = Date.now()
-  const old = liftsFrom(now) - 86_400_000
-  const recent = now - 86_400_000
+  const DAY = 86_400_000
+  const old = workoutsFrom(now) - DAY
+  const recent = now - DAY
+  const log = (t: number) => ({ t, startedAt: t - 3_000_000, program: 'upperlower' as const, week: 1, day: 0, done: 7, skipped: 0, sets: 21, volume: 1, durationSec: 1 })
+  /** an exercise's lifts, a day apart, the last one `recent` */
+  const lifts = (n: number, ex = 'BACK SQUAT') => Array.from({ length: n }, (_, i) => ({ ...lift(recent - (n - 1 - i) * DAY, ex), weight: 80 + i }))
 
-  test('lifts that aged out of the window leave the phone once the server has them — their weights kept as each exercise’s best', async () => {
+  test('once the server has them: each exercise’s last lifts stay, the older ones leave — their weights kept as its best', async () => {
     const srv = server()
-    const a = phone({ ...empty, history: [lift(old - 5000, 'BACK SQUAT'), { ...lift(old, 'BACK SQUAT'), weight: 120 }, lift(recent, 'BACK SQUAT')] })
+    const squats = lifts(LIFTS_KEPT + 2)
+    // (the oldest two were the heaviest)
+    squats[0].weight = 150
+    const a = phone({ ...empty, history: [...squats, ...lifts(3, 'LEG PRESS')] })
     const ea = new SyncEngine(srv.transport, a.local)
     await synced(ea, () => ea.start())
-    expect(a.get().history.map((h) => h.t)).toEqual([recent])
-    expect(a.sync().bests).toEqual({ 'BACK SQUAT': 120 })
-    // the server has them all
-    expect([...srv.rows.keys()].filter((k) => k.startsWith('lift:'))).toHaveLength(3)
-    // and they don't come back down
+    expect(a.get().history.filter((h) => h.ex === 'BACK SQUAT').map((h) => h.t)).toEqual(squats.slice(2).map((h) => h.t))
+    expect(a.get().history.filter((h) => h.ex === 'LEG PRESS')).toHaveLength(3)
+    expect(a.sync().bests).toEqual({ 'BACK SQUAT': 150 })
+    // the server has them all, and they don't come back down
+    expect([...srv.rows.keys()].filter((k) => k.startsWith('lift:'))).toHaveLength(LIFTS_KEPT + 5)
     await synced(ea)
-    expect(a.get().history).toHaveLength(1)
+    expect(a.get().history).toHaveLength(LIFTS_KEPT + 3)
     ea.stop()
   })
 
-  test('an old lift not yet on the server stays until it is; a workout in progress keeps its lifts', () => {
-    const running = { program: 'upperlower' as const, week: 1, day: 0, startedAt: old - 10_000, current: 0, status: [], setsDone: [], restEndsAt: null, restTotal: 0 }
-    const s = { ...empty, session: running, history: [lift(old, 'BACK SQUAT', running.startedAt), lift(old - 1, 'LEG PRESS')] }
-    const base = { [`lift:${old}|BACK SQUAT`]: 0 }
-    // (LEG PRESS hasn't gone up; BACK SQUAT is the running workout's)
-    expect(trim(s, {}, { base, cursor: 1 }, liftsFrom(now))).toBeNull()
+  test('workout logs older than the phone keeps leave it, once the server has them — their dates stay for the heatmap and the streak', async () => {
+    const srv = server()
+    const a = phone({ ...empty, sessions: [log(old - 7 * DAY), log(old), log(recent)] })
+    const ea = new SyncEngine(srv.transport, a.local)
+    await synced(ea, () => ea.start())
+    expect(a.get().sessions.map((w) => w.t)).toEqual([recent])
+    expect(a.sync()).toMatchObject({ days: [old - 7 * DAY, old, recent], total: 3 })
+    ea.stop()
   })
 
-  test('a first download brings every workout but only the window’s lifts', async () => {
+  test('what isn’t on the server yet stays until it is; the workout in progress keeps its lifts', () => {
+    const running = { program: 'upperlower' as const, week: 1, day: 0, startedAt: recent - 10_000, current: 0, status: [], setsDone: [], restEndsAt: null, restTotal: 0 }
+    const squats = lifts(LIFTS_KEPT + 1)
+    const s = { ...empty, session: running, history: [...squats, lift(recent, 'LEG PRESS', running.startedAt)], sessions: [log(old)] }
+    // (nothing has gone up)
+    expect(trim(s, {}, { base: {}, cursor: 1 }, now)).toBeNull()
+  })
+
+  test('a first download brings the recent workouts and each exercise’s last lifts; the dates of the year’s workouts come after', async () => {
     const srv = server()
-    const a = phone({ ...empty, history: [lift(old, 'BACK SQUAT'), lift(recent, 'BACK SQUAT')], sessions: [{ t: old + 1, program: 'upperlower', week: 1, day: 0, done: 7, skipped: 0, sets: 21, volume: 1, durationSec: 1 }] })
+    const a = phone({ ...empty, history: lifts(LIFTS_KEPT + 3), sessions: [log(old), log(recent)] })
     const ea = new SyncEngine(srv.transport, a.local)
     await synced(ea, () => ea.start())
     ea.stop()
     const b = phone({ ...empty, program: null, week: null })
     const eb = new SyncEngine(srv.transport, b.local)
     await synced(eb, () => eb.start())
-    expect(b.get().sessions).toHaveLength(1)
-    expect(b.get().history.map((h) => h.t)).toEqual([recent])
+    expect(b.get().sessions.map((w) => w.t)).toEqual([recent])
+    expect(b.get().history).toHaveLength(LIFTS_KEPT)
+    expect(b.sync()).toMatchObject({ days: [old, recent], total: 2 })
     eb.stop()
   })
 })
-

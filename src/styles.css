@@ -291,6 +291,8 @@ svg { display: block; }
 .list-footer { font-size: 13px; color: var(--muted); margin: 7px 16px 0; }
 /* an exercise's page offline, with its lifts from before the phone's window not fetched */
 .older-offline { padding: 14px 16px 0; }
+/* a heatmap day whose workouts come from the server: while they do, or offline */
+.day-pending { padding: 14px 16px; }
 .cell {
   position: relative;
   display: flex;

@@ -13,14 +13,13 @@ import { fmtDate, fmtWeight } from '../lib/format'
 import { liftWeight } from '../lib/units'
 import { tf } from '../lib/motion'
 import { forgetOlderLift, useOlderLifts } from '../sync/run'
-import { liftsFrom } from '../sync/engine'
 
 export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program: ProgramId; exercise: string }) {
   const history = useStore((s) => s.history)
   const unit = useStore((s) => s.unit)
   const meta = metaFor(exercise)
   const [pendingDelete, setPendingDelete] = useState<LogEntry | null>(null)
-  // the phone keeps 12 weeks of lifts; older ones are the server's (as last fetched, offline)
+  // the phone keeps each exercise's last 10 lifts; older ones are the server's (as last fetched, offline)
   const older = useOlderLifts(exercise)
   // all routines: switching path midway shouldn't reset a lift's graph
   const mine = useMemo(() => history.filter((h) => h.ex === exercise), [history, exercise])
@@ -109,7 +108,7 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
       <AnimatePresence initial={false}>
         {missing && (
           <Collapse key="older-offline">
-            <div className="footnote older-offline">Lifts before {fmtDate(liftsFrom())} show when you’re online.</div>
+            <div className="footnote older-offline">Older lifts show when you’re online.</div>
           </Collapse>
         )}
       </AnimatePresence>

@@ -1,8 +1,8 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useAccount } from '../lib/account'
-import { applyFromServer, applyTrim, forgetOwner, getOwner, kept, markGone, onKept, setSync, useOwner, useSyncMeta, type LogEntry, type SessionLog } from '../store'
+import { applyFromServer, applyTrim, forgetOwner, getOwner, kept, markGone, onKept, setSync, useOwner, useStore, useSyncMeta, type LogEntry, type SessionLog } from '../store'
 import { PAGE, summed } from '../../convex/syncProtocol'
-import { liftsFrom, SyncEngine, type ExerciseStats, type Local, type SyncStatus, type Transport } from './engine'
+import { SyncEngine, type ExerciseStats, type Local, type SyncStatus, type Transport } from './engine'
 import { fakeSyncOn, fakeTransport } from './fakeServer'
 
 /*
@@ -181,33 +181,35 @@ if (import.meta.env.DEV && typeof window !== 'undefined') {
   w.__ironhanna = { ...w.__ironhanna, sync: () => engine?.status ?? null }
 }
 
-/* ---------------------------------------------------------------- older lifts (before the phone's window) */
+/* ---------------------------------------------------------------- what the phone doesn't keep */
 
 /**
- * The phone keeps 12 weeks of lifts (sync/engine.ts `liftsFrom`); older ones are the server's, asked for when a
- * screen needs them. What was fetched is kept, per person and per window (a new week moves the window: asked
- * again), so Progress offline still shows it.
+ * The phone keeps each exercise's last 10 lifts (sync/engine.ts `trim`); its older ones are the server's, asked for
+ * when a screen needs them: those before the oldest the phone holds (`before`). What was fetched is kept, per
+ * person, with the `before` it was asked for (the phone's oldest moves on: asked again), so Progress offline still
+ * shows it.
  */
-type OlderCache = { from: number; lifts: Record<string, LogEntry[]>; stats: Record<string, ExerciseStats> }
+type OlderCache = {
+  lifts: Record<string, { before: number; lifts: LogEntry[] }>
+  stats: Record<string, { before: number; stats: ExerciseStats }>
+}
 const olderKey = () => `ironhanna:older:${getOwner() ?? ''}`
 let older: OlderCache | null = null
 let olderOwner: string | null = null
 function cache(): OlderCache {
-  const from = liftsFrom()
-  if (older?.from === from && olderOwner === getOwner()) return older
+  if (older && olderOwner === getOwner()) return older
   olderOwner = getOwner()
   try {
     const kept = JSON.parse(localStorage.getItem(olderKey()) ?? 'null') as OlderCache | null
-    older = kept?.from === from ? kept : { from, lifts: {}, stats: {} }
+    older = kept?.lifts && kept.stats ? kept : { lifts: {}, stats: {} }
   } catch {
-    older = { from, lifts: {}, stats: {} }
+    older = { lifts: {}, stats: {} }
   }
   return older
 }
 function keep(update: (c: OlderCache) => void) {
-  const was = cache()
   // (a new object: screens see the change)
-  const c = (older = { from: was.from, lifts: { ...was.lifts }, stats: { ...was.stats } })
+  const c = (older = { lifts: { ...cache().lifts }, stats: { ...cache().stats } })
   update(c)
   try {
     localStorage.setItem(olderKey(), JSON.stringify(c))
@@ -222,6 +224,14 @@ function forgetOlder(owner: string) {
   older = null
 }
 
+/** where an exercise's older lifts end: its oldest lift on the phone (none: they're all the server's) */
+const NONE_HERE = Number.MAX_SAFE_INTEGER
+function oldestHere(history: LogEntry[]) {
+  const out: Record<string, number> = {}
+  for (const h of history) if (!(out[h.ex] <= h.t)) out[h.ex] = h.t
+  return out
+}
+
 /** a fetched best brings the phone's PR record up to date */
 function learnBests(all: [string, ExerciseStats][]) {
   const k = kept()
@@ -232,8 +242,8 @@ function learnBests(all: [string, ExerciseStats][]) {
 }
 
 const useServer = () => useSyncExternalStore(subscribe, () => server)
-/** the phone's lifts may not be all of them: it has synced (and so may have let old ones go, or downloaded only
- *  the window's) */
+/** the phone may not hold everything: it has synced (and so may have let old lifts and logs go, or downloaded
+ *  only the recent ones) */
 function useMayLack() {
   const canRun = useSyncExternalStore(subscribe, () => available)
   const started = useSyncMeta((m) => m.started === true)
@@ -276,58 +286,68 @@ function useAsk(ask: ((t: Transport) => Promise<void>) | null, deps: unknown[]) 
 }
 
 /**
- * An exercise's lifts from before the phone's window, oldest first: from the server, or — offline — as last fetched.
- * `lifts` null: not known (offline, never fetched). `offline`: the server can't be asked now. A phone that hasn't
- * synced has every lift: nothing older.
+ * An exercise's lifts from before the oldest the phone holds, oldest first: from the server, or — offline — as last
+ * fetched. `lifts` null: not known (offline, never fetched). `offline`: the server can't be asked now. A phone that
+ * hasn't synced has every lift: nothing older.
  */
 export function useOlderLifts(ex: string): { lifts: LogEntry[] | null; offline: boolean } {
   const mayLack = useMayLack()
   const c = useOlder()
+  const before = useStore((s) => oldestHere(s.history)[ex] ?? NONE_HERE)
   const offline = useAsk(
     async (transport) => {
-      const from = liftsFrom()
       const all: LogEntry[] = []
-      for (let before = from; ; ) {
-        const page = await transport.liftsOf(ex, before, PAGE)
+      for (let at = before; ; ) {
+        const page = await transport.liftsOf(ex, at, PAGE)
         all.push(...page.lifts)
         if (!page.more || !page.lifts.length) break
-        before = page.lifts[page.lifts.length - 1].t
+        at = page.lifts[page.lifts.length - 1].t
       }
       all.reverse()
-      const st = summed(all)
-      keep((c) => ((c.lifts[ex] = all), (c.stats[ex] = st)))
-      learnBests([[ex, st]])
+      keep((c) => (c.lifts[ex] = { before, lifts: all }))
+      learnBests([[ex, summed(all)]])
     },
-    [ex],
+    [ex, before],
   )
   if (!mayLack) return { lifts: [], offline: false }
-  return { lifts: c.lifts[ex] ?? null, offline }
+  // (fetched for an earlier `before`: those still older than the phone's)
+  const got = c.lifts[ex]
+  return { lifts: got ? got.lifts.filter((l) => l.t < before) : null, offline }
 }
 
 /**
- * Each exercise's lifts from before the phone's window, summed up (how many, first and last weights, the heaviest):
- * as fetched this window, and those not yet fetched from the server. `offline`: some can't be fetched now.
+ * Each exercise's lifts from before the oldest the phone holds, summed up (how many, the first and last weights,
+ * the heaviest ever): as fetched, and those not yet (or for an earlier `before`) from the server. `offline`: some
+ * can't be fetched now.
  */
 export function useOlderStats(exes: string[]): { stats: Record<string, ExerciseStats>; offline: boolean } {
   const mayLack = useMayLack()
   const c = useOlder()
-  const missing = exes.filter((ex) => !c.stats[ex])
+  const history = useStore((s) => s.history)
+  const befores = useMemo(() => oldestHere(history), [history])
+  const beforeOf = (ex: string) => befores[ex] ?? NONE_HERE
+  const missing = exes.filter((ex) => c.stats[ex]?.before !== beforeOf(ex))
   // (asked once what's waiting has gone up: a deletion on its way would come back counted)
   const settled = useSyncExternalStore(subscribe, () => engine?.status.waiting === 0)
-  const want = settled ? missing.join('\n') : ''
+  const want = settled ? missing.map((ex) => `${ex}\t${beforeOf(ex)}`).join('\n') : ''
   const offline = useAsk(
     want
       ? async (transport) => {
-          const from = liftsFrom()
-          const all = await Promise.all(want.split('\n').map(async (ex) => [ex, await transport.exerciseStats(ex, from)] as [string, ExerciseStats]))
-          keep((c) => all.forEach(([ex, st]) => (c.stats[ex] = st)))
-          learnBests(all)
+          const all = await Promise.all(
+            want.split('\n').map(async (line) => {
+              const [ex, before] = line.split('\t')
+              return [ex, Number(before), await transport.exerciseStats(ex, Number(before))] as const
+            }),
+          )
+          keep((c) => all.forEach(([ex, before, stats]) => (c.stats[ex] = { before, stats })))
+          learnBests(all.map(([ex, , st]) => [ex, st]))
         }
       : null,
     [want],
   )
+  const stats = useMemo(() => Object.fromEntries(Object.entries(c.stats).map(([ex, x]) => [ex, x.stats])), [c.stats])
   if (!mayLack) return { stats: {}, offline: false }
-  return { stats: c.stats, offline: offline && missing.length > 0 }
+  return { stats, offline: offline && missing.length > 0 }
 }
 
 /** delete a lift the phone no longer holds: its deletion goes up like any change, and it leaves what was fetched */
@@ -335,19 +355,40 @@ export function forgetOlderLift(l: LogEntry) {
   markGone(`lift:${l.t}|${l.ex}`)
   keep((c) => {
     delete c.stats[l.ex]
-    if (!c.lifts[l.ex]) return
-    c.lifts[l.ex] = c.lifts[l.ex].filter((x) => x.t !== l.t)
-    c.stats[l.ex] = summed(c.lifts[l.ex])
+    const got = c.lifts[l.ex]
+    if (got) c.lifts[l.ex] = { ...got, lifts: got.lifts.filter((x) => x.t !== l.t) }
   })
 }
 
-/** a deleted workout from before the window takes its lifts with it, on the server: what was fetched forgets them */
-export function olderWorkoutGone(log: SessionLog) {
-  if (log.t >= liftsFrom()) return
+/** a deleted workout takes its lifts with it, on the server: what was fetched forgets them */
+export function workoutGone(log: SessionLog) {
   keep((c) => {
-    for (const ex of Object.keys(c.lifts)) c.lifts[ex] = c.lifts[ex].filter((l) => l.sid == null || l.sid !== log.startedAt)
+    for (const [ex, got] of Object.entries(c.lifts)) c.lifts[ex] = { ...got, lifts: got.lifts.filter((l) => l.sid == null || l.sid !== log.startedAt) }
     // (which exercises it had isn't known here: totals are asked again)
     c.stats = {}
   })
+  for (const [day, logs] of daysFetched) daysFetched.set(day, logs.filter((w) => w.t !== log.t))
 }
 
+/** what was fetched of older days: their workouts, by day */
+const daysFetched = new Map<number, SessionLog[]>()
+
+/**
+ * The workouts of a day the phone keeps no log of (the heatmap's older days): from the server, or as fetched
+ * earlier while the app's open. `logs` null: not known yet (or offline). `ask` false: nothing to fetch.
+ */
+export function useWorkoutsOn(day: number | null, ask: boolean): { logs: SessionLog[] | null; offline: boolean } {
+  const [, bump] = useState(0)
+  const offline = useAsk(
+    day != null && ask
+      ? async (transport) => {
+          const next = new Date(day)
+          next.setDate(next.getDate() + 1)
+          daysFetched.set(day, (await transport.workoutsOn(day, next.getTime())).sort((a, b) => b.t - a.t))
+          bump((n) => n + 1)
+        }
+      : null,
+    [day, ask],
+  )
+  return { logs: day != null ? (daysFetched.get(day) ?? null) : null, offline }
+}

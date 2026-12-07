@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
-import { historyOf } from '../convex/syncProtocol'
-import { atHome, expect, lift, noSheet, open, saved, screenSettled, sessionLog, settingsButton, settled, tapIn, test, toAllWorkouts, topSheet, toProgress, user, workoutRow } from './fixtures'
+import { historyOf, LIFTS_KEPT } from '../convex/syncProtocol'
+import { atHome, expect, lift, noSheet, open, saved, screenSettled, sessionLog, settingsButton, settled, tapIn, test, tile, toAllWorkouts, topSheet, toProgress, user, workoutRow } from './fixtures'
 
 /*
  * Sync in the app, against the fake server (src/sync/fakeServer.ts: the Convex functions' rules, in the page,
@@ -323,24 +323,24 @@ test.describe('Settings', () => {
   })
 })
 
-/* ---------------------------------------------------------------- 12 weeks of lifts on the phone (sync v2) */
+/* ---------------------------------------------------------------- what the phone keeps (sync v2) */
 
 const DAY = 86_400_000
 const WEEKS = 7 * DAY
 /** a record as the server keeps it */
 const row = (value: unknown, seq: number): Row => ({ value, updatedAt: Date.now(), deleted: false, seq })
-/** Back Squat months ago (80, then 90 kg) — on the server, with their workouts */
-function oldSquats() {
-  const ts = [Date.now() - 30 * WEEKS, Date.now() - 20 * WEEKS]
+/** 12 Back Squat workouts, a week apart, 31 to 20 weeks ago (80 kg, then 5 kg more each time) — on the server only */
+function serverSquats() {
+  const ts = Array.from({ length: 12 }, (_, i) => Date.now() - (31 - i) * WEEKS)
   const records: Record<string, Row> = {}
   ts.forEach((t, i) => {
-    const l = lift('BACK SQUAT', t, 80 + 10 * i)
+    const l = lift('BACK SQUAT', t, 80 + 5 * i)
     records[`workout:${t}`] = row(sessionLog('upperlower', 1, 0, t), 2 * i + 1)
     records[`lift:${l.t}|BACK SQUAT`] = row(l, 2 * i + 2)
   })
   return { ts, records }
 }
-/** this week: a 100 kg squat, on the phone */
+/** yesterday: a 100 kg squat, on the phone */
 function recentSquat() {
   const t = Date.now() - DAY
   return user({ sessions: [sessionLog('upperlower', 1, 0, t)], history: [lift('BACK SQUAT', t, 100)] })
@@ -350,93 +350,131 @@ async function toBackSquat(page: Page) {
   await page.getByRole('button', { name: /^Back Squat/ }).click()
   await screenSettled(page)
 }
+/** a heatmap day's label, as the page writes it */
+const dayLabel = (page: Page, t: number, n = 1) =>
+  page.evaluate(([t, n]) => `${new Date(t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}: ${n} workout${n === 1 ? '' : 's'}`, [t, n])
 
-test.describe('the phone keeps 12 weeks of lifts', () => {
-  test('once synced, older lifts leave the phone — safe on the server — their best kept for records', async ({ page }) => {
+test.describe('what the phone keeps', () => {
+  test('once synced: each exercise’s last 10 lifts and 8 weeks of workout logs — the rest is the server’s; the heaviest kept for records, the dates for the heatmap', async ({ page }) => {
     const old = Date.now() - 20 * WEEKS
     const recent = Date.now() - DAY
+    // 12 squats a week apart, the oldest two the heaviest
+    const squats = Array.from({ length: LIFTS_KEPT + 2 }, (_, i) => lift('BACK SQUAT', recent - (11 - i) * WEEKS, i < 2 ? 120 - i : 100))
     await withSync(page)
-    await open(page, user({ sessions: [sessionLog('upperlower', 1, 0, old), sessionLog('upperlower', 1, 0, recent)], history: [lift('BACK SQUAT', old, 120), lift('BACK SQUAT', recent, 100)] }))
+    await open(page, user({ sessions: [sessionLog('upperlower', 1, 0, old), sessionLog('upperlower', 1, 0, recent)], history: squats }))
     await caughtUp(page)
 
-    await expect.poll(async () => (await saved(page)).history.map((h) => h.weight)).toEqual([100])
+    await expect.poll(async () => (await saved(page)).history.length).toBe(LIFTS_KEPT)
     const s = await saved(page)
-    expect(s.sessions).toHaveLength(2)
+    expect(s.history.map((h) => h.t)).toEqual(squats.slice(2).map((h) => h.t))
     expect(s._sync?.bests).toEqual({ 'BACK SQUAT': 120 })
-    expect(Object.keys(s._stamps ?? {}).filter((k) => k.startsWith('lift:'))).toEqual([`lift:${recent - 600_000}|BACK SQUAT`])
-    expect((await onServer(page))[`lift:${old - 600_000}|BACK SQUAT`]).toMatchObject({ value: { weight: 120 }, deleted: false })
+    expect(s.sessions.map((w) => w.t)).toEqual([recent])
+    expect(s._sync?.days).toContain(old)
+    expect((await onServer(page))[`lift:${squats[0].t}|BACK SQUAT`]).toMatchObject({ value: { weight: 120 }, deleted: false })
+    // Home counts every workout; the heatmap still lights the old one
+    await expect(tile(page, 'Progress')).toContainText('2 workouts logged')
+    await toProgress(page)
+    await expect(page.getByRole('group', { name: 'Workout history' }).getByRole('button', { name: await dayLabel(page, old) })).toBeVisible()
   })
 
   test('Progress counts an exercise’s older lifts, and its page shows them, from the server; deleting one deletes it there', async ({ page }) => {
-    const { ts, records } = oldSquats()
+    const { records } = serverSquats()
     await withSync(page, records)
     await open(page, recentSquat())
     await caughtUp(page)
+    // (its last 10: yesterday's, and the 9 newest from the server)
+    await expect.poll(async () => (await saved(page)).history.length).toBe(LIFTS_KEPT)
     await toProgress(page)
-    await expect(page.getByRole('button', { name: /^Back Squat/ })).toContainText('100 kg · 3 sessions · +20')
+    await expect(page.getByRole('button', { name: /^Back Squat/ })).toContainText('100 kg · 13 sessions · +20')
     await page.getByRole('button', { name: /^Back Squat/ }).click()
     await screenSettled(page)
 
-    await expect(page.getByText('Best 100 kg')).toBeVisible()
+    await expect(page.getByText('Best 135 kg')).toBeVisible()
     await expect(page.getByText('▲ +20 kg')).toBeVisible()
     const rows = page.locator('.swipe-row')
-    await expect(rows).toHaveCount(3)
-    await expect(rows.nth(1)).toContainText('90 kg')
-    await expect(rows.nth(2)).toContainText('80 kg')
+    await expect(rows).toHaveCount(13)
+    await expect(rows.nth(11)).toContainText('85 kg')
+    await expect(rows.nth(12)).toContainText('80 kg')
 
     // the oldest was wrong: deleted, on the server too
-    await rows.nth(2).click()
+    await rows.nth(12).click()
     await topSheet(page).getByRole('button', { name: 'Delete Entry' }).click()
-    await expect(rows).toHaveCount(2)
-    await expect(page.getByText('▲ +10 kg')).toBeVisible()
-    await expect.poll(async () => (await onServer(page))[`lift:${ts[0] - 600_000}|BACK SQUAT`]?.deleted).toBe(true)
+    await expect(rows).toHaveCount(12)
+    await expect(page.getByText('▲ +15 kg')).toBeVisible()
+    const oldest = lift('BACK SQUAT', Date.now() - 31 * WEEKS, 80)
+    await expect
+      .poll(async () => Object.entries(await onServer(page)).find(([k]) => k.startsWith('lift:') && Math.abs(historyOf(k)!.t - oldest.t) < 60_000)?.[1].deleted)
+      .toBe(true)
   })
 
   test('offline, an exercise’s page says its older lifts show when you’re online — and shows them once back', async ({ page }) => {
-    const { records } = oldSquats()
+    const { records } = serverSquats()
     await withSync(page, records)
     await open(page, recentSquat())
     await caughtUp(page)
     await page.context().setOffline(true)
     await toBackSquat(page)
-    await expect(page.getByText(/^Lifts before .+ show when you’re online\.$/)).toBeVisible({ timeout: 10_000 })
-    await expect(page.locator('.swipe-row')).toHaveCount(1)
+    await expect(page.getByText('Older lifts show when you’re online.')).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.swipe-row')).toHaveCount(LIFTS_KEPT)
 
     await page.context().setOffline(false)
-    await expect(page.locator('.swipe-row')).toHaveCount(3, { timeout: 10_000 })
+    await expect(page.locator('.swipe-row')).toHaveCount(13, { timeout: 10_000 })
     await expect(page.getByText(/show when you’re online/)).toHaveCount(0)
   })
 
   test('what was fetched stays for offline: the page shows the older lifts it last had', async ({ page }) => {
-    const { records } = oldSquats()
+    const { records } = serverSquats()
     await withSync(page, records)
     await open(page, recentSquat())
     await caughtUp(page)
     await toBackSquat(page)
-    await expect(page.locator('.swipe-row')).toHaveCount(3)
+    await expect(page.locator('.swipe-row')).toHaveCount(13)
 
     // (the dev server can't reload offline: the server's out of reach instead)
     await serverDown(page, true)
     await page.reload()
     await atHome(page)
     await toBackSquat(page)
-    await expect(page.locator('.swipe-row')).toHaveCount(3)
+    await expect(page.locator('.swipe-row')).toHaveCount(13)
     await expect(page.getByText(/show when you’re online/)).toHaveCount(0)
   })
 
-  test('a new phone downloads 12 weeks of lifts, and each exercise’s best from before, for records', async ({ page }) => {
-    const { records } = oldSquats()
+  test('the heatmap lights the year’s workouts, from the server; an older day’s come from it when tapped — and one can be deleted there', async ({ page }) => {
+    const { ts, records } = serverSquats()
+    await withSync(page, records)
+    await open(page, recentSquat())
+    await caughtUp(page)
+    await expect(tile(page, 'Progress')).toContainText('13 workouts logged')
+    await toProgress(page)
+    const day = page.getByRole('group', { name: 'Workout history' }).getByRole('button', { name: await dayLabel(page, ts[11]) })
+    await day.click()
+    await expect(page.locator('.swipe-row')).toHaveCount(1)
+    await expect(workoutRow(page, 'Lower Body #1')).toBeVisible()
+
+    await page.locator('.swipe-row').click()
+    await topSheet(page).getByRole('button', { name: 'Delete Workout' }).click()
+    await expect(day).toHaveCount(0)
+    await expect.poll(async () => (await onServer(page))[`workout:${ts[11]}`]?.deleted).toBe(true)
+    // its lift went with it
+    await expect.poll(async () => (await onServer(page))[`lift:${ts[11] - 600_000}|BACK SQUAT`]?.deleted).toBe(true)
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(tile(page, 'Progress')).toContainText('12 workouts logged')
+  })
+
+  test('a new phone downloads each exercise’s last 10 lifts, the recent workouts, the year’s dates — and each exercise’s best, for records', async ({ page }) => {
+    const { records } = serverSquats()
     await signedOutFresh(page)
-    await withSync(page, { ...records, ...Object.fromEntries(Object.entries(setUp).map(([k, r]) => [k, { ...r, seq: r.seq + 10 }])), 'weight:BACK SQUAT': row(100, 20) })
+    await withSync(page, { ...records, ...Object.fromEntries(Object.entries(setUp).map(([k, r]) => [k, { ...r, seq: r.seq + 30 }])), 'weight:BACK SQUAT': row(100, 40) })
     await open(page, null)
     await page.getByRole('button', { name: 'Sign in (test)' }).click()
     await expect(page.getByRole('group', { name: /week streak/ })).toBeVisible({ timeout: 15_000 })
     await caughtUp(page)
-    await expect.poll(async () => (await saved(page))._sync).toMatchObject({ olderBests: true, bests: { 'BACK SQUAT': 90 } })
+    await expect.poll(async () => (await saved(page))._sync).toMatchObject({ olderBests: true, bests: { 'BACK SQUAT': 135 }, total: 12 })
     const s = await saved(page)
-    // every workout; none of the old lifts
-    expect(s.sessions).toHaveLength(2)
-    expect(s.history).toEqual([])
+    expect(s.history.map((h) => h.weight)).toEqual([90, 95, 100, 105, 110, 115, 120, 125, 130, 135])
+    // (every workout is older than the phone keeps a log of: their dates only)
+    expect(s.sessions).toEqual([])
+    expect(s._sync?.days).toHaveLength(12)
+    await expect(tile(page, 'Progress')).toContainText('12 workouts logged')
   })
 })
-

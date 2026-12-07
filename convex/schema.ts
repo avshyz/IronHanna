@@ -85,6 +85,16 @@ export default defineSchema({
     best: v.optional(point),
   }).index('by_userId_and_ex', ['userId', 'ex']),
 
+  /**
+   * The dates of a person's workouts (each one's `t`, sorted), one row per year (UTC): the heatmap and the streak
+   * read a year or two of them, a few small rows, without the workouts themselves. Kept by every push (lib/days.ts).
+   */
+  workoutDays: defineTable({
+    userId: v.id('users'),
+    year: v.number(),
+    days: v.array(v.number()),
+  }).index('by_userId_and_year', ['userId', 'year']),
+
   /** Protocol 1's single table of records. Not read any more: emptied by `legacy:clear`, then removed. */
   records: defineTable({
     userId: v.id('users'),

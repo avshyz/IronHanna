@@ -1,5 +1,3 @@
-import type { SessionLog } from '../store'
-
 /** Monday 00:00 (local) of the week containing t. */
 export function weekStart(t: number) {
   const d = new Date(t)
@@ -8,15 +6,24 @@ export function weekStart(t: number) {
   return d.getTime()
 }
 
+/** how many calendar weeks back the heatmap reaches, besides this one (a year, like GitHub's) */
+export const YEAR_WEEKS_BACK = 52
+/** the Monday the heatmap's year starts on (step by the date, so DST shifts don't matter) */
+export function yearFrom(now = Date.now()) {
+  const d = new Date(weekStart(now))
+  d.setDate(d.getDate() - 7 * YEAR_WEEKS_BACK)
+  return d.getTime()
+}
+
 /**
- * Weekly streak: calendar weeks in a row where you did at least `target` workouts (your weekly goal — any
+ * Weekly streak, from the workouts' dates (`days`: when each finished): calendar weeks in a row where you did at least `target` workouts (your weekly goal — any
  * routine, repeats included). This week joins the streak as soon as it hits the target; until then the streak is the run
  * that ended last week, so it doesn't reset on Monday morning. A frozen week doesn't break the run
  * (and doesn't add to it).
  */
-export function weeklyStreak(sessions: SessionLog[], target: number, freezes: number[] = [], now = Date.now()) {
+export function weeklyStreak(days: number[], target: number, freezes: number[] = [], now = Date.now()) {
   const perWeek = new Map<number, number>()
-  for (const s of sessions) perWeek.set(weekStart(s.t), (perWeek.get(weekStart(s.t)) ?? 0) + 1)
+  for (const t of days) perWeek.set(weekStart(t), (perWeek.get(weekStart(t)) ?? 0) + 1)
   const frozen = new Set(freezes)
   const thisWeek = weekStart(now)
   const doneThisWeek = perWeek.get(thisWeek) ?? 0

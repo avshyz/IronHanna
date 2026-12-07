@@ -3,12 +3,14 @@ import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query, type MutationCtx } from './_generated/server'
 import { caller, userOf } from './lib/auth'
 import { liftOf, stateProblem, workoutOf } from './lib/logs'
+import { daysBook } from './lib/days'
 import { totalsBook } from './lib/totals'
 import {
   fieldKey,
   historyOf,
   idOf,
   KINDS,
+  LIFTS_KEPT,
   MAX_AHEAD_MS,
   MAX_CHANGES,
   MAX_ENTRIES,
@@ -26,16 +28,19 @@ import {
  * speaks in records (`weight:BACK SQUAT`, `workout:<t>`, `lift:<t>|<exercise>`: src/sync/records.ts); here a record
  * is an entry of the person's `users` row (current state), a row of `workouts`, or a row of `lifts`.
  * - `head`: the person's latest change number. Reactive: when it moves past what a device has, the device pulls.
- * - `pullStart`: a device's first download (or after an update): the state, every workout, and the lifts from a
- *   time on (the phone keeps only recent lifts), a page at a time.
- * - `pull`: the changes after a number — lifts older than the device keeps left out.
+ * - `pullStart`: a device's first download (or after an update): the state, the workouts from a time on, and each
+ *   exercise's last LIFTS_KEPT lifts — what the phone keeps — a page at a time.
+ * - `pull`: the changes after a number — workouts older than the device keeps left out.
  * - `push`: a device's changes. Per record, the later change wins (by when it changed on its device); a tie keeps
  *   what the server has, so sending the same push twice changes nothing. A deleted workout takes its lifts with it.
  * Every call is the signed-in person's own: who they are comes from Clerk's token, never from an argument.
  */
 
 const refused = v.object({ refused: v.union(v.literal('update-app'), v.literal('server-behind')) })
-const kind = v.union(v.literal('workout'), v.literal('lift'))
+/** where a first download's next page starts: after a workout's time, or after an exercise (`''`: the first) */
+const place = v.union(v.object({ kind: v.literal('workout'), t: v.number() }), v.object({ kind: v.literal('lift'), ex: v.string() }))
+/** exercises per page of a first download (LIFTS_KEPT lifts each: well inside PAGE) */
+const EXERCISES_PAGE = Math.floor(PAGE / LIFTS_KEPT)
 
 /** one record's change, as it travels */
 const change = v.object({
@@ -84,56 +89,55 @@ export const head = query({
 })
 
 /**
- * A device's first download: page by page, the state (on the first page), every workout, then the lifts from
- * `liftsFrom` on, each in time order. `seq` is the person's change number when it began: the device pulls the
- * changes after it next. `next` is where the next page starts (null: done).
+ * A device's first download: page by page, the state (on the first page), the workouts from `workoutsFrom` on (in
+ * time order), then each exercise's last LIFTS_KEPT lifts (exercise by exercise, from its running totals). `seq` is
+ * the person's change number when it began: the device pulls the changes after it next. `next` is where the next
+ * page starts (null: done).
  */
 export const pullStart = query({
-  args: {
-    protocol: v.number(),
-    liftsFrom: v.number(),
-    after: v.union(v.null(), v.object({ kind, t: v.number() })),
-    seq: v.union(v.null(), v.number()),
-  },
-  returns: v.union(
-    refused,
-    v.object({ state: v.array(numbered), rows: v.array(numbered), next: v.union(v.null(), v.object({ kind, t: v.number() })), seq: v.number() }),
-  ),
-  handler: async (ctx, { protocol, liftsFrom, after, seq }) => {
+  args: { protocol: v.number(), workoutsFrom: v.number(), after: v.union(v.null(), place), seq: v.union(v.null(), v.number()) },
+  returns: v.union(refused, v.object({ state: v.array(numbered), rows: v.array(numbered), next: v.union(v.null(), place), seq: v.number() })),
+  handler: async (ctx, { protocol, workoutsFrom, after, seq }) => {
     const no = refusal(protocol)
     if (no) return no
     const user = await userOf(ctx, await caller(ctx))
     if (!user) return { state: [], rows: [], next: null, seq: 0 }
     const state = after ? [] : stateChanges(user)
     const at = seq ?? user.seq
-    if ((after?.kind ?? 'workout') === 'workout') {
+    if (!after || after.kind === 'workout') {
       const rows = await ctx.db
         .query('workouts')
-        .withIndex('by_userId_and_t', (q) => q.eq('userId', user._id).gt('t', after?.t ?? -1).lte('t', LATEST))
+        .withIndex('by_userId_and_t', (q) => q.eq('userId', user._id).gt('t', after?.t ?? workoutsFrom - 1).lte('t', LATEST))
         .take(PAGE + 1)
       const page = rows.slice(0, PAGE)
-      const next = rows.length > PAGE ? { kind: 'workout' as const, t: page[page.length - 1].t } : { kind: 'lift' as const, t: liftsFrom - 1 }
+      const next = rows.length > PAGE ? { kind: 'workout' as const, t: page[page.length - 1].t } : { kind: 'lift' as const, ex: '' }
       return { state, rows: page.map(workoutChange), next, seq: at }
     }
-    const rows = await ctx.db
-      .query('lifts')
-      .withIndex('by_userId_and_t_and_ex', (q) => q.eq('userId', user._id).gt('t', after!.t).lte('t', LATEST))
-      .take(PAGE + 1)
-    let page = rows.slice(0, PAGE)
-    let next: { kind: 'lift'; t: number } | null = null
-    if (rows.length > PAGE) {
-      // (never split lifts of the same moment across pages: the next starts after a time)
-      const last = page[page.length - 1].t
-      if (rows[PAGE].t === last && page[0].t !== last) page = page.filter((r) => r.t !== last)
-      next = { kind: 'lift', t: page[page.length - 1].t }
+    const exercises = await ctx.db
+      .query('exerciseTotals')
+      .withIndex('by_userId_and_ex', (q) => q.eq('userId', user._id).gt('ex', after.ex))
+      .take(EXERCISES_PAGE + 1)
+    const rows: Numbered[] = []
+    for (const { ex } of exercises.slice(0, EXERCISES_PAGE)) {
+      // its newest lifts (a deleted one, already gone from every phone, is passed over)
+      let n = 0
+      for await (const r of ctx.db
+        .query('lifts')
+        .withIndex('by_userId_and_ex_and_t', (q) => q.eq('userId', user._id).eq('ex', ex))
+        .order('desc')) {
+        if (r.deleted) continue
+        rows.push(liftChange(r))
+        if (++n === LIFTS_KEPT) break
+      }
     }
-    return { state, rows: page.map(liftChange), next, seq: at }
+    const more = exercises.length > EXERCISES_PAGE
+    return { state, rows, next: more ? { kind: 'lift' as const, ex: exercises[EXERCISES_PAGE - 1].ex } : null, seq: at }
   },
 })
 
-/** The changes after `since`, in order — lifts before `liftsFrom` left out (the device keeps none of them). */
+/** The changes after `since`, in order — workouts before `workoutsFrom` left out (the device keeps no log of them). */
 export const pull = query({
-  args: { protocol: v.number(), since: v.number(), liftsFrom: v.number() },
+  args: { protocol: v.number(), since: v.number(), workoutsFrom: v.number() },
   returns: v.union(
     refused,
     v.object({
@@ -144,7 +148,7 @@ export const pull = query({
       more: v.boolean(),
     }),
   ),
-  handler: async (ctx, { protocol, since, liftsFrom }) => {
+  handler: async (ctx, { protocol, since, workoutsFrom }) => {
     const no = refusal(protocol)
     if (no) return no
     const user = await userOf(ctx, await caller(ctx))
@@ -162,8 +166,8 @@ export const pull = query({
     ])
     // the history's changes in order, a page of them (each table is read past the page, so none of either is missed)
     const rows = [
-      ...workouts.map((r) => ({ change: workoutChange(r), old: false })),
-      ...lifts.map((r) => ({ change: liftChange(r), old: r.t < liftsFrom })),
+      ...workouts.map((r) => ({ change: workoutChange(r), old: r.t < workoutsFrom })),
+      ...lifts.map((r) => ({ change: liftChange(r), old: false })),
     ].sort((a, b) => a.change.seq - b.change.seq)
     const more = rows.length > PAGE
     const page = rows.slice(0, PAGE)
@@ -239,8 +243,9 @@ export const push = mutation({
     // the state's maps and their stamps, each copied once it changes
     const maps: Partial<Record<StateField, Record<string, unknown>>> = {}
     const stamped: Partial<Record<StateField, Record<string, Stamp>>> = {}
-    // each exercise's totals, as its lifts change
+    // each exercise's totals, as its lifts change; the workouts' dates
     const totals = totalsBook(ctx, userId)
+    const days = daysBook(ctx, userId)
     const now = Date.now()
     let written = 0
     const rejected: string[] = []
@@ -281,6 +286,8 @@ export const push = mutation({
         const doc = { userId, t: h.t, ...(!c.deleted && { data: workoutOf(c.value) }), updatedAt: c.updatedAt, deleted: c.deleted, seq }
         if (row) await ctx.db.replace(row._id, doc)
         else await ctx.db.insert('workouts', doc)
+        if (c.deleted) await days.remove(h.t)
+        else await days.add(h.t)
         written += 1
         if (c.deleted) seq = await dropLiftsOf(ctx, userId, totals, row, c.updatedAt, seq)
         continue
@@ -301,6 +308,7 @@ export const push = mutation({
       written += 1
     }
     await totals.save()
+    await days.save()
     if (written) {
       const stamps = Object.keys(stamped).length ? { stamps: { ...user?.stamps, ...stamped } } : {}
       // (each value was checked against its map's type: `problem`)

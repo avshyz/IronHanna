@@ -3,7 +3,7 @@ import { convexTest } from 'convex-test'
 import { describe, expect, test } from 'vitest'
 import { api, internal } from './_generated/api'
 import schema from './schema'
-import { MAX_CHANGES, PAGE, PROTOCOL } from './syncProtocol'
+import { LIFTS_KEPT, MAX_CHANGES, PAGE, PROTOCOL } from './syncProtocol'
 
 /*
  * Sync's functions (sync.ts) against convex-test's in-memory backend: who can see what, the later change winning,
@@ -28,9 +28,11 @@ function setup() {
     const u = t.withIdentity(who)
     return {
       head: async () => ok(await u.query(api.sync.head, { protocol: PROTOCOL })).seq,
-      pull: async (since = 0, liftsFrom = 0) => ok(await u.query(api.sync.pull, { protocol: PROTOCOL, since, liftsFrom })),
-      start: async (liftsFrom: number, after: { kind: 'workout' | 'lift'; t: number } | null = null, seq: number | null = null) =>
-        ok(await u.query(api.sync.pullStart, { protocol: PROTOCOL, liftsFrom, after, seq })),
+      pull: async (since = 0, workoutsFrom = 0) => ok(await u.query(api.sync.pull, { protocol: PROTOCOL, since, workoutsFrom })),
+      start: async (workoutsFrom: number, after: { kind: 'workout'; t: number } | { kind: 'lift'; ex: string } | null = null, seq: number | null = null) =>
+        ok(await u.query(api.sync.pullStart, { protocol: PROTOCOL, workoutsFrom, after, seq })),
+      days: (from: number) => u.query(api.history.workoutDays, { from }),
+      on: (from: number, to: number) => u.query(api.history.workoutsOn, { from, to }),
       liftsOf: (ex: string, before: number, limit: number) => u.query(api.history.liftsOf, { ex, before, limit }),
       stats: (ex: string, before: number) => u.query(api.history.exerciseStats, { ex, before }),
       push: async (changes: { key: string; value?: unknown; updatedAt: number; deleted: boolean }[]) => ok(await u.mutation(api.sync.push, { protocol: PROTOCOL, changes })),
@@ -43,7 +45,7 @@ describe('who', () => {
   test('signed out, nothing answers', async () => {
     const { t } = setup()
     await expect(t.query(api.sync.head, { protocol: PROTOCOL })).rejects.toThrow(/not signed in/)
-    await expect(t.query(api.sync.pull, { protocol: PROTOCOL, since: 0, liftsFrom: 0 })).rejects.toThrow(/not signed in/)
+    await expect(t.query(api.sync.pull, { protocol: PROTOCOL, since: 0, workoutsFrom: 0 })).rejects.toThrow(/not signed in/)
     await expect(t.mutation(api.sync.push, { protocol: PROTOCOL, changes: [weight('BACK SQUAT', 100)] })).rejects.toThrow(/not signed in/)
   })
 
@@ -159,7 +161,7 @@ describe('protocol', () => {
     const { t } = setup()
     const anna = t.withIdentity(ANNA)
     expect(await anna.query(api.sync.head, { protocol: 0 })).toEqual({ refused: 'update-app' })
-    expect(await anna.query(api.sync.pull, { protocol: 0, since: 0, liftsFrom: 0 })).toEqual({ refused: 'update-app' })
+    expect(await anna.query(api.sync.pull, { protocol: 0, since: 0, workoutsFrom: 0 })).toEqual({ refused: 'update-app' })
     expect(await anna.mutation(api.sync.push, { protocol: PROTOCOL + 1, changes: [weight('BACK SQUAT', 100)] })).toEqual({ refused: 'server-behind' })
     // nothing was written
     expect(await anna.query(api.sync.head, { protocol: PROTOCOL })).toEqual({ seq: 0 })
@@ -243,47 +245,80 @@ describe('where records live', () => {
 })
 
 describe('downloading', () => {
-  test('a first download: the state, every workout, and only the lifts from the window on — and where to pull from next', async () => {
-    const { anna } = setup()
-    const from = AT - 84 * DAY
-    await anna.push([weight('BACK SQUAT', 100), workout(AT - 400 * DAY), workout(AT), lift(AT - 400 * DAY, 'BACK SQUAT', 80), lift(AT - 1000, 'BACK SQUAT', 100)])
-    const keys: string[] = []
-    let page = await anna.start(from)
-    expect(page.state.map((c) => c.key)).toEqual(['weight:BACK SQUAT'])
+  /** a whole first download: the state, and every page's rows */
+  async function download(who: ReturnType<typeof setup>['anna'], from: number) {
+    let page = await who.start(from)
+    const state = page.state.map((c) => c.key)
     const seq = page.seq
+    const rows: string[] = []
     for (;;) {
-      keys.push(...page.rows.map((r) => r.key))
+      rows.push(...page.rows.map((r) => r.key))
       if (!page.next) break
-      page = await anna.start(from, page.next, seq)
+      page = await who.start(from, page.next, seq)
       expect(page.state).toEqual([])
     }
-    expect(keys).toEqual([`workout:${AT - 400 * DAY}`, `workout:${AT}`, `lift:${AT - 1000}|BACK SQUAT`])
+    return { state, rows, seq }
+  }
+
+  test('a first download: the state, the workouts from a time on, and each exercise’s last lifts — and where to pull from next', async () => {
+    const { anna } = setup()
+    const from = AT - 56 * DAY
+    const squats = Array.from({ length: LIFTS_KEPT + 2 }, (_, i) => lift(AT - (20 - i) * DAY, 'BACK SQUAT', 80 + i))
+    await anna.push([weight('BACK SQUAT', 100), workout(AT - 400 * DAY), workout(AT), ...squats, lift(AT - 400 * DAY, 'LEG PRESS', 140)])
+    // (a deleted lift is passed over)
+    await anna.push([{ key: squats[LIFTS_KEPT + 1].key, updatedAt: AT + 1, deleted: true }])
+    const { state, rows, seq } = await download(anna, from)
+    expect(state).toEqual(['weight:BACK SQUAT'])
+    expect(rows).toEqual([
+      `workout:${AT}`,
+      // each exercise's newest, newest first: the squats' 10 before the deleted one; the one leg press, however old
+      ...squats.slice(1, LIFTS_KEPT + 1).reverse().map((l) => l.key),
+      `lift:${AT - 400 * DAY}|LEG PRESS`,
+    ])
     expect(seq).toBe(await anna.head())
   })
 
-  test('a long window comes down in pages, never splitting one moment across two', async () => {
+  test('many exercises come down in pages, none missed', async () => {
     const { anna } = setup()
-    const lifts = Array.from({ length: PAGE + 20 }, (_, i) => lift(AT + i, 'BACK SQUAT', 100))
-    await anna.push(lifts.slice(0, MAX_CHANGES))
-    await anna.push(lifts.slice(MAX_CHANGES))
-    let page = await anna.start(0)
-    const seen: string[] = []
-    for (;;) {
-      seen.push(...page.rows.map((r) => r.key))
-      if (!page.next) break
-      page = await anna.start(0, page.next, page.seq)
-    }
-    expect(seen).toHaveLength(PAGE + 20)
-    expect(new Set(seen).size).toBe(PAGE + 20)
+    const lifts = Array.from({ length: 120 }, (_, i) => lift(AT + i, `EXERCISE ${String(i).padStart(3, '0')}`, 100))
+    await anna.push(lifts)
+    const { rows } = await download(anna, 0)
+    expect(rows.sort()).toEqual(lifts.map((l) => l.key).sort())
   })
 
-  test('later pulls leave out lifts older than the phone keeps (workouts and state always come)', async () => {
+  test('later pulls leave out workouts older than the phone keeps a log of (lifts and state always come)', async () => {
     const { anna } = setup()
-    const from = AT - 84 * DAY
-    await anna.push([lift(AT - 400 * DAY, 'BACK SQUAT', 80), workout(AT - 400 * DAY), weight('BACK SQUAT', 100), lift(AT, 'BACK SQUAT', 100)])
+    const from = AT - 56 * DAY
+    await anna.push([lift(AT - 400 * DAY, 'BACK SQUAT', 80), workout(AT - 400 * DAY), weight('BACK SQUAT', 100), workout(AT)])
     const page = await anna.pull(0, from)
-    expect(page.changes.map((c) => c.key)).toEqual([`workout:${AT - 400 * DAY}`, 'weight:BACK SQUAT', `lift:${AT}|BACK SQUAT`])
+    expect(page.changes.map((c) => c.key)).toEqual([`lift:${AT - 400 * DAY}|BACK SQUAT`, 'weight:BACK SQUAT', `workout:${AT}`])
     expect(page).toMatchObject({ seq: 4, more: false })
+  })
+})
+
+describe('workout dates (the heatmap, the streak)', () => {
+  test('kept as workouts are logged and deleted, a row per year: a year of them asked for, with the total', async () => {
+    const { t, anna, ben } = setup()
+    const ts = [AT - 500 * DAY, AT - 300 * DAY, AT - 10 * DAY, AT]
+    await anna.push(ts.map((x) => workout(x)))
+    await ben.push([workout(AT - DAY)])
+    expect(await anna.days(AT - 365 * DAY)).toEqual({ days: [AT - 300 * DAY, AT - 10 * DAY, AT], total: 4 })
+    await anna.push([{ key: `workout:${AT - 10 * DAY}`, updatedAt: AT + 1, deleted: true }])
+    expect(await anna.days(AT - 365 * DAY)).toEqual({ days: [AT - 300 * DAY, AT], total: 3 })
+    // (the same workout again changes nothing)
+    await anna.push([{ ...workout(AT), updatedAt: AT + 5 }])
+    expect(await anna.days(0)).toEqual({ days: [AT - 500 * DAY, AT - 300 * DAY, AT], total: 3 })
+    await t.run(async (ctx) => {
+      expect((await ctx.db.query('workoutDays').collect()).length).toBeLessThanOrEqual(4)
+    })
+  })
+
+  test('an older day’s workouts, from the server', async () => {
+    const { anna } = setup()
+    await anna.push([workout(AT - 400 * DAY), workout(AT - 400 * DAY + 3_600_000), workout(AT - 399 * DAY)])
+    const day = await anna.on(AT - 400 * DAY - 1000, AT - 400 * DAY + DAY / 2)
+    expect(day.map((w) => w.t)).toEqual([AT - 400 * DAY, AT - 400 * DAY + 3_600_000])
+    expect(day[0]).toEqual(workout(AT - 400 * DAY).value)
   })
 })
 

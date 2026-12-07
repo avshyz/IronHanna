@@ -9,14 +9,13 @@ import { Collapse, MorphHeight, Screen } from '../components/UI'
 import { DeleteWorkoutSheet } from '../components/ConfirmSheet'
 import { ChipTabs } from '../components/ChipTabs'
 import { SwipeRow } from '../components/SwipeRow'
-import { getState, lastProgram, pinKey, plannedWorkout, programWorkout, routineKey, useStore, useSyncMeta, weeklyGoal, type SessionLog } from '../store'
+import { getState, lastProgram, pinKey, plannedWorkout, programWorkout, routineKey, useStore, useSyncMeta, useWorkoutDays, weeklyGoal, type SessionLog } from '../store'
 import { easeOut, moveUI, tf } from '../lib/motion'
-import { fmtDate, fmtDay, fmtDuration, fmtWeight } from '../lib/format'
+import { fmtDay, fmtDuration, fmtWeight } from '../lib/format'
 import { liftWeight } from '../lib/units'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
-import { useOlderStats } from '../sync/run'
-import { liftsFrom } from '../sync/engine'
+import { useOlderStats, useWorkoutsOn } from '../sync/run'
 
 export function Progress({ nav, program: initial, group: groupProp }: { nav: Nav; program: ProgramId; group?: string }) {
   // local state for instant switching; mirrored into the route so it survives drilling into an exercise and back
@@ -37,10 +36,16 @@ export function Progress({ nav, program: initial, group: groupProp }: { nav: Nav
   const custom = useStore((s) => s.custom)
   const [pendingDelete, setPendingDelete] = useState<SessionLog | null>(null)
 
+  // the heatmap: the dates of a year's workouts (the phone's logs, and the server's)
+  const days = useWorkoutDays()
   // the day picked on the heatmap: its workouts show under it (gone once the last of them is deleted)
   const [day, setDay] = useState<number | null>(null)
-  const daySessions = useMemo(() => (day == null ? [] : sessions.filter((s) => dayStart(s.t) === day).sort((a, b) => b.t - a.t)), [sessions, day])
-  const showDay = daySessions.length > 0
+  const lit = day != null && days.some((t) => dayStart(t) === day)
+  const here = useMemo(() => (day == null ? [] : sessions.filter((s) => dayStart(s.t) === day).sort((a, b) => b.t - a.t)), [sessions, day])
+  // an older day's, whose logs the phone doesn't keep: from the server
+  const fetched = useWorkoutsOn(day, lit && !here.length)
+  const daySessions = here.length ? here : (fetched.logs ?? [])
+  const showDay = lit
 
   // exercises grouped by workout: this week's on your path, then the ones you built (pinned swaps shown as what
   // you actually do); anything logged that isn't in one of them lands in Misc
@@ -59,7 +64,7 @@ export function Progress({ nav, program: initial, group: groupProp }: { nav: Nav
     }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, currentWeek, pins, routines, custom])
-  // the phone keeps 12 weeks of lifts: older ones are summed up by the server (an exercise lifted only before then
+  // the phone keeps each exercise's last 10 lifts: older ones are summed up by the server (an exercise it holds none of
   // is known by its best)
   const bests = useSyncMeta((m) => m.bests)
   const known = useMemo(() => {
@@ -70,7 +75,6 @@ export function Progress({ nav, program: initial, group: groupProp }: { nav: Nav
   }, [planned, history, bests])
   const olderStats = useOlderStats(known)
   const groups = useMemo(() => {
-    const from = liftsFrom()
     const row = (name: string) => {
       const entries = history.filter((h) => h.ex === name)
       const older = olderStats.stats[name]
@@ -78,8 +82,8 @@ export function Progress({ nav, program: initial, group: groupProp }: { nav: Nav
       const ws = entries.filter((e) => e.weight != null).map((e) => liftWeight(e.weight!, unit))
       const first = older?.first ? liftWeight(older.first.weight, unit) : ws[0]
       const last = ws.length ? ws[ws.length - 1] : older?.last ? liftWeight(older.last.weight, unit) : undefined
-      // (lifts before the window still on the phone are the server's too: counted once)
-      const count = older ? older.count + entries.filter((e) => e.t >= from).length : entries.length
+      // (the server's are those before the phone's oldest)
+      const count = (older?.count ?? 0) + entries.length
       return { name, count, ws, last, first, lifted: count > 0 || bests?.[name] != null }
     }
     const inWorkouts = new Set(planned.flatMap((w) => w.names))
@@ -97,7 +101,7 @@ export function Progress({ nav, program: initial, group: groupProp }: { nav: Nav
 
   return (
     <Screen title="Progress" large back={{ label: 'Back', onClick: nav.back }}>
-      <Heatmap sessions={sessions} goal={goal} selected={showDay ? day : null} onPick={setDay} />
+      <Heatmap days={days} goal={goal} selected={showDay ? day : null} onPick={setDay} />
 
       {/* the day picked: its workouts (swipe or tap one to delete a faulty log) */}
       <AnimatePresence initial={false}>
@@ -114,6 +118,10 @@ export function Progress({ nav, program: initial, group: groupProp }: { nav: Nav
                   exit={{ opacity: 0, transition: { duration: 0.08 } }}
                 >
                   <div className="list-header">{fmtDay(day!)}</div>
+                  {/* an older day's, not here yet: from the server (offline: later) */}
+                  {!daySessions.length && (
+                    <div className="card footnote day-pending">{fetched.offline ? 'This day’s workouts show when you’re online.' : 'Loading…'}</div>
+                  )}
                   <div className="list">
                     <AnimatePresence initial={false}>
                       {daySessions.map((log) => {
@@ -184,7 +192,7 @@ export function Progress({ nav, program: initial, group: groupProp }: { nav: Nav
           <AnimatePresence initial={false}>
             {partial && (
               <Collapse key="older-offline">
-                <div className="list-footer">Lifts before {fmtDate(liftsFrom())} count when you’re online.</div>
+                <div className="list-footer">Older lifts count when you’re online.</div>
               </Collapse>
             )}
           </AnimatePresence>

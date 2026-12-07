@@ -1,4 +1,4 @@
-import { useRef, useSyncExternalStore } from 'react'
+import { useMemo, useRef, useSyncExternalStore } from 'react'
 import { toKg } from './lib/units'
 import { isSynced, stampSlice, type Stamps } from './sync/records'
 import type { SyncMeta } from './sync/engine'
@@ -387,6 +387,26 @@ export function forgetOwner() {
   }
   recompute()
   listeners.forEach((l) => l())
+}
+
+/**
+ * The dates of the workouts (when each finished), in order: the phone's logs, and the year's from the server
+ * (sync/engine.ts `days`) — the heatmap's and the streak's.
+ */
+export function workoutDates(sessions: SessionLog[], days: number[] | undefined) {
+  return [...new Set([...(days ?? []), ...sessions.map((w) => w.t)])].sort((a, b) => a - b)
+}
+export function useWorkoutDays(): number[] {
+  const sessions = useStore((s) => s.sessions)
+  const days = useSyncMeta((m) => m.days)
+  return useMemo(() => workoutDates(sessions, days), [sessions, days])
+}
+/** how many workouts there have been in all: the server's count, and the phone's not on it yet (all of them, without sync) */
+export function useWorkoutTotal(): number {
+  const sessions = useStore((s) => s.sessions)
+  const total = useSyncMeta((m) => m.total)
+  const base = useSyncMeta((m) => m.base)
+  return useMemo(() => (total ?? 0) + sessions.filter((w) => base[`workout:${w.t}`] === undefined).length, [sessions, total, base])
 }
 
 /** A record the phone no longer holds (a lift older than its window) is deleted: the deletion is stamped, to go up
@@ -1010,6 +1030,9 @@ export const actions = {
 
   /** remove a logged workout, its lifts, and its "done" mark */
   deleteSession(log: SessionLog) {
+    const key = `workout:${log.t}`
+    const held = getState().sessions.some((x) => x.t === log.t)
+    const onServer = !held || sync.base[key] !== undefined
     setState((s) => {
       const start = log.startedAt ?? log.t - log.durationSec * 1000 - 60_000
       const belongs = (h: LogEntry) =>
@@ -1021,6 +1044,11 @@ export const actions = {
       if (!stillDone && prog[log.week]) prog[log.week] = prog[log.week].filter((d) => d !== log.day)
       return { sessions, history: s.history.filter((h) => !belongs(h)), completed: { ...s.completed, [log.program]: prog } }
     })
+    // the phone keeps no log of it (an older day's, from the server): its deletion is stamped, to go up
+    if (!held) markGone(key)
+    // (its date leaves the heatmap, and the total drops, now — not once the server's are asked again)
+    if (sync.days?.includes(log.t) || (onServer && sync.total != null))
+      setSync({ ...sync, days: (sync.days ?? []).filter((t) => t !== log.t), ...(onServer && sync.total != null && { total: sync.total - 1 }) })
   },
 
   /** a new workout of your own named `title` (empty, or with `exercises`); returns its id */

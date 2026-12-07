@@ -4,7 +4,7 @@ import type { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
 import { actions, programWorkout, type CustomWorkout, type SessionLog } from '../store'
 import { AppSheet } from './SilkSheet'
-import { olderWorkoutGone } from '../sync/run'
+import { workoutGone } from '../sync/run'
 import { Btn } from './UI'
 
 /**
@@ -82,7 +82,7 @@ export function DeleteWorkoutSheet({ log, onClose }: { log: SessionLog | null; o
         sfx.skip()
         if (log) {
           actions.deleteSession(log)
-          olderWorkoutGone(log)
+          workoutGone(log)
         }
         onClose()
       }}

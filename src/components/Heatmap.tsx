@@ -1,11 +1,10 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import type { SessionLog } from '../store'
-import { weekStart } from '../lib/streak'
+import { weekStart, YEAR_WEEKS_BACK } from '../lib/streak'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
 
 /** how many calendar weeks back the map reaches, besides this one (a year, like GitHub's) */
-const WEEKS_BACK = 52
+const WEEKS_BACK = YEAR_WEEKS_BACK
 const DAY_LETTERS = ['M', '', 'W', '', 'F', '', '']
 
 /** 00:00 (local) of the day containing t */
@@ -23,13 +22,14 @@ type Cell = { t: number; count: number; goalWeek: boolean; future: boolean; toda
  * Days with a workout can be tapped (`onPick`) to see what you did.
  */
 export function Heatmap({
-  sessions,
+  days,
   goal,
   selected,
   onPick,
   now = Date.now(),
 }: {
-  sessions: SessionLog[]
+  /** when each workout finished */
+  days: number[]
   goal: number
   selected: number | null
   onPick: (day: number | null) => void
@@ -38,9 +38,9 @@ export function Heatmap({
   const { weeks, months, workouts, goalWeeks } = useMemo(() => {
     const perDay = new Map<number, number>()
     const perWeek = new Map<number, number>()
-    for (const s of sessions) {
-      perDay.set(dayStart(s.t), (perDay.get(dayStart(s.t)) ?? 0) + 1)
-      perWeek.set(weekStart(s.t), (perWeek.get(weekStart(s.t)) ?? 0) + 1)
+    for (const t of days) {
+      perDay.set(dayStart(t), (perDay.get(dayStart(t)) ?? 0) + 1)
+      perWeek.set(weekStart(t), (perWeek.get(weekStart(t)) ?? 0) + 1)
     }
     const today = dayStart(now)
     // step by the date, so DST shifts don't matter
@@ -73,7 +73,7 @@ export function Heatmap({
       months.push({ col, label: new Date(days[0].t).toLocaleDateString(undefined, { month: 'short' }) })
     })
     return { weeks, months, workouts, goalWeeks }
-  }, [sessions, goal, now])
+  }, [days, goal, now])
 
   // start at today (the right end)
   const scroller = useRef<HTMLDivElement>(null)

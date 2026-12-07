@@ -1,6 +1,6 @@
-import type { LogEntry, State } from '../store'
-import { historyOf, LIFT_WINDOW_WEEKS, MAX_CHANGES, PROTOCOL, type ExerciseStats, type Refusal } from '../../convex/syncProtocol'
-import { weekStart } from '../lib/streak'
+import type { LogEntry, SessionLog, State } from '../store'
+import { historyOf, LIFTS_KEPT, MAX_CHANGES, PROTOCOL, WORKOUT_LOG_WEEKS, type ExerciseStats, type Refusal } from '../../convex/syncProtocol'
+import { weekStart, yearFrom } from '../lib/streak'
 import { applyRecords, sliceRecords, SYNCED, type RecordChange, type RecordKey, type Stamps } from './records'
 
 /*
@@ -16,10 +16,11 @@ import { applyRecords, sliceRecords, SYNCED, type RecordChange, type RecordKey, 
  * up next. A workout's lifts wait until it's finished (Decided 4), and nothing pulled is applied while a drawer
  * holds a draft (its Done would write over it).
  *
- * The phone keeps every workout but only the lifts of the last LIFT_WINDOW_WEEKS weeks (`liftsFrom`): older ones are
- * the server's (queried when an exercise's progress needs them). A device's first download (`pullStart`) brings
- * the state, every workout and the window's lifts; once a run has caught up, lifts that have aged out of the window
- * — safely on the server — leave the phone, their weights kept as each exercise's best (`bests`, for PRs).
+ * The phone keeps each exercise's last LIFTS_KEPT lifts, the logs of the last WORKOUT_LOG_WEEKS weeks' workouts
+ * (`workoutsFrom`), and the dates of a year's workouts (`days`, asked for after a run). The rest is the server's,
+ * queried when a screen needs it. A device's first download (`pullStart`) brings the state, the recent workouts
+ * and each exercise's last lifts; once a run has caught up, what's beyond that — safely on the server — leaves the
+ * phone: a lift's weight kept as its exercise's best (`bests`, for PRs), a workout's date in `days`.
  */
 
 /** where sync is with the server, for one owner's data */
@@ -32,19 +33,27 @@ export interface SyncMeta {
   started?: boolean
   /** each exercise's heaviest lift (kg) beyond what's on the phone: those that left it, and the server's heaviest ever */
   bests?: Record<string, number>
-  /** the server has been asked for the bests among lifts this phone never had (a first download brings only the
-   *  window's): once, for the exercises the person does */
+  /** the server has been asked for the bests among lifts this phone never had (a first download brings only each
+   *  exercise's last ones): once, for the exercises the person does */
   olderBests?: boolean
+  /** the dates (finishing times) of the year's workouts, as the server has them — with the phone's own logs, the
+   *  heatmap's and the streak's (store.ts `useWorkoutDays`) — and how many workouts there have been in all */
+  days?: number[]
+  total?: number
+  /** when they were last asked for */
+  daysAt?: number
 }
 
-/** the first day of the phone's lift window: Monday, LIFT_WINDOW_WEEKS − 1 weeks before this week's */
-export function liftsFrom(now = Date.now()) {
+/** the first day the phone keeps workout logs from: Monday, WORKOUT_LOG_WEEKS − 1 weeks before this week's */
+export function workoutsFrom(now = Date.now()) {
   const d = new Date(weekStart(now))
-  d.setDate(d.getDate() - 7 * (LIFT_WINDOW_WEEKS - 1))
+  d.setDate(d.getDate() - 7 * (WORKOUT_LOG_WEEKS - 1))
   return d.getTime()
 }
 
-export type StartAnswer = Refusal | { state: ServerChange[]; rows: ServerChange[]; next: { kind: 'workout' | 'lift'; t: number } | null; seq: number }
+/** where a first download's next page starts: after a workout's time, or after an exercise */
+export type Place = { kind: 'workout'; t: number } | { kind: 'lift'; ex: string }
+export type StartAnswer = Refusal | { state: ServerChange[]; rows: ServerChange[]; next: Place | null; seq: number }
 /** an exercise's older lifts summed up (convex/history.ts `exerciseStats`) */
 export type { ExerciseStats }
 
@@ -67,15 +76,19 @@ export type PushAnswer = Refusal | { seq: number; written: number; rejected: str
 export interface Transport {
   /** the person's latest change number on the server, whenever it moves; returns a function that stops it */
   watchHead(onSeq: (seq: number) => void, onRefused: (r: Refusal) => void): () => void
-  /** a first download's page: the state (first page), every workout, the lifts from `liftsFrom` on */
-  pullStart(liftsFrom: number, after: { kind: 'workout' | 'lift'; t: number } | null, seq: number | null): Promise<StartAnswer>
-  /** the changes after `since`, lifts before `liftsFrom` left out */
-  pull(since: number, liftsFrom: number): Promise<PullAnswer>
+  /** a first download's page: the state (first page), the workouts from `workoutsFrom` on, each exercise's last lifts */
+  pullStart(workoutsFrom: number, after: Place | null, seq: number | null): Promise<StartAnswer>
+  /** the changes after `since`, workouts before `workoutsFrom` left out */
+  pull(since: number, workoutsFrom: number): Promise<PullAnswer>
   push(changes: Change[]): Promise<PushAnswer>
   /** an exercise's lifts before `before`, newest first (an exercise's progress) */
   liftsOf(ex: string, before: number, limit: number): Promise<{ lifts: LogEntry[]; more: boolean }>
-  /** an exercise's lifts before `before`, summed up */
+  /** an exercise's lifts before `before`, summed up (and its heaviest ever) */
   exerciseStats(ex: string, before: number): Promise<ExerciseStats>
+  /** the dates of the workouts from `from` on, and how many there have been in all */
+  workoutDays(from: number): Promise<{ days: number[]; total: number }>
+  /** the workouts that finished between `from` and `to` (a day the phone keeps no log of) */
+  workoutsOn(from: number, to: number): Promise<SessionLog[]>
   /** whether the server can be reached, as that changes (optional: the browser's online/offline is always heard) */
   watchConnection?(onChange: (up: boolean) => void): () => void
 }
@@ -86,7 +99,7 @@ export interface Local {
   onKept(l: () => void): () => void
   setSync(next: SyncMeta): void
   applyFromServer(patch: Partial<State>, stamped: Stamps, next: SyncMeta): void
-  /** aged-out lifts leave the phone: the new history, and the stamps and place without them */
+  /** what the phone no longer keeps leaves it: the new history and logs, and the stamps and place without them */
   applyTrim(patch: Partial<State>, stamps: Stamps, next: SyncMeta): void
 }
 
@@ -121,15 +134,17 @@ export function waiting(s: State, stamps: Stamps, base: SyncMeta['base']): Chang
  * record: a local change later than the server's stays (and goes up next); otherwise the server's is taken (a tie
  * too). Either way the server's version is now known.
  */
-export function merge(s: State, stamps: Stamps, base: SyncMeta['base'], changes: ServerChange[], from = -Infinity) {
+export function merge(s: State, stamps: Stamps, base: SyncMeta['base'], changes: ServerChange[], logsFrom = -Infinity) {
   const records = allRecords(s)
   const nextBase = { ...base }
   const stamped: Stamps = {}
   const take: RecordChange[] = []
   for (const c of changes) {
-    // (a lift older than the phone keeps: the server's alone)
     const h = historyOf(c.key)
-    if (h?.kind === 'lift' && h.t < from) continue
+    // (a workout older than the phone keeps a log of: the server's alone)
+    if (h?.kind === 'workout' && h.t < logsFrom) continue
+    // (history the phone doesn't hold, deleted: nothing to do, nothing to remember)
+    if (h && c.deleted && !records.has(c.key) && !stamps[c.key]) continue
     nextBase[c.key] = c.updatedAt
     const mine = stamps[c.key]
     const exists = records.has(c.key)
@@ -146,29 +161,45 @@ export function merge(s: State, stamps: Stamps, base: SyncMeta['base'], changes:
 }
 
 /**
- * Lifts that have aged out of the phone's window and are safely on the server (not waiting, not the workout in
- * progress's): the history without them, the stamps and base without their keys, and each exercise's best among
- * them folded into `bests`. Null: nothing to trim.
+ * What the phone no longer keeps, safely on the server (not waiting, not the workout in progress's): each exercise's
+ * lifts beyond its newest LIFTS_KEPT — their weights folded into `bests` — and the logs of workouts before
+ * `workoutsFrom` — their dates kept in `days`. The patch, and the stamps and base without their keys. Null: nothing.
  */
-export function trim(s: State, stamps: Stamps, sync: SyncMeta, from: number) {
+export function trim(s: State, stamps: Stamps, sync: SyncMeta, now = Date.now()) {
   const running = s.session?.startedAt
-  const old = s.history.filter((h) => {
-    if (h.t >= from || (running != null && h.sid === running)) return false
-    const key = `lift:${h.t}|${h.ex}`
-    return sync.base[key] !== undefined && (stamps[key]?.at ?? 0) <= sync.base[key]
-  })
-  if (!old.length) return null
-  const gone = new Set(old)
+  const synced = (key: string) => sync.base[key] !== undefined && (stamps[key]?.at ?? 0) <= sync.base[key]
+  const byEx = new Map<string, LogEntry[]>()
+  for (const h of s.history) {
+    if (running != null && h.sid === running) continue
+    const list = byEx.get(h.ex)
+    if (list) list.push(h)
+    else byEx.set(h.ex, [h])
+  }
+  const lifts = new Set<LogEntry>()
+  for (const list of byEx.values()) for (const h of list.sort((a, b) => b.t - a.t).slice(LIFTS_KEPT)) if (synced(`lift:${h.t}|${h.ex}`)) lifts.add(h)
+  const from = workoutsFrom(now)
+  const logs = new Set(s.sessions.filter((w) => w.t < from && synced(`workout:${w.t}`)))
+  if (!lifts.size && !logs.size) return null
   const nextStamps = { ...stamps }
   const base = { ...sync.base }
   const bests = { ...sync.bests }
-  for (const h of old) {
+  for (const h of lifts) {
     const key = `lift:${h.t}|${h.ex}`
     delete nextStamps[key]
     delete base[key]
     if (h.weight != null && !(bests[h.ex] >= h.weight)) bests[h.ex] = h.weight
   }
-  return { patch: { history: s.history.filter((h) => !gone.has(h)) }, stamps: nextStamps, sync: { ...sync, base, bests } }
+  const days = new Set(sync.days)
+  for (const w of logs) {
+    delete nextStamps[`workout:${w.t}`]
+    delete base[`workout:${w.t}`]
+    days.add(w.t)
+  }
+  const patch: Partial<State> = {
+    ...(lifts.size && { history: s.history.filter((h) => !lifts.has(h)) }),
+    ...(logs.size && { sessions: s.sessions.filter((w) => !logs.has(w)) }),
+  }
+  return { patch, stamps: nextStamps, sync: { ...sync, base, bests, ...(logs.size && { days: [...days].sort((a, b) => a - b) }) } }
 }
 
 /* ---------------------------------------------------------------- running it */
@@ -205,6 +236,8 @@ export class SyncEngine {
   private listeners = new Set<() => void>()
   /** a run allowed through a refusal: asking a server that was behind whether it has caught up */
   private askAgain = false
+  /** a workout went up or came down since the dates were last asked for */
+  private workoutsMoved = false
   private behindTimer: ReturnType<typeof setTimeout> | null = null
   status: SyncStatus
 
@@ -332,9 +365,10 @@ export class SyncEngine {
         this.failures = 0
         // caught up: lifts that have aged out of the window leave the phone
         const t = this.local.kept()
-        const cut = trim(t.saved, t.stamps, t.sync, liftsFrom())
+        const cut = trim(t.saved, t.stamps, t.sync)
         if (cut && !t.draftsOpen) this.local.applyTrim(cut.patch, cut.stamps, cut.sync)
         if (!this.local.kept().sync.olderBests) await this.askBests()
+        await this.askDays()
         const k = this.local.kept()
         this.set({ phase: 'idle', waiting: waiting(k.saved, k.stamps, k.sync.base).length, syncedAt: Date.now() })
       }
@@ -361,6 +395,7 @@ export class SyncEngine {
       this.set({ waiting: all.length })
       if (!all.length) return
       const batch = all.slice(0, MAX_CHANGES)
+      if (batch.some((c) => c.key.startsWith('workout:'))) this.workoutsMoved = true
       const answer = await this.transport.push(batch)
       this.heard()
       if ('refused' in answer) return this.refuse(answer), 'refused'
@@ -375,7 +410,7 @@ export class SyncEngine {
 
   /** pull until caught up: 'done', 'refused' to stop, or 'draft' — a drawer holds a draft: again shortly */
   private async pullAll(): Promise<'done' | 'refused' | 'draft'> {
-    const from = liftsFrom()
+    const from = workoutsFrom()
     if (!this.local.kept().sync.started) {
       const started = await this.pullFirst(from)
       if (started !== 'done') return started
@@ -388,6 +423,7 @@ export class SyncEngine {
       const k = this.local.kept()
       // (a draft opened while the pull was on its way: it's applied once the draft has closed)
       if (k.draftsOpen) return 'draft'
+      if (answer.changes.some((c) => c.key.startsWith('workout:'))) this.workoutsMoved = true
       const m = merge(k.saved, k.stamps, k.sync.base, answer.changes, from)
       this.local.applyFromServer(m.patch, m.stamped, { ...k.sync, base: m.base, cursor: Math.max(k.sync.cursor, answer.seq) })
       if (!answer.more || !answer.changes.length) return 'done'
@@ -401,9 +437,9 @@ export class SyncEngine {
   private async askBests() {
     const k = this.local.kept()
     const exes = [...new Set([...Object.keys(k.saved.weights), ...k.saved.history.map((h) => h.ex)])]
-    const before = liftsFrom()
     try {
-      const all = await Promise.all(exes.map(async (ex) => [ex, (await this.transport.exerciseStats(ex, before)).best] as const))
+      // (`best` is the heaviest ever, whatever the time asked about)
+      const all = await Promise.all(exes.map(async (ex) => [ex, (await this.transport.exerciseStats(ex, Date.now())).best] as const))
       const now = this.local.kept().sync
       const bests = { ...now.bests }
       for (const [ex, best] of all) if (best != null && !(bests[ex] >= best)) bests[ex] = best
@@ -413,9 +449,27 @@ export class SyncEngine {
     }
   }
 
+  /**
+   * The dates of the year's workouts, and the total, from the server — the heatmap's and the streak's beyond the
+   * logs the phone keeps. Asked again once a workout has gone up or come down, or on a new day; if it can't be
+   * asked now, what was last asked stays.
+   */
+  private async askDays() {
+    const was = this.local.kept().sync
+    const now = Date.now()
+    if (was.daysAt != null && !this.workoutsMoved && new Date(was.daysAt).toDateString() === new Date(now).toDateString()) return
+    try {
+      const { days, total } = await this.transport.workoutDays(yearFrom(now))
+      this.workoutsMoved = false
+      this.local.setSync({ ...this.local.kept().sync, days, total, daysAt: now })
+    } catch {
+      /* (not now: the next run asks again) */
+    }
+  }
+
   /** a first download, page by page; its place (the server's number when it began) is kept only once it's whole */
   private async pullFirst(from: number): Promise<'done' | 'refused' | 'draft'> {
-    let after: { kind: 'workout' | 'lift'; t: number } | null = null
+    let after: Place | null = null
     let seq: number | null = null
     for (;;) {
       if (this.local.kept().draftsOpen) return 'draft'
@@ -425,6 +479,7 @@ export class SyncEngine {
       const k = this.local.kept()
       if (k.draftsOpen) return 'draft'
       seq = answer.seq
+      this.workoutsMoved = true
       const m = merge(k.saved, k.stamps, k.sync.base, [...answer.state, ...answer.rows], from)
       const done = !answer.next
       this.local.applyFromServer(m.patch, m.stamped, { ...k.sync, base: m.base, ...(done && { cursor: answer.seq, started: true }) })

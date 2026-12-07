@@ -41,10 +41,13 @@ export function refusal(protocol: number): Refusal | null {
  * `pins: { 'upperlower|0|BACK SQUAT': 'HACK SQUAT' }`… with each entry's stamp (when it changed, its change number,
  * or that it was deleted) in `stamps`, kind by kind. The history has two tables: `workouts` (one row per finished
  * workout) and `lifts` (one row per exercise logged: its date, weight, sets and reps).
- * The phone keeps every workout (they're small) but only the last LIFT_WINDOW_WEEKS weeks of lifts: older lifts are
- * the server's, and the app queries them when it needs them (an exercise's progress).
+ * The phone keeps what its screens show without asking: each exercise's last LIFTS_KEPT lifts (its recent progress),
+ * the full logs of the last WORKOUT_LOG_WEEKS weeks' workouts (Home's program week: when and how long each took),
+ * and the dates of a year's workouts (`workoutDays`: the heatmap, the streak). The rest is the server's, asked for
+ * when a screen needs it: an exercise's older lifts, an older day's workouts.
  */
-export const LIFT_WINDOW_WEEKS = 12
+export const LIFTS_KEPT = 10
+export const WORKOUT_LOG_WEEKS = 8
 
 /** each kind of current-state record: the field of the `users` row that holds them, by what identifies each */
 export const STATE_FIELDS = {

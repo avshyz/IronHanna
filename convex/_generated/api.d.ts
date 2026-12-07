@@ -11,6 +11,7 @@
 import type * as history from "../history.js";
 import type * as legacy from "../legacy.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_days from "../lib/days.js";
 import type * as lib_logs from "../lib/logs.js";
 import type * as lib_totals from "../lib/totals.js";
 import type * as sync from "../sync.js";
@@ -26,6 +27,7 @@ declare const fullApi: ApiFromModules<{
   history: typeof history;
   legacy: typeof legacy;
   "lib/auth": typeof lib_auth;
+  "lib/days": typeof lib_days;
   "lib/logs": typeof lib_logs;
   "lib/totals": typeof lib_totals;
   sync: typeof sync;

@@ -8,7 +8,7 @@ import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake,
 import { AppSheet } from '../components/SilkSheet'
 import { Btn, Collapse, Confetti, MorphHeight, MorphLabel, NavCtx, Screen, Switch } from '../components/UI'
 import { ConfirmSheet, DeleteWorkoutSheet } from '../components/ConfirmSheet'
-import { actions, doneAs, lastProgram, programWorkout, sessionExercises, useStore, weekDoneCount, weeklyGoal, type Session, type SessionLog } from '../store'
+import { actions, doneAs, lastProgram, programWorkout, sessionExercises, useStore, useWorkoutDays, useWorkoutTotal, weekDoneCount, weeklyGoal, type Session, type SessionLog } from '../store'
 import { fmtDate, fmtDay, fmtDuration } from '../lib/format'
 
 /** minutes since the running workout started */
@@ -186,7 +186,8 @@ export function Home({ nav }: { nav: Nav }) {
   const session = shownSession.current
   const completed = useStore((s) => s.completed)
   const sessions = useStore((s) => s.sessions)
-  const totalSessions = sessions.length
+  const totalSessions = useWorkoutTotal()
+  const workoutDays = useWorkoutDays()
   const [settings, setSettings] = useState(false)
   const [mounted, setMounted] = useState(false)
   useEffect(() => {
@@ -241,7 +242,7 @@ export function Home({ nav }: { nav: Nav }) {
   const freezes = useStore((s) => s.freezes ?? [])
   const goal = useStore(weeklyGoal)
   // the streak is yours, path or none
-  const streak = weeklyStreak(sessions, goal, freezes)
+  const streak = weeklyStreak(workoutDays, goal, freezes)
   const [streakFrom] = useState(() =>
     !firstShow && !reducedMotion() && streakShown?.key === streak.thisWeek && streakShown.done !== streak.doneThisWeek ? streakShown : null,
   )

@@ -1,13 +1,13 @@
 import { v } from 'convex/values'
 import { query } from './_generated/server'
 import { caller, userOf } from './lib/auth'
-import { liftData } from './lib/logs'
+import { liftData, workoutData } from './lib/logs'
 import { PAGE } from './syncProtocol'
 
 /*
- * The lifts the phone doesn't keep: those older than its window (syncProtocol.ts LIFT_WINDOW_WEEKS), for an
- * exercise's progress. `lifts` is indexed by exercise and date, so a query reads only that exercise's lifts, however
- * long the person has been training. Always the signed-in person's own.
+ * What the phone doesn't keep (syncProtocol.ts LIFTS_KEPT, WORKOUT_LOG_WEEKS), asked for when a screen needs it: an
+ * exercise's older lifts and their totals, the dates of a year's workouts, an older day's workouts. Each reads
+ * through an index only what it answers, however long the person has been training. Always the signed-in person's own.
  */
 
 /** a lift as the app keeps it (src/store.ts LogEntry) */
@@ -76,3 +76,37 @@ export const exerciseStats = query({
     return { count, first, last, best: totals.best?.weight ?? null }
   },
 })
+
+/**
+ * The dates of the workouts from `from` on (each one's finishing time, in order) — the heatmap's and the streak's —
+ * and how many workouts there have been in all. A row per year: a few small rows.
+ */
+export const workoutDays = query({
+  args: { from: v.number() },
+  returns: v.object({ days: v.array(v.number()), total: v.number() }),
+  handler: async (ctx, { from }) => {
+    const user = await userOf(ctx, await caller(ctx))
+    if (!user) return { days: [], total: 0 }
+    const years = await ctx.db
+      .query('workoutDays')
+      .withIndex('by_userId_and_year', (q) => q.eq('userId', user._id))
+      .collect()
+    return { days: years.flatMap((y) => y.days.filter((t) => t >= from)), total: years.reduce((n, y) => n + y.days.length, 0) }
+  },
+})
+
+/** the workouts that finished between `from` and `to` (a day the phone keeps no log of: the heatmap's) */
+export const workoutsOn = query({
+  args: { from: v.number(), to: v.number() },
+  returns: v.array(v.object({ t: v.number(), ...workoutData.fields })),
+  handler: async (ctx, { from, to }) => {
+    const user = await userOf(ctx, await caller(ctx))
+    if (!user) return []
+    const rows = await ctx.db
+      .query('workouts')
+      .withIndex('by_userId_and_t', (q) => q.eq('userId', user._id).gte('t', from).lt('t', to))
+      .take(50)
+    return rows.flatMap((r) => (r.data && !r.deleted ? [{ t: r.t, ...r.data }] : []))
+  },
+})
+

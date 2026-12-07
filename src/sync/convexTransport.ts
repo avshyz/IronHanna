@@ -1,7 +1,7 @@
 import type { ConvexReactClient } from 'convex/react'
 import { api } from '../../convex/_generated/api'
 import { PROTOCOL } from '../../convex/syncProtocol'
-import type { LogEntry } from '../store'
+import type { LogEntry, SessionLog } from '../store'
 import type { Transport } from './engine'
 
 /** how long a call may take before it counts as failed (the engine tries again later) */
@@ -41,11 +41,13 @@ export function convexTransport(client: ConvexReactClient): Transport {
         if (c.isWebSocketConnected !== up) onChange((up = c.isWebSocketConnected))
       })
     },
-    pullStart: (liftsFrom, after, seq) => call(() => client.query(api.sync.pullStart, { protocol: PROTOCOL, liftsFrom, after, seq })),
-    pull: (since, liftsFrom) => call(() => client.query(api.sync.pull, { protocol: PROTOCOL, since, liftsFrom })),
+    pullStart: (workoutsFrom, after, seq) => call(() => client.query(api.sync.pullStart, { protocol: PROTOCOL, workoutsFrom, after, seq })),
+    pull: (since, workoutsFrom) => call(() => client.query(api.sync.pull, { protocol: PROTOCOL, since, workoutsFrom })),
     push: (changes) => call(() => client.mutation(api.sync.push, { protocol: PROTOCOL, changes })),
     // (the server keeps a lift's routine as any string: it's the app's own)
     liftsOf: (ex, before, limit) => call(() => client.query(api.history.liftsOf, { ex, before, limit }) as Promise<{ lifts: LogEntry[]; more: boolean }>),
     exerciseStats: (ex, before) => call(() => client.query(api.history.exerciseStats, { ex, before })),
+    workoutDays: (from) => call(() => client.query(api.history.workoutDays, { from })),
+    workoutsOn: (from, to) => call(() => client.query(api.history.workoutsOn, { from, to }) as Promise<SessionLog[]>),
   }
 }

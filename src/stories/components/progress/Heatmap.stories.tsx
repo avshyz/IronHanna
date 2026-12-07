@@ -29,7 +29,7 @@ function Demo({ sessions, goal }: { sessions: SessionLog[]; goal: number }) {
   const [day, setDay] = useState<number | null>(null)
   return (
     <Canvas>
-      <Heatmap sessions={sessions} goal={goal} selected={day} onPick={setDay} />
+      <Heatmap days={sessions.map((s) => s.t)} goal={goal} selected={day} onPick={setDay} />
     </Canvas>
   )
 }
