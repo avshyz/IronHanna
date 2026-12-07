@@ -335,11 +335,44 @@ describe('older lifts (an exercise’s progress)', () => {
     expect(rest).toEqual({ lifts: [expect.objectContaining({ weight: 90 })], more: false })
   })
 
-  test('an exercise’s older lifts summed up: how many, the first and last, the heaviest', async () => {
+  test('an exercise’s older lifts summed up: how many, the first and last with a weight — and the heaviest ever, for records', async () => {
     const { anna } = setup()
     await anna.push([lift(AT - 3 * DAY, 'BACK SQUAT', 90), lift(AT - 2 * DAY, 'BACK SQUAT', 105), lift(AT - DAY, 'BACK SQUAT', 100), lift(AT, 'BACK SQUAT', 120)])
-    expect(await anna.stats('BACK SQUAT', AT)).toEqual({ count: 3, first: { t: AT - 3 * DAY, weight: 90 }, last: { t: AT - DAY, weight: 100 }, best: 105 })
+    expect(await anna.stats('BACK SQUAT', AT)).toEqual({ count: 3, first: { t: AT - 3 * DAY, weight: 90 }, last: { t: AT - DAY, weight: 100 }, best: 120 })
+    expect(await anna.stats('BACK SQUAT', AT - 3 * DAY)).toEqual({ count: 0, first: null, last: null, best: 120 })
     expect(await anna.stats('PLANK', AT)).toEqual({ count: 0, first: null, last: null, best: null })
+  })
+
+  test('each exercise’s totals are kept as its lifts are written — added, changed, deleted, a workout’s taken with it', async () => {
+    const { t, anna } = setup()
+    const totals = (ex: string) =>
+      t.run(async (ctx) => {
+        const r = await ctx.db.query('exerciseTotals').filter((q) => q.eq(q.field('ex'), ex)).unique()
+        return r && { count: r.count, first: r.first ?? null, last: r.last ?? null, best: r.best ?? null }
+      })
+    const at = (d: number, weight: number) => ({ t: AT - d * DAY, weight })
+    await anna.push([lift(AT - 3 * DAY, 'BACK SQUAT', 90), lift(AT - 2 * DAY, 'BACK SQUAT', 105), lift(AT - DAY, 'BACK SQUAT', 100)])
+    expect(await totals('BACK SQUAT')).toEqual({ count: 3, first: at(3, 90), last: at(1, 100), best: at(2, 105) })
+
+    // the last one changed: a new heaviest
+    await anna.push([{ ...lift(AT - DAY, 'BACK SQUAT', 110), updatedAt: AT }])
+    expect(await totals('BACK SQUAT')).toEqual({ count: 3, first: at(3, 90), last: at(1, 110), best: at(1, 110) })
+
+    // …then deleted: the last and the heaviest are found again among the rest
+    await anna.push([{ key: `lift:${AT - DAY}|BACK SQUAT`, updatedAt: AT + 1, deleted: true }])
+    expect(await totals('BACK SQUAT')).toEqual({ count: 2, first: at(3, 90), last: at(2, 105), best: at(2, 105) })
+
+    // a bodyweight exercise counts, without weights
+    await anna.push([{ ...lift(AT, 'PULL UP', 0), value: { ...lift(AT, 'PULL UP', 0).value, weight: null } }])
+    expect(await totals('PULL UP')).toEqual({ count: 1, first: null, last: null, best: null })
+
+    // a deleted workout takes its lifts, and they leave the totals; none left: no row
+    const w = AT + 10 * DAY
+    const sid = w - 3_000_000
+    await anna.push([workout(w, sid), lift(sid + 60_000, 'LEG PRESS', 140, sid), lift(sid + 120_000, 'LEG PRESS', 150, sid)])
+    expect(await totals('LEG PRESS')).toMatchObject({ count: 2, best: { weight: 150 } })
+    await anna.push([{ key: `workout:${w}`, updatedAt: w + 1, deleted: true }])
+    expect(await totals('LEG PRESS')).toBeNull()
   })
 })
 

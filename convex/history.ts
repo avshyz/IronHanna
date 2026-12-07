@@ -2,7 +2,7 @@ import { v } from 'convex/values'
 import { query } from './_generated/server'
 import { caller, userOf } from './lib/auth'
 import { liftData } from './lib/logs'
-import { PAGE, summed } from './syncProtocol'
+import { PAGE } from './syncProtocol'
 
 /*
  * The lifts the phone doesn't keep: those older than its window (syncProtocol.ts LIFT_WINDOW_WEEKS), for an
@@ -31,7 +31,11 @@ export const liftsOf = query({
   },
 })
 
-/** an exercise's lifts before `before`, summed up (syncProtocol.ts `summed`): how many, the first and last with a weight, the heaviest */
+/**
+ * An exercise's lifts before `before` (the phone's window), summed up: how many, the first and last with a weight —
+ * and the heaviest ever, which records are measured against. From the exercise's running totals (lib/totals.ts) and
+ * the few lifts from `before` on, so it reads a handful of rows however long the person has trained.
+ */
 export const exerciseStats = query({
   args: { ex: v.string(), before: v.number() },
   returns: v.object({
@@ -41,13 +45,34 @@ export const exerciseStats = query({
     best: v.union(v.null(), v.number()),
   }),
   handler: async (ctx, { ex, before }) => {
+    const none = { count: 0, first: null, last: null, best: null }
     const user = await userOf(ctx, await caller(ctx))
-    if (!user) return summed([])
-    // (one exercise's lifts: a few hundred a year, so years of them stay well inside a query's reads)
-    const rows = await ctx.db
+    if (!user) return none
+    const totals = await ctx.db
+      .query('exerciseTotals')
+      .withIndex('by_userId_and_ex', (q) => q.eq('userId', user._id).eq('ex', ex))
+      .unique()
+    if (!totals) return none
+    // the window's lifts (the phone has them): left out of the count
+    const recent = await ctx.db
       .query('lifts')
-      .withIndex('by_userId_and_ex_and_t', (q) => q.eq('userId', user._id).eq('ex', ex).gte('t', 0).lt('t', before))
+      .withIndex('by_userId_and_ex_and_t', (q) => q.eq('userId', user._id).eq('ex', ex).gte('t', before))
       .collect()
-    return summed(rows.flatMap((r) => (r.data && !r.deleted ? [{ t: r.t, weight: r.data.weight }] : [])))
+    const count = totals.count - recent.filter((r) => !r.deleted && r.data).length
+    const first = totals.first && totals.first.t < before ? totals.first : null
+    let last = totals.last && totals.last.t < before ? totals.last : null
+    if (first && !last) {
+      // the last with a weight is in the window: the one before it, newest first (usually the first row read)
+      for await (const r of ctx.db
+        .query('lifts')
+        .withIndex('by_userId_and_ex_and_t', (q) => q.eq('userId', user._id).eq('ex', ex).lt('t', before))
+        .order('desc')) {
+        if (!r.deleted && r.data?.weight != null) {
+          last = { t: r.t, weight: r.data.weight }
+          break
+        }
+      }
+    }
+    return { count, first, last, best: totals.best?.weight ?? null }
   },
 })

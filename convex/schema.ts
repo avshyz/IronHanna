@@ -8,6 +8,9 @@ const stamp = v.object({ at: v.number(), seq: v.number(), gone: v.optional(v.boo
 const map = <V extends Parameters<typeof v.record>[1]>(value: V) => v.optional(v.record(v.string(), value))
 const stamps = map(stamp)
 
+/** a lift with a weight: when, and the weight (kg) */
+const point = v.object({ t: v.number(), weight: v.number() })
+
 /** how a history row changed: when, on its device; deleted (its data gone, the row kept so every device hears); its change number */
 const version = { updatedAt: v.number(), deleted: v.boolean(), seq: v.number() }
 
@@ -68,6 +71,19 @@ export default defineSchema({
     .index('by_userId_and_t_and_ex', ['userId', 't', 'ex'])
     .index('by_userId_and_ex_and_t', ['userId', 'ex', 't'])
     .index('by_userId_and_seq', ['userId', 'seq']),
+
+  /**
+   * Each exercise's lifts summed up, kept as they're written (lib/totals.ts): how many, the first and last with a
+   * weight, the heaviest. Progress reads one row per exercise, however long the person has trained.
+   */
+  exerciseTotals: defineTable({
+    userId: v.id('users'),
+    ex: v.string(),
+    count: v.number(),
+    first: v.optional(point),
+    last: v.optional(point),
+    best: v.optional(point),
+  }).index('by_userId_and_ex', ['userId', 'ex']),
 
   /** Protocol 1's single table of records. Not read any more: emptied by `legacy:clear`, then removed. */
   records: defineTable({

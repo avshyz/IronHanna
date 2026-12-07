@@ -30,7 +30,7 @@ export interface SyncMeta {
   cursor: number
   /** the first download (`pullStart`) is whole: from here on, only the changes after `cursor` */
   started?: boolean
-  /** each exercise's heaviest lift (kg) among those no longer on the phone */
+  /** each exercise's heaviest lift (kg) beyond what's on the phone: those that left it, and the server's heaviest ever */
   bests?: Record<string, number>
   /** the server has been asked for the bests among lifts this phone never had (a first download brings only the
    *  window's): once, for the exercises the person does */
@@ -395,8 +395,8 @@ export class SyncEngine {
   }
 
   /**
-   * Each exercise's heaviest lift from before the window, from the server, so a PR is measured against all of the
-   * person's lifts — not only those this phone has had. Once; if it can't be asked now, the next run tries again.
+   * Each exercise's heaviest lift ever, from the server, so a PR is measured against all of the person's lifts —
+   * not only those this phone has had. Once; if it can't be asked now, the next run tries again.
    */
   private async askBests() {
     const k = this.local.kept()

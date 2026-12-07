@@ -118,7 +118,8 @@ export function fakeTransport(user: string): Transport {
     exerciseStats: (ex, before) =>
       call((): ExerciseStats => {
         const p = read()[user]
-        return summed(p ? lifts(p, ex, before) : [])
+        // (the heaviest ever, like the server's)
+        return { ...summed(p ? lifts(p, ex, before) : []), best: summed(p ? lifts(p, ex, Infinity) : []).best }
       }),
   }
 }

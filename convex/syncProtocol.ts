@@ -80,14 +80,18 @@ export function historyOf(key: string): { kind: HistoryKind; t: number; ex?: str
   return { kind: 'lift', t: Number(rest.slice(0, bar)), ex: rest.slice(bar + 1) }
 }
 
-/** an exercise's lifts summed up: how many, the first and last with a weight (kg), and the heaviest */
+/**
+ * An exercise's lifts before the phone's window, summed up: how many, the first and last with a weight (kg) — and
+ * the heaviest (the server's `exerciseStats`: ever, which records are measured against; summed by the app from
+ * lifts it fetched: of those).
+ */
 export interface ExerciseStats {
   count: number
   first: { t: number; weight: number } | null
   last: { t: number; weight: number } | null
   best: number | null
 }
-/** sum up an exercise's lifts, in time order (the server's `exerciseStats`; the app, from lifts it fetched) */
+/** sum up an exercise's lifts, in time order (the app, from lifts it fetched; the fake server) */
 export function summed(lifts: { t: number; weight: number | null }[]): ExerciseStats {
   const weighted = lifts.filter((l): l is { t: number; weight: number } => l.weight != null)
   const at = (l: { t: number; weight: number } | undefined) => (l ? { t: l.t, weight: l.weight } : null)

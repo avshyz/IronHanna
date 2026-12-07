@@ -3,6 +3,7 @@ import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query, type MutationCtx } from './_generated/server'
 import { caller, userOf } from './lib/auth'
 import { liftOf, stateProblem, workoutOf } from './lib/logs'
+import { totalsBook } from './lib/totals'
 import {
   fieldKey,
   historyOf,
@@ -191,7 +192,14 @@ function problem(c: { key: string; value?: unknown; updatedAt: number; deleted: 
 }
 
 /** A workout's deletion takes its lifts with it (the phone may keep none of them): each is marked deleted, numbered on. */
-async function dropLiftsOf(ctx: MutationCtx, userId: Id<'users'>, workout: Doc<'workouts'> | null, updatedAt: number, seq: number) {
+async function dropLiftsOf(
+  ctx: MutationCtx,
+  userId: Id<'users'>,
+  totals: ReturnType<typeof totalsBook>,
+  workout: Doc<'workouts'> | null,
+  updatedAt: number,
+  seq: number,
+) {
   const sid = workout?.data?.startedAt
   if (sid == null) return seq
   const lifts = await ctx.db
@@ -202,6 +210,7 @@ async function dropLiftsOf(ctx: MutationCtx, userId: Id<'users'>, workout: Doc<'
     if (l.deleted || l.data?.sid !== sid || l.updatedAt >= updatedAt) continue
     seq += 1
     await ctx.db.replace(l._id, { userId, t: l.t, ex: l.ex, updatedAt, deleted: true, seq })
+    await totals.remove(l.ex, l.t, l.data.weight)
   }
   return seq
 }
@@ -230,6 +239,8 @@ export const push = mutation({
     // the state's maps and their stamps, each copied once it changes
     const maps: Partial<Record<StateField, Record<string, unknown>>> = {}
     const stamped: Partial<Record<StateField, Record<string, Stamp>>> = {}
+    // each exercise's totals, as its lifts change
+    const totals = totalsBook(ctx, userId)
     const now = Date.now()
     let written = 0
     const rejected: string[] = []
@@ -271,7 +282,7 @@ export const push = mutation({
         if (row) await ctx.db.replace(row._id, doc)
         else await ctx.db.insert('workouts', doc)
         written += 1
-        if (c.deleted) seq = await dropLiftsOf(ctx, userId, row, c.updatedAt, seq)
+        if (c.deleted) seq = await dropLiftsOf(ctx, userId, totals, row, c.updatedAt, seq)
         continue
       }
       const ex = h.ex!
@@ -281,11 +292,15 @@ export const push = mutation({
         .unique()
       if (row && row.updatedAt >= c.updatedAt) continue
       seq += 1
-      const doc = { userId, t: h.t, ex, ...(!c.deleted && { data: liftOf(c.value) }), updatedAt: c.updatedAt, deleted: c.deleted, seq }
+      const data = c.deleted ? undefined : liftOf(c.value)
+      const doc = { userId, t: h.t, ex, ...(data && { data }), updatedAt: c.updatedAt, deleted: c.deleted, seq }
       if (row) await ctx.db.replace(row._id, doc)
       else await ctx.db.insert('lifts', doc)
+      if (row?.data && !row.deleted) await totals.remove(ex, row.t, row.data.weight)
+      if (data) await totals.add(ex, h.t, data.weight)
       written += 1
     }
+    await totals.save()
     if (written) {
       const stamps = Object.keys(stamped).length ? { stamps: { ...user?.stamps, ...stamped } } : {}
       // (each value was checked against its map's type: `problem`)
