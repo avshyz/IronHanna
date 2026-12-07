@@ -1384,7 +1384,8 @@ test.describe('what’s kept is stamped for sync', () => {
     await swipe(page, row, -130)
     await swipeAction(row, 'trailing', 'Delete').click()
     await sheetWith(page, 'Delete Lower Body #1?').getByRole('button', { name: 'Delete Workout' }).click()
-    await expect.poll(async () => (await saved(page)).sessions).toEqual([])
+    // (kept once the undo snackbar goes)
+    await expect.poll(async () => (await saved(page)).sessions, { timeout: 10_000 }).toEqual([])
 
     const s = await stamps(page)
     expect(s[`workout:${t}`]).toMatchObject({ gone: true })
