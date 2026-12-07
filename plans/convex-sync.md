@@ -19,7 +19,7 @@ Branch: `claude/charming-brahmagupta-45e6fa`. **Status: plan only, nothing built
 |---|---|---|
 | All data is one JSON blob in localStorage (`ironhanna:v1`), no record ids, no timestamps | `store.ts` `KEY`, `setState` | Nothing to diff or merge by. Records need ids and `updatedAt`. |
 | Drawers write their draft into the store live, and put the old values back on cancel | `WorkoutSheet.tsx:95, 770, 819`, `Session.tsx:238` (`restoreWeights`, `restoreRoutine`, `restoreCustom`, `restoreSessionEdit`) | Drafts are persisted (an app killed mid-draft keeps it) and would be synced (rule 2: a draft isn't committed). Drafts move to a layer of their own. |
-| Switching kg ⇄ lb rewrites **every** history weight and every session's volume, rounded | `store.ts:383` `setUnit` | Lossy (back and forth drifts), and on two devices it would rewrite all history each time. Weights are stored in kg, and the unit only changes what's shown. |
+| Switching kg ⇄ lb rewrites **every** history weight and every session's volume, rounded | `store.ts:402` `setUnit` | Lossy (back and forth drifts), and on two devices it would rewrite all history each time. Weights are stored in kg, and the unit only changes what's shown. |
 | A logged workout's name is looked up live: `programWorkout(log).title` | `Progress.tsx:129`, `Finish.tsx:64`, `ConfirmSheet.tsx:77` | Rename a workout you built → old logs show the new name; delete it → "Your workout". That's the behaviour we want (Decided 3); sync must keep it working across devices. |
 | An exercise's display name is its id everywhere (`weights`, `pins`, `tweaks`, `history.ex`) | `store.ts` | Renaming an exercise in the catalog would split its history and orphan its weight. |
 | Workouts you built get `id = Date.now()` | `store.ts` `createCustom` | Unique enough across devices (same millisecond only). Keep. |
@@ -69,7 +69,7 @@ type Drafted = Pick<State, 'weights' | 'routines' | 'pins' | 'tweaks' | 'custom'
 |---|---|---|---|
 | Routine and current week | `program`, `week` | profile field | LWW per field |
 | Unit | `unit` | profile field | LWW (display only, see Units) |
-| Weekly goal (not on main yet: branch `claude/inspiring-noyce-c273f9`) | `weeklyGoal` | profile field | LWW; unset = the path's days, as that branch's `weeklyGoal()` |
+| Weekly goal | `weeklyGoal` | profile field | LWW; unset = the path's days (`weeklyGoal()`) |
 | When each routine's 8 weeks (re)started | `cycleStart` | per routine | LWW |
 | Streak freezes | `freezes` | per week | add-only set |
 | Working weights | `weights` | per exercise, in kg | LWW |
@@ -114,6 +114,12 @@ Ids: new records get their id where they're made; existing ones get **determinis
 - **Protocol version**: an installed app runs an old build until it reloads (the "New version" toast), while Convex functions deploy separately. `push` and `pull` take `protocol`; the server accepts the current one and the one before, and answers an older one with `upgrade`, which shows the update toast and pauses sync (the data stays safe on the phone).
 - Big first uploads go in chunks (a few hundred rows per mutation) to stay inside Convex's per-transaction limits.
 - Deploy: the GitHub Pages workflow runs `npx convex deploy` (a `CONVEX_DEPLOY_KEY` secret) before `npm run build`, and the build gets `VITE_CONVEX_URL`. Local: `npx convex dev`.
+- **Keys and config, and where each lives**:
+  - `VITE_CLERK_PUBLISHABLE_KEY`: public, already in `.env.production` (tracked). Unchanged.
+  - Clerk's secret key: `.env.local` on your machine (gitignored, `*.local`). Sync doesn't need it anywhere: Convex checks Clerk's tokens against Clerk's public keys.
+  - `CLERK_JWT_ISSUER_DOMAIN`: Clerk's Frontend API URL (not secret), set per deployment in the Convex dashboard.
+  - `VITE_CONVEX_URL`: public; `.env.production` for the live app, `.env.local` (written by `npx convex dev`) for development.
+  - `CONVEX_DEPLOY_KEY`: secret; GitHub repository secret only, never in a file.
 
 ## Accounts and devices
 
