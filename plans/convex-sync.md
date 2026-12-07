@@ -1,6 +1,6 @@
 # Plan: sync each user's data to Convex (offline-first)
 
-Branch: `claude/charming-brahmagupta-45e6fa`. **Status: steps 1–3 built; revalidated against main with Convex wired in (Dec 7). Open questions answered (see Decided).** Accounts are Clerk's (`src/lib/account.ts`); the data moves to Convex, per Clerk user. The app must keep working with no signal (a gym), and must say when it's offline, when it's syncing, and when a sync went through.
+Branch: `claude/charming-brahmagupta-45e6fa`. **Status: steps 1–4 built (step 4 not yet pushed to Convex); revalidated against main with Convex wired in (Dec 7). Open questions answered (see Decided).** Accounts are Clerk's (`src/lib/account.ts`); the data moves to Convex, per Clerk user. The app must keep working with no signal (a gym), and must say when it's offline, when it's syncing, and when a sync went through.
 
 ## Decided
 
@@ -109,18 +109,22 @@ Whenever the saved data changes, the records that changed get a stamp — `{ at 
 
 **Already on main** (your commits f5953f5, 21e4850): `convex` 1.51.1; `convex/auth.config.ts` (Clerk, `CLERK_JWT_ISSUER_DOMAIN`, `applicationID: 'convex'`); `src/lib/convex.tsx` (`convex`: a `ConvexReactClient`, or `null` without `VITE_CONVEX_URL`; `ConvexRoot`: `ConvexProviderWithClerk` inside `ClerkProvider`, in `main.tsx`); the deploy workflow (`npx convex deploy --cmd 'npm run build'` once `CONVEX_DEPLOY_KEY` is set, the plain build otherwise); the generated types. No functions or schema yet.
 
-**Step 4 adds** (checked against Convex's runbook, `get_runbook`):
+**Step 4 (built)**, checked against Convex's runbook and expert rules:
 - `convex/schema.ts`:
-  - `users`: `tokenIdentifier`, `seq` (bumped by every push; a mutation is one transaction, so it's a safe per-user counter), `createdAt`. Thin, keyed by `tokenIdentifier` (index `by_token`), upserted by the first push — a query can't write, so `head` answers 0 for a user with no row yet.
-  - Typed tables for history: `workoutLogs`, `liftLogs`, and one `records` table for the small keyed data (`kind`: `v.literal` per kind — profile | weight | routine | pin | tweak | custom | cycle | freeze —, `key`, `value` validated per kind with `v.union`).
-  - Every row: `userId`, `id` (client id), `updatedAt`, `deletedAt?`, `seq`, `deviceId`. Indexes `by_user_id` (upsert) and `by_user_seq` (pull). Every read goes through an index (`withIndex`); no `.filter()`, no unbounded `.collect()`.
-- `convex/lib/auth.ts`: `requireUser(ctx)` from `ctx.auth.getUserIdentity()` → the `users` row by `tokenIdentifier`. The user comes from the token only, never from arguments.
-- `convex/sync.ts`: `head` (query), `pull({ protocol, since, paginationOpts })` (query, `.withIndex('by_user_seq').paginate()`), `push({ protocol, changes })` (mutation, LWW per row, stamps `seq`). Imports from `./_generated/server` and `./_generated/api` only.
-- `convex/tsconfig.json` (the standard one): `npm run build` type-checks `src` only, so the functions get their own `tsc -p convex`.
-- **Limits** (runbook): ~16,000 reads and ~8,000 writes per function, 8 MiB per response, 1 MiB per document. So a push carries at most 500 changes (the first upload of a long history goes in several), and `pull` pages of 500. One document per lift / workout / record keeps every document tiny.
-- **Protocol version**: an installed app runs an old build until it reloads (the "New version" toast), while Convex functions deploy separately. `push` and `pull` take `protocol`; the server accepts the current one and the one before, and answers an older one with `upgrade`, which shows the update toast and pauses sync (the data stays safe on the phone).
+  - `users`: `tokenIdentifier`, `seq` — one row per person, by Clerk's token (index `by_tokenIdentifier`), made by their first push. Account details stay in Clerk.
+  - `records`: **one table for every kind** (changed from "typed tables for history": one upsert path, and one indexed pull by change number). `userId`, `key` (`<kind>:<what it is>`), `value` (optional: none when deleted), `updatedAt`, `deleted`, `seq`. Indexes `by_userId_and_key` (upsert) and `by_userId_and_seq` (pull).
+  - `value` is `v.any()`, on purpose: it's the app's own data, which the server stores and hands back without reading; the protocol version covers it changing, and checking it field by field would turn an older app's extra field into a sync that never goes through. The envelope is checked instead (below).
+- `convex/syncProtocol.ts`, shared with the app: `PROTOCOL` / `MIN_PROTOCOL`, `MAX_CHANGES` and `PAGE` (500), the record `KINDS`, size and time bounds, and `refusal()`: an app too old gets `{ refused: 'update-app' }`, one newer than the server `{ refused: 'server-behind' }` — nothing written either way.
+- `convex/lib/auth.ts`: `caller(ctx)` (the token's `tokenIdentifier`, or "not signed in") and `userOf(ctx, token)`. No function takes a user id.
+- `convex/sync.ts`:
+  - `head({ protocol })` → `{ seq }`: the person's latest change number (0 for someone new).
+  - `pull({ protocol, since })` → `{ changes, seq, more }`: up to `PAGE` changes after `since`, in order (the index range is bounded on both ends: `> since`, `<= user.seq`); `seq` is where the next pull starts.
+  - `push({ protocol, changes })` → `{ seq, written, rejected }`: at most `MAX_CHANGES` (more is an error). Each record: the later `updatedAt` wins; a tie keeps the server's — so a retried push writes nothing, and every device ends up with the same version. Every write gets its own next `seq` (so pages never split a number). A malformed change (unknown kind, a kept one without a value, a time over a year ahead, a value over 64 KB) is turned away by key in `rejected`, and the rest still go through.
+- `convex/env.d.ts` declares `process.env` (for `auth.config.ts`) for the functions' type check, without Node's types in the app; `convex/tsconfig.json` is the standard one.
+- Tests: `convex/sync.test.ts` (vitest + convex-test, in memory): signed out gets nothing; each person sees only their own; order and numbering; the later change wins; ties and retries change nothing; deletions and coming back; pushes of 500 and pages of 500; malformed changes; the protocol refusals. `npm run test:convex` runs the type check and them. A Playwright unit test checks every kind the app makes is one the server takes.
+- `convex/_generated/api.d.ts` lists the new modules. It was written here without `npx convex codegen` (which needs a Convex login): the CLI's file with its module list filled in, and `dataModel.d.ts` from the package's own schema template. Your next `npx convex dev` regenerates both; expect no change.
 - Later, if needed: `@convex-dev/rate-limiter` on `push`; `@convex-dev/migrations` for reshaping server data.
-- **Checking it**: this container has no Convex login or deploy key, so it can't push functions. Here: `tsc -p convex` and `convex-test` + vitest (in-memory: auth required, LWW, idempotent retry, `upgrade`, paging). On your Mac: `npx convex dev --once` pushes to the dev deployment.
+- **Pushing it**: `npx convex dev --once` on your Mac (this container has no Convex login).
 
 **The engine and the client.** The sync engine lives outside React (next to the store) and uses the `convex` client from `src/lib/convex.tsx`: `convex.watchQuery(api.sync.head, {})` for `head`, `convex.query(api.sync.pull, …)`, `convex.mutation(api.sync.push, …)`, `convex.connectionState()` / `subscribeToConnectionState` for Offline. Only React knows whether Convex has Clerk's token, so a small `SyncBridge` inside `ConvexRoot` hands `useConvexAuth().isAuthenticated` to the engine. With `convex` null (no URL: the e2e suite, a checkout without `npx convex dev`), sync is off and the app works on the device alone, as now.
 
@@ -179,7 +183,7 @@ One element, `SyncPill`, **next to the logo** on Home's title row (Decided 6): l
 1. **Draft layer** (built): `beginDraft` / `commit` / `discard`, the drawers moved onto it, the `restore*` actions removed.
 2. **Local model v2, no network** (built): (a) weights in kg, `dataVersion` and the migration; (b) records and their change stamps (`updatedAt`, deletions). The app behaves as before.
 3. **Each account's data on the device** (built): the owner recorded with the data, the claim, another account's data set aside. (Sign-out clearing comes with sync.)
-4. **Convex backend**: schema, `requireUser`, `head` / `pull` / `push`, `convex/tsconfig.json`, convex-test. (The client wiring, Clerk auth config and deploy workflow are already on main.)
+4. **Convex backend** (built; not yet pushed to a deployment): schema, `caller`, `head` / `pull` / `push`, the shared protocol, `convex/tsconfig.json`, convex-test tests. (The client wiring, Clerk auth config and deploy workflow were already on main.)
 5. **Sync engine**: base / diff / push / pull, a running workout's lifts held back, `SyncBridge`, fake transport for e2e (`VITE_FAKE_SYNC`, and `VITE_CONVEX_URL: ''` in the e2e dev server), merge tests.
 6. **First sync**: upload for existing users, download-before-Home for new devices.
 7. **Sync status**: `SyncPill` by the logo, the Settings line, the sign-out confirm, accel rows.

@@ -10,6 +10,7 @@
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
     "test:accel": "node dev-tools/check-accel.mjs",
+    "test:convex": "tsc -p convex && vitest run",
     "test:e2e": "playwright test",
     "test:pwa": "playwright test -c playwright.pwa.config.ts"
   },
@@ -27,14 +28,17 @@
     "web-haptics": "^0.0.6"
   },
   "devDependencies": {
+    "@edge-runtime/vm": "^5.0.0",
     "@playwright/test": "^1.56.1",
     "@storybook/react-vite": "^10.6.9",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "convex-test": "^0.0.76",
     "storybook": "^10.6.9",
     "typescript": "^5.9.2",
     "vite": "^8.4.0",
-    "vite-plugin-pwa": "^2.0.0"
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
   }
 }

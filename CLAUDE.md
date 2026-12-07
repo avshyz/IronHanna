@@ -31,4 +31,5 @@ A mobile workout web app (Vite + React 19 + TypeScript + framer-motion), used mo
 - `npm run test:e2e`: Playwright end-to-end suite (WebKit, iPhone-sized), in `e2e/`. Add or update tests with every user-facing change.
 - `npm run test:pwa`: the installable app, on a build: it opens offline, and a new deploy shows the "New version" toast.
 - `npm run test:accel`: animation acceleration test in the iOS Simulator.
+- `npm run test:convex`: the Convex functions (`convex/`): their type check, and `convex/*.test.ts` with vitest against convex-test's in-memory backend. Deploying them is `npx convex dev` (dev) or the deploy workflow (production).
 - `npm run storybook`: component stories.

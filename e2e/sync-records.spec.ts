@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { KINDS } from '../convex/syncProtocol'
 import { sliceRecords, stampSlice, SYNCED, type Stamps } from '../src/sync/records'
 
 /*
@@ -33,6 +34,21 @@ test.describe('records', () => {
     // a setting is one record; one never set is none
     expect(sliceRecords('unit', 'lb').get('profile:unit')).toBe('lb')
     expect(sliceRecords('weeklyGoal', undefined).size).toBe(0)
+  })
+
+  test('every kind of record the app makes is one the server takes (convex/syncProtocol.ts)', () => {
+    const sample: Record<string, unknown> = {
+      program: 'upperlower', week: 1, unit: 'kg', weeklyGoal: 3, onboarded: true, swipeLearned: true, wheelLearned: true, drawerSwipeLearned: true,
+      weights: { A: 1 }, routines: { 'upperlower|0': {} }, pins: { k: 'X' }, tweaks: { k: {} }, custom: [{ id: 1, title: 't', exercises: [] }],
+      cycleStart: { upperlower: AT }, freezes: [AT], completed: { upperlower: { 1: [0] } },
+      sessions: [{ t: AT }], history: [{ t: AT, ex: 'A' }],
+    }
+    const kinds = new Set<string>(KINDS)
+    for (const slice of SYNCED) {
+      const recs = sliceRecords(slice, sample[slice] as never)
+      expect(recs.size, slice).toBeGreaterThan(0)
+      for (const key of recs.keys()) expect(kinds.has(key.slice(0, key.indexOf(':'))), key).toBe(true)
+    }
   })
 
   test('what stays on the device isn’t synced: sound, keep-screen-on, the workout in progress, the data’s layout', () => {
