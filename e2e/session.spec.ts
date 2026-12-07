@@ -967,6 +967,24 @@ test.describe('finishing', () => {
     await expect(page.getByRole('status', { name: /week streak/ })).toHaveCount(0)
   })
 
+  test('a record is measured against lifts the phone no longer has too (their best, kept when they left it)', async ({ page }) => {
+    await openWorkout(
+      page,
+      user({
+        session: running(allDoneBut(0)),
+        weights: { 'BACK SQUAT': 70 },
+        history: [lift('BACK SQUAT', Date.now() - 2 * DAY, 60)],
+        // (an 80 kg squat months ago: on the server, not on the phone)
+        _sync: { protocol: 2, base: {}, cursor: 0, bests: { 'BACK SQUAT': 80 } },
+      }),
+    )
+    await finishBtn(page).click()
+    await topSheet(page).getByRole('button', { name: 'Finish Workout' }).click()
+    await expect(page.getByRole('heading', { name: 'Workout complete' })).toBeVisible()
+    await expect(page.getByText('You broke a record!')).toHaveCount(0)
+    expect((await saved(page)).sessions).toEqual([expect.objectContaining({ prs: [] })])
+  })
+
   test('Finish Workout Now with exercises left asks first; Finish Anyway logs what was done', async ({ page }) => {
     await openWorkout(page, user({ session: running(firstDone()) }))
     await page.getByRole('button', { name: 'Workout overview' }).click()

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { MAX_CHANGES, PAGE } from '../convex/syncProtocol'
-import { merge, SyncEngine, waiting, type Change, type Local, type ServerChange, type SyncMeta, type Transport } from '../src/sync/engine'
+import { historyOf, MAX_CHANGES, PAGE, PROTOCOL } from '../convex/syncProtocol'
+import { liftsFrom, merge, SyncEngine, trim, waiting, type Change, type Local, type ServerChange, type SyncMeta, type Transport } from '../src/sync/engine'
 import { applyRecords, isSynced, sliceRecords, stampSlice, SYNCED, type Stamps } from '../src/sync/records'
 import type { State } from '../src/store'
 
@@ -121,11 +121,25 @@ function server() {
       onSeq(seq)
       return () => heads.delete(onSeq)
     },
-    async pull(since) {
+    async pullStart(from, _after, at) {
       await reach()
-      const all = [...rows].map(([key, r]) => ({ key, ...r })).filter((r) => r.seq > since).sort((a, b) => a.seq - b.seq)
+      const kept = [...rows].map(([key, r]) => ({ key, ...r })).filter((r) => !(historyOf(r.key)?.kind === 'lift' && historyOf(r.key)!.t < from))
+      return { state: kept.filter((r) => !historyOf(r.key)), rows: kept.filter((r) => historyOf(r.key)), next: null, seq: at ?? seq }
+    },
+    async pull(since, from) {
+      await reach()
+      const all = [...rows]
+        .map(([key, r]) => ({ key, ...r }))
+        .filter((r) => r.seq > since && !(historyOf(r.key)?.kind === 'lift' && historyOf(r.key)!.t < from))
+        .sort((a, b) => a.seq - b.seq)
       const page = all.slice(0, PAGE)
-      return { changes: page, seq: page.length ? page[page.length - 1].seq : since, more: all.length > PAGE }
+      return { changes: page, seq: all.length > PAGE ? page[page.length - 1].seq : seq, more: all.length > PAGE }
+    },
+    async liftsOf() {
+      return { lifts: [], more: false }
+    },
+    async exerciseStats() {
+      return { count: 0, first: null, last: null, best: null }
     },
     async push(changes) {
       await reach()
@@ -149,7 +163,7 @@ function server() {
 function phone(state: State = empty) {
   let saved = state
   let stamps: Stamps = {}
-  let sync: SyncMeta = { base: {}, cursor: 0 }
+  let sync: SyncMeta = { protocol: PROTOCOL, base: {}, cursor: 0 }
   let clock = AT
   const kept = new Set<() => void>()
   const local: Local = {
@@ -161,10 +175,16 @@ function phone(state: State = empty) {
       stamps = { ...stamps, ...stamped }
       sync = next
     },
+    applyTrim: (patch, nextStamps, next) => {
+      saved = { ...saved, ...patch }
+      stamps = nextStamps
+      sync = next
+    },
   }
   return {
     local,
     get: () => saved,
+    sync: () => sync,
     /** a change kept on this phone, stamped as the store stamps it */
     change(patch: Partial<State>) {
       clock += 1000
@@ -256,7 +276,9 @@ test.describe('whole runs', () => {
 
   test('a long history goes up in pushes of at most MAX_CHANGES, and comes down whole', async () => {
     const srv = server()
-    const history = Array.from({ length: MAX_CHANGES + 30 }, (_, i) => lift(AT + i, 'BACK SQUAT', AT - 5000))
+    // (inside the phone's lift window: recent)
+    const recent = Date.now() - 3_600_000
+    const history = Array.from({ length: MAX_CHANGES + 30 }, (_, i) => lift(recent + i, 'BACK SQUAT', recent - 5000))
     const a = phone({ ...empty, history })
     const ea = new SyncEngine(srv.transport, a.local)
     await synced(ea, () => ea.start())
@@ -298,4 +320,60 @@ test.describe('whole runs', () => {
     expect(ea.status.refused).toBe('update-app')
     ea.stop()
   })
+
+  test('an app updated to a new protocol starts again: everything goes up afresh', async () => {
+    const srv = server()
+    const a = phone({ ...empty, weights: { 'BACK SQUAT': 100 } })
+    // (as kept under protocol 1: the server had it all)
+    a.local.setSync({ protocol: 1, base: { 'weight:BACK SQUAT': 0, 'profile:program': 0, 'profile:week': 0, 'profile:unit': 0 }, cursor: 9 })
+    const ea = new SyncEngine(srv.transport, a.local)
+    await synced(ea, () => ea.start())
+    expect(srv.rows.get('weight:BACK SQUAT')).toMatchObject({ value: 100 })
+    expect(a.sync()).toMatchObject({ protocol: PROTOCOL, started: true })
+    ea.stop()
+  })
 })
+
+test.describe('the lift window', () => {
+  const now = Date.now()
+  const old = liftsFrom(now) - 86_400_000
+  const recent = now - 86_400_000
+
+  test('lifts that aged out of the window leave the phone once the server has them — their weights kept as each exercise’s best', async () => {
+    const srv = server()
+    const a = phone({ ...empty, history: [lift(old - 5000, 'BACK SQUAT'), { ...lift(old, 'BACK SQUAT'), weight: 120 }, lift(recent, 'BACK SQUAT')] })
+    const ea = new SyncEngine(srv.transport, a.local)
+    await synced(ea, () => ea.start())
+    expect(a.get().history.map((h) => h.t)).toEqual([recent])
+    expect(a.sync().bests).toEqual({ 'BACK SQUAT': 120 })
+    // the server has them all
+    expect([...srv.rows.keys()].filter((k) => k.startsWith('lift:'))).toHaveLength(3)
+    // and they don't come back down
+    await synced(ea)
+    expect(a.get().history).toHaveLength(1)
+    ea.stop()
+  })
+
+  test('an old lift not yet on the server stays until it is; a workout in progress keeps its lifts', () => {
+    const running = { program: 'upperlower' as const, week: 1, day: 0, startedAt: old - 10_000, current: 0, status: [], setsDone: [], restEndsAt: null, restTotal: 0 }
+    const s = { ...empty, session: running, history: [lift(old, 'BACK SQUAT', running.startedAt), lift(old - 1, 'LEG PRESS')] }
+    const base = { [`lift:${old}|BACK SQUAT`]: 0 }
+    // (LEG PRESS hasn't gone up; BACK SQUAT is the running workout's)
+    expect(trim(s, {}, { base, cursor: 1 }, liftsFrom(now))).toBeNull()
+  })
+
+  test('a first download brings every workout but only the window’s lifts', async () => {
+    const srv = server()
+    const a = phone({ ...empty, history: [lift(old, 'BACK SQUAT'), lift(recent, 'BACK SQUAT')], sessions: [{ t: old + 1, program: 'upperlower', week: 1, day: 0, done: 7, skipped: 0, sets: 21, volume: 1, durationSec: 1 }] })
+    const ea = new SyncEngine(srv.transport, a.local)
+    await synced(ea, () => ea.start())
+    ea.stop()
+    const b = phone({ ...empty, program: null, week: null })
+    const eb = new SyncEngine(srv.transport, b.local)
+    await synced(eb, () => eb.start())
+    expect(b.get().sessions).toHaveLength(1)
+    expect(b.get().history.map((h) => h.t)).toEqual([recent])
+    eb.stop()
+  })
+})
+

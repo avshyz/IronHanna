@@ -289,6 +289,8 @@ svg { display: block; }
 .list { background: var(--surface); border-radius: var(--r-md); overflow: hidden; }
 .list-header { font-size: 13px; text-transform: uppercase; color: var(--muted); margin: 22px 16px 7px; }
 .list-footer { font-size: 13px; color: var(--muted); margin: 7px 16px 0; }
+/* an exercise's page offline, with its lifts from before the phone's window not fetched */
+.older-offline { padding: 14px 16px 0; }
 .cell {
   position: relative;
   display: flex;
