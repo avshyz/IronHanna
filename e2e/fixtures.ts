@@ -53,6 +53,8 @@ type SessionLog = {
 }
 /** everything the app saves */
 type Saved = {
+  /** where sync is with the server (src/sync/engine.ts): each record's server version, and the change number pulled up to */
+  _sync?: { base: Record<string, number>; cursor: number }
   /** whose data it is (the Clerk user id that claimed it; the e2e stand-in is 'user_test') */
   _owner?: string
   /** when each synced record last changed, and whether it's gone (src/sync/records.ts) — saved next to the data */

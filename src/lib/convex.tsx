@@ -1,7 +1,10 @@
 import { useAuth } from '@clerk/react'
-import { ConvexReactClient } from 'convex/react'
+import { ConvexReactClient, useConvexAuth } from 'convex/react'
 import { ConvexProviderWithClerk } from 'convex/react-clerk'
 import type { ReactNode } from 'react'
+import { useAccount } from './account'
+import { convexTransport } from '../sync/convexTransport'
+import { useSync } from '../sync/run'
 
 /**
  * The backend (Convex). The app talks to the deployment at VITE_CONVEX_URL: `npx convex dev` writes the dev one to
@@ -19,7 +22,16 @@ export function ConvexRoot({ children }: { children: ReactNode }) {
   if (!convex) return <>{children}</>
   return (
     <ConvexProviderWithClerk client={convex} useAuth={useAuth}>
+      <ConvexSync />
       {children}
     </ConvexProviderWithClerk>
   )
+}
+
+/** sync with the server once Convex has the signed-in person's token (sync/run.ts) */
+function ConvexSync() {
+  const { isAuthenticated } = useConvexAuth()
+  const { userId } = useAccount()
+  useSync(() => convexTransport(convex!), userId, isAuthenticated)
+  return null
 }

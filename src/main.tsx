@@ -8,6 +8,7 @@ import { debug } from './lib/debug'
 import { ClerkProvider } from '@clerk/react'
 import { addressChanged, APP_PATH, fakeAuth, SIGN_IN_URL, SIGN_UP_URL, useAuthMode } from './lib/account'
 import { ConvexRoot } from './lib/convex'
+import { FakeSync } from './sync/run'
 
 // iOS Safari only applies :active styles when a touch listener exists — needed for native-feeling press highlights
 // (?debug=notouch drops it, to rule it out when hunting per-tap jank)
@@ -52,6 +53,13 @@ function ClerkRoot() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {/* the e2e suite runs without Clerk (see lib/account.ts) */}
-    {fakeAuth ? <App /> : <ClerkRoot />}
+    {fakeAuth ? (
+      <>
+        <App />
+        <FakeSync />
+      </>
+    ) : (
+      <ClerkRoot />
+    )}
   </StrictMode>,
 )

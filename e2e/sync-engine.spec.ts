@@ -1,0 +1,271 @@
+import { expect, test } from '@playwright/test'
+import { MAX_CHANGES, PAGE } from '../convex/syncProtocol'
+import { merge, SyncEngine, waiting, type Change, type Local, type ServerChange, type SyncMeta, type Transport } from '../src/sync/engine'
+import { applyRecords, isSynced, sliceRecords, stampSlice, SYNCED, type Stamps } from '../src/sync/records'
+import type { State } from '../src/store'
+
+/*
+ * The sync engine (src/sync/engine.ts) without a browser: what's waiting to go up, how what comes down merges,
+ * and whole runs — two phones and one server (in memory, with the server's rules: convex/sync.ts). What the
+ * app does with it on screen is in sync.spec.ts.
+ */
+
+const AT = 1_765_000_000_000
+const empty: State = { program: 'upperlower', week: 1, unit: 'kg', sound: false, weights: {}, completed: {}, session: null, pins: {}, cycleStart: {}, history: [], sessions: [], freezes: [], routines: {} }
+const lift = (t: number, ex: string, sid = t - 1000) => ({ t, sid, program: 'upperlower' as const, week: 1, day: 0, ex, weight: 100, sets: 3, reps: 8, unit: 'reps' as const })
+const keys = (cs: Change[]) => cs.map((c) => `${c.deleted ? '−' : '+'}${c.key}`)
+
+test.describe('what’s waiting to go up', () => {
+  test('everything kept from before stamps (never uploaded) is waiting; once the server has it, nothing is', () => {
+    const s = { ...empty, weights: { 'BACK SQUAT': 100 }, pins: { 'upperlower|0|BACK SQUAT': 'HACK SQUAT' } }
+    expect(keys(waiting(s, {}, {}))).toEqual(['+profile:program', '+profile:week', '+profile:unit', '+weight:BACK SQUAT', '+pin:upperlower|0|BACK SQUAT'])
+    const base = Object.fromEntries(waiting(s, {}, {}).map((c) => [c.key, c.updatedAt]))
+    expect(waiting(s, {}, base)).toEqual([])
+  })
+
+  test('a record changed since the server’s version waits, with the time it changed; a deletion waits only if the server has the record', () => {
+    const s = { ...empty, weights: { 'BACK SQUAT': 102.5 } }
+    const stamps: Stamps = { 'weight:BACK SQUAT': { at: AT + 5 }, 'weight:CRUNCH': { at: AT + 6, gone: true }, 'weight:PLANK': { at: AT + 7, gone: true } }
+    const base = { 'profile:program': 0, 'profile:week': 0, 'profile:unit': 0, 'weight:BACK SQUAT': AT, 'weight:CRUNCH': AT }
+    expect(waiting(s, stamps, base)).toEqual([
+      { key: 'weight:BACK SQUAT', value: 102.5, updatedAt: AT + 5, deleted: false },
+      { key: 'weight:CRUNCH', updatedAt: AT + 6, deleted: true },
+    ])
+  })
+
+  test('the lifts of the workout in progress wait until it’s finished', () => {
+    const running = { program: 'upperlower' as const, week: 1, day: 0, startedAt: AT, current: 0, status: [], setsDone: [], restEndsAt: null, restTotal: 0 }
+    const s = { ...empty, session: running, history: [lift(AT - 86_400_000, 'BACK SQUAT'), lift(AT + 60_000, 'BACK SQUAT', AT)] }
+    const ks = waiting(s, {}, {}).map((c) => c.key)
+    expect(ks).toContain(`lift:${AT - 86_400_000}|BACK SQUAT`)
+    expect(ks).not.toContain(`lift:${AT + 60_000}|BACK SQUAT`)
+    expect(waiting({ ...s, session: null }, {}, {}).map((c) => c.key)).toContain(`lift:${AT + 60_000}|BACK SQUAT`)
+  })
+})
+
+test.describe('what comes down', () => {
+  const down = (key: string, value: unknown, updatedAt: number, seq = 1): ServerChange => ({ key, value, updatedAt, deleted: false, seq })
+
+  test('a later change from the server is taken, with its stamp; the server’s version becomes the base', () => {
+    const s = { ...empty, weights: { 'BACK SQUAT': 100 } }
+    const m = merge(s, { 'weight:BACK SQUAT': { at: AT } }, { 'weight:BACK SQUAT': AT }, [down('weight:BACK SQUAT', 105, AT + 1)])
+    expect(m.patch).toEqual({ weights: { 'BACK SQUAT': 105 } })
+    expect(m.stamped).toEqual({ 'weight:BACK SQUAT': { at: AT + 1 } })
+    expect(m.base['weight:BACK SQUAT']).toBe(AT + 1)
+  })
+
+  test('a local change that’s later stays (it goes up next); a tie goes to the server', () => {
+    const s = { ...empty, weights: { 'BACK SQUAT': 110 } }
+    const waitingUp: Stamps = { 'weight:BACK SQUAT': { at: AT + 9 } }
+    const kept = merge(s, waitingUp, { 'weight:BACK SQUAT': AT }, [down('weight:BACK SQUAT', 105, AT + 1)])
+    expect(kept.patch).toEqual({})
+    expect(kept.base['weight:BACK SQUAT']).toBe(AT + 1)
+    expect(waiting(s, waitingUp, kept.base).map((c) => c.key)).toEqual(expect.arrayContaining(['weight:BACK SQUAT']))
+    const tie = merge(s, waitingUp, { 'weight:BACK SQUAT': AT }, [down('weight:BACK SQUAT', 105, AT + 9)])
+    expect(tie.patch).toEqual({ weights: { 'BACK SQUAT': 105 } })
+  })
+
+  test('data kept from before stamps loses to the server’s: another phone’s settings win where both have one', () => {
+    const s = { ...empty, unit: 'lb' as const }
+    expect(merge(s, {}, {}, [down('profile:unit', 'kg', 0)]).patch).toEqual({ unit: 'kg' })
+  })
+
+  test('a deletion takes the record away; our own change coming back changes nothing on screen', () => {
+    const s = { ...empty, sessions: [{ t: AT, program: 'upperlower' as const, week: 1, day: 0, done: 7, skipped: 0, sets: 21, volume: 5000, durationSec: 3000 }] }
+    const gone = merge(s, {}, { [`workout:${AT}`]: 0 }, [{ key: `workout:${AT}`, updatedAt: AT + 1, deleted: true, seq: 3 }])
+    expect(gone.patch).toEqual({ sessions: [] })
+    expect(gone.stamped[`workout:${AT}`]).toEqual({ at: AT + 1, gone: true })
+    const echo = merge({ ...empty, weights: { 'BACK SQUAT': 100 } }, { 'weight:BACK SQUAT': { at: AT } }, { 'weight:BACK SQUAT': AT }, [down('weight:BACK SQUAT', 100, AT)])
+    expect(echo.patch).toEqual({})
+  })
+
+  test('every slice comes back from its records as it was (workouts and lifts in time order)', () => {
+    const s: State = {
+      ...empty,
+      weights: { A: 1 },
+      routines: { 'upperlower|0': { added: ['X'] } },
+      pins: { 'upperlower|0|A': 'B' },
+      tweaks: { 'upperlower|0|A': { sets: { plan: 3, value: 4 } } },
+      custom: [{ id: 7, title: 'Arms', exercises: ['EZ BAR CURL'] }],
+      cycleStart: { upperlower: AT },
+      freezes: [AT, AT + 7],
+      completed: { upperlower: { 1: [0, 2] } },
+      sessions: [{ t: AT + 2, program: 'upperlower', week: 1, day: 1, done: 1, skipped: 0, sets: 3, volume: 1, durationSec: 1 }, { t: AT + 1, program: 'upperlower', week: 1, day: 0, done: 1, skipped: 0, sets: 3, volume: 1, durationSec: 1 }],
+      history: [lift(AT + 5, 'B'), lift(AT + 4, 'A')],
+      weeklyGoal: 4,
+    }
+    const changes = SYNCED.flatMap((slice) => [...sliceRecords(slice, s[slice] as never)].map(([key, value]) => ({ key, value, gone: false })))
+    const back = { ...empty, ...applyRecords({ ...empty, program: null, week: null }, changes) }
+    for (const slice of SYNCED) {
+      const sorted = (v: unknown) => (Array.isArray(v) && typeof v[0] === 'object' ? [...v].sort((a, b) => a.t - b.t) : v)
+      expect(back[slice], slice).toEqual(sorted(s[slice]))
+    }
+  })
+})
+
+/* ---------------------------------------------------------------- whole runs: two phones, one server */
+
+/** the server's rules (convex/sync.ts), in memory; `down` makes it unreachable */
+function server() {
+  let seq = 0
+  const rows = new Map<string, Omit<ServerChange, 'key'>>()
+  const s = { down: false, pushes: 0 }
+  const reach = async () => {
+    await Promise.resolve()
+    if (s.down) throw new Error('offline')
+  }
+  const heads = new Set<(seq: number) => void>()
+  const transport: Transport = {
+    watchHead(onSeq) {
+      heads.add(onSeq)
+      onSeq(seq)
+      return () => heads.delete(onSeq)
+    },
+    async pull(since) {
+      await reach()
+      const all = [...rows].map(([key, r]) => ({ key, ...r })).filter((r) => r.seq > since).sort((a, b) => a.seq - b.seq)
+      const page = all.slice(0, PAGE)
+      return { changes: page, seq: page.length ? page[page.length - 1].seq : since, more: all.length > PAGE }
+    },
+    async push(changes) {
+      await reach()
+      s.pushes += 1
+      expect(changes.length).toBeLessThanOrEqual(MAX_CHANGES)
+      let written = 0
+      for (const c of changes) {
+        const r = rows.get(c.key)
+        if (r && r.updatedAt >= c.updatedAt) continue
+        rows.set(c.key, { ...(!c.deleted && { value: c.value }), updatedAt: c.updatedAt, deleted: c.deleted, seq: ++seq })
+        written += 1
+      }
+      heads.forEach((h) => h(seq))
+      return { seq, written, rejected: [] }
+    },
+  }
+  return Object.assign(s, { transport, rows })
+}
+
+/** a phone: its store as the engine sees it (store.ts's `kept`, `setSync`, `applyFromServer`), and a way to change it */
+function phone(state: State = empty) {
+  let saved = state
+  let stamps: Stamps = {}
+  let sync: SyncMeta = { base: {}, cursor: 0 }
+  let clock = AT
+  const kept = new Set<() => void>()
+  const local: Local = {
+    kept: () => ({ saved, stamps, sync, draftsOpen: false }),
+    onKept: (l) => (kept.add(l), () => kept.delete(l)),
+    setSync: (next) => void (sync = next),
+    applyFromServer: (patch, stamped, next) => {
+      saved = { ...saved, ...patch }
+      stamps = { ...stamps, ...stamped }
+      sync = next
+    },
+  }
+  return {
+    local,
+    get: () => saved,
+    /** a change kept on this phone, stamped as the store stamps it */
+    change(patch: Partial<State>) {
+      clock += 1000
+      for (const k of Object.keys(patch)) if (isSynced(k)) stamps = stampSlice(stamps, k, saved[k], patch[k as keyof State] as never, clock)
+      saved = { ...saved, ...patch }
+      kept.forEach((l) => l())
+    },
+    /** this phone's clock, for a change made "later" than another phone's */
+    setClock: (t: number) => void (clock = t),
+  }
+}
+
+/** a run to the end: the engine's next idle after `go` */
+async function synced(engine: SyncEngine, go: () => void = () => engine.soon(0)) {
+  await new Promise<void>((done, fail) => {
+    const was = engine.status.syncedAt
+    const stop = engine.subscribe(() => {
+      if (engine.status.phase === 'idle' && engine.status.syncedAt !== was) stop(), done()
+      if (engine.status.phase === 'refused') stop(), fail(new Error('refused'))
+    })
+    go()
+  })
+}
+
+test.describe('whole runs', () => {
+  test('a change on one phone reaches the other; a deletion too', async () => {
+    const srv = server()
+    const a = phone({ ...empty, weights: { 'BACK SQUAT': 100 } })
+    const b = phone({ ...empty, program: null, week: null })
+    const ea = new SyncEngine(srv.transport, a.local)
+    const eb = new SyncEngine(srv.transport, b.local)
+    await synced(ea, () => ea.start())
+    await synced(eb, () => eb.start())
+    expect(b.get().weights).toEqual({ 'BACK SQUAT': 100 })
+
+    a.change({ weights: { 'BACK SQUAT': 105, 'LEG PRESS': 140 } })
+    await synced(ea)
+    await synced(eb)
+    expect(b.get().weights).toEqual({ 'BACK SQUAT': 105, 'LEG PRESS': 140 })
+
+    // (later than A's change: B has seen it)
+    b.setClock(AT + 60_000)
+    b.change({ weights: { 'BACK SQUAT': 105 } })
+    await synced(eb)
+    await synced(ea)
+    expect(a.get().weights).toEqual({ 'BACK SQUAT': 105 })
+    ea.stop()
+    eb.stop()
+  })
+
+  test('both phones change the same record offline: the later change wins on both', async () => {
+    const srv = server()
+    const a = phone()
+    const b = phone()
+    const ea = new SyncEngine(srv.transport, a.local)
+    const eb = new SyncEngine(srv.transport, b.local)
+    await synced(ea, () => ea.start())
+    await synced(eb, () => eb.start())
+    srv.down = true
+    a.setClock(AT + 10_000)
+    a.change({ weights: { 'BACK SQUAT': 110 } })
+    b.setClock(AT + 20_000)
+    b.change({ weights: { 'BACK SQUAT': 95 } })
+    srv.down = false
+    // the earlier change goes up second: the server keeps the later one, and both phones end with it
+    await synced(eb)
+    await synced(ea)
+    await synced(eb)
+    expect(a.get().weights).toEqual({ 'BACK SQUAT': 95 })
+    expect(b.get().weights).toEqual({ 'BACK SQUAT': 95 })
+    ea.stop()
+    eb.stop()
+  })
+
+  test('offline, nothing is lost: what’s waiting goes up once the server can be reached', async () => {
+    const srv = server()
+    srv.down = true
+    const a = phone()
+    const ea = new SyncEngine(srv.transport, a.local).start()
+    a.change({ weights: { 'BACK SQUAT': 100 } })
+    await expect.poll(() => ea.status.phase).toMatch(/offline|error/)
+    expect(ea.status.waiting).toBeGreaterThan(0)
+    srv.down = false
+    await synced(ea)
+    expect(srv.rows.get('weight:BACK SQUAT')).toMatchObject({ value: 100 })
+    expect(ea.status.waiting).toBe(0)
+    ea.stop()
+  })
+
+  test('a long history goes up in pushes of at most MAX_CHANGES, and comes down whole', async () => {
+    const srv = server()
+    const history = Array.from({ length: MAX_CHANGES + 30 }, (_, i) => lift(AT + i, 'BACK SQUAT', AT - 5000))
+    const a = phone({ ...empty, history })
+    const ea = new SyncEngine(srv.transport, a.local)
+    await synced(ea, () => ea.start())
+    expect(srv.pushes).toBe(2)
+    const b = phone({ ...empty, program: null, week: null })
+    const eb = new SyncEngine(srv.transport, b.local)
+    await synced(eb, () => eb.start())
+    expect(b.get().history).toHaveLength(MAX_CHANGES + 30)
+    ea.stop()
+    eb.stop()
+  })
+})

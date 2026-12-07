@@ -1,6 +1,6 @@
 # Plan: sync each user's data to Convex (offline-first)
 
-Branch: `claude/charming-brahmagupta-45e6fa`. **Status: steps 1–4 built (step 4 not yet pushed to Convex); revalidated against main with Convex wired in (Dec 7). Open questions answered (see Decided).** Accounts are Clerk's (`src/lib/account.ts`); the data moves to Convex, per Clerk user. The app must keep working with no signal (a gym), and must say when it's offline, when it's syncing, and when a sync went through.
+Branch: `claude/charming-brahmagupta-45e6fa`. **Status: steps 1–5 built (step 4's functions on your dev deployment; step 5 not yet tried against it); revalidated against main with Convex wired in (Dec 7). Open questions answered (see Decided).** Accounts are Clerk's (`src/lib/account.ts`); the data moves to Convex, per Clerk user. The app must keep working with no signal (a gym), and must say when it's offline, when it's syncing, and when a sync went through.
 
 ## Decided
 
@@ -38,10 +38,12 @@ The local store stays the source of truth for the UI (every screen keeps reading
                   apply ◄── pull changes since cursor ◄── head (reactive: latest seq)
 ```
 
-- **current**: the store's saved data (never the draft layer, see Drafts). **base**: the last state known to match the server (persisted next to it). **Dirty** = records where current ≠ base. Diffing at push time (not logging every `setState`) means ten wheel ticks become one push.
-- **Push**: a batch mutation with the dirty records, each with its id, `updatedAt` and `deleted`. The server applies each record last-writer-wins by `updatedAt` and is idempotent (a retried batch changes nothing), then the pushed records go into base.
-- **Pull**: one tiny reactive query, `head`, returns the user's latest server `seq`. When it passes the local cursor, the client calls `pull(since)` (paginated) and applies each change: if the local record is clean, take the server's; if both changed, the newer `updatedAt` wins. Cursor and base advance.
-- **When**: push 1.5s after the last change, at once on `visibilitychange: hidden` / `pagehide`, on reconnect, and on launch. A draft can't go out by accident: sync never sees it.
+- **Where sync is (step 5: built, `src/sync/engine.ts`)**, kept with the data (`_sync`, so it follows the owner): **base**, for each record the time of the version the server is known to have, and **cursor**, the server's change number pulled up to. Not a copy of the data: a record whose stamp (step 2b) is later than its base — or that has no base, like everything from before sync — is **waiting**. Nothing waits in memory, so what's waiting survives the app being killed. Ten wheel ticks are one change: only the last stamp counts.
+- **Push**: what's waiting, at most 500 at a time, each with its key, value (none if deleted), `updatedAt` = its stamp (0 for data from before stamps) and `deleted`. A deletion goes only for a record the server has. Then each pushed record's base becomes the time sent: the server has it, or a later version that the pull brings down.
+- **Pull**: `head` is watched (a reactive query); when it passes the cursor — and after every push — the engine pulls pages until it has caught up. Per record: a local change that's later than the server's stays (and goes up next); otherwise the server's is taken, a tie too, with the server's stamp, so it isn't sent back. The server's time becomes its base. The same value coming back (our own change) changes nothing on screen.
+- **Not while a drawer holds a draft**: what's pulled isn't applied while one is open (its Done would write over it — a draft holds whole slices); the engine tries again a second later. Pushing goes on.
+- **A workout in progress**: its lifts aren't pushed until it's finished (Decided 4).
+- **When**: 1.5s after something is kept (later changes join it), at once when the app goes to the background, when the browser comes back online, when `head` moves, and at start. A failure (unreachable, the server failed) tries again after 2s, doubling to a minute; a refusal (protocol) stops it.
 - **Only while connected and signed in to Convex** (WebSocket up and `useConvexAuth().isAuthenticated`). The engine never leaves a mutation in Convex's own in-memory queue: what's waiting stays in our outbox until a push is acknowledged. That queue is lost when the app is killed, and its behaviour after a long offline stretch (an auth token that expired meanwhile, the order of replays) isn't something the plan should rely on.
 - Why not Convex's own reactivity for everything: a reactive query over all history re-sends the whole result on every change, and still wouldn't cover offline. `head` + `pull(since)` sends only what changed.
 
@@ -184,7 +186,7 @@ One element, `SyncPill`, **next to the logo** on Home's title row (Decided 6): l
 2. **Local model v2, no network** (built): (a) weights in kg, `dataVersion` and the migration; (b) records and their change stamps (`updatedAt`, deletions). The app behaves as before.
 3. **Each account's data on the device** (built): the owner recorded with the data, the claim, another account's data set aside. (Sign-out clearing comes with sync.)
 4. **Convex backend** (built; not yet pushed to a deployment): schema, `caller`, `head` / `pull` / `push`, the shared protocol, `convex/tsconfig.json`, convex-test tests. (The client wiring, Clerk auth config and deploy workflow were already on main.)
-5. **Sync engine**: base / diff / push / pull, a running workout's lifts held back, `SyncBridge`, fake transport for e2e (`VITE_FAKE_SYNC`, and `VITE_CONVEX_URL: ''` in the e2e dev server), merge tests.
+5. **Sync engine** (built): `src/sync/engine.ts` (what's waiting, push, pull, merge, retries, status), `records.ts`'s `applyRecords` (a record back into the store), the store's side (`kept`, `onKept`, `applyFromServer`, `_sync`), `sync/run.ts` (one engine while the signed-in person owns the data; `useSyncStatus` for step 7), two transports — Convex (`convexTransport.ts`: calls only while connected, 20s timeout; started by `ConvexSync` in `lib/convex.tsx` once Convex has the token) and the e2e fake server (`fakeServer.ts`, switched on per spec, `VITE_CONVEX_URL: ''` in the e2e dev server). Tests: the engine in Node (two phones, one server), and in the app (up, down, offline, server down across a reload, drafts holding back).
 6. **First sync**: upload for existing users, download-before-Home for new devices.
 7. **Sync status**: `SyncPill` by the logo, the Settings line, the sign-out confirm, accel rows.
 

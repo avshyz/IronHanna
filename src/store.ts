@@ -1,6 +1,7 @@
 import { useRef, useSyncExternalStore } from 'react'
 import { toKg } from './lib/units'
 import { isSynced, stampSlice, type Stamps } from './sync/records'
+import type { SyncMeta } from './sync/engine'
 import { PROGRAMS, TOTAL_WEEKS, metaFor, prescriptionFor, type Exercise, type ProgramId, type RoutineId, type Workout } from './data'
 
 export type ExStatus = 'pending' | 'done' | 'skipped'
@@ -147,6 +148,9 @@ const KEY = 'ironhanna:v1'
 const STAMPS = '_stamps'
 /** whose data it is (their Clerk user id), saved with it — none yet: data from before accounts, or a fresh start */
 const OWNER = '_owner'
+/** where sync keeps its place with the server (sync/engine.ts), next to the data it's about */
+const SYNC = '_sync'
+const noSync = (): SyncMeta => ({ base: {}, cursor: 0 })
 /** where an account's data is set aside on this device while someone else is signed in */
 const asideKey = (userId: string) => `${KEY}:${userId}`
 
@@ -196,16 +200,17 @@ interface Kept {
   data: State
   stamps: Stamps
   owner: string | null
+  sync: SyncMeta
 }
 
 /** saved data as it was written (null: none) */
 function parse(raw: string | null): Kept {
-  const none: Kept = { data: initial, stamps: {}, owner: null }
+  const none: Kept = { data: initial, stamps: {}, owner: null, sync: noSync() }
   if (!raw) return none
   try {
-    const { [STAMPS]: stamps = {}, [OWNER]: owner = null, ...data } = JSON.parse(raw)
+    const { [STAMPS]: stamps = {}, [OWNER]: owner = null, [SYNC]: sync = noSync(), ...data } = JSON.parse(raw)
     // (saved before it had a layout version: version 1)
-    return { data: migrate({ ...initial, ...data, dataVersion: data.dataVersion ?? 1 }), stamps, owner }
+    return { data: migrate({ ...initial, ...data, dataVersion: data.dataVersion ?? 1 }), stamps, owner, sync }
   } catch {
     return none
   }
@@ -226,8 +231,10 @@ let saved: State = loaded.data
 let stamps: Stamps = loaded.stamps
 /** whose data this is: the account it syncs with */
 let owner: string | null = loaded.owner
+/** where sync is with the server, for this owner's data */
+let sync: SyncMeta = loaded.sync
 
-const serialize = () => JSON.stringify({ ...saved, [STAMPS]: stamps, [OWNER]: owner })
+const serialize = () => JSON.stringify({ ...saved, [STAMPS]: stamps, [OWNER]: owner, [SYNC]: sync })
 function persist() {
   try {
     localStorage.setItem(KEY, serialize())
@@ -279,6 +286,7 @@ function route(patch: Partial<State>, depth: number) {
   for (const k of Object.keys(keep)) if (isSynced(k)) stamps = stampSlice(stamps, k, saved[k], next[k], at)
   saved = next
   persist()
+  keptListeners.forEach((l) => l())
 }
 
 export function setState(update: Partial<State> | ((s: State) => Partial<State>)) {
@@ -298,7 +306,8 @@ export function setOwner(userId: string) {
   if (owner === userId) return
   if (owner == null) {
     owner = userId
-    return persist()
+    persist()
+    return listeners.forEach((l) => l())
   }
   try {
     localStorage.setItem(asideKey(owner), serialize())
@@ -313,6 +322,7 @@ export function setOwner(userId: string) {
   }
   saved = back.data
   stamps = back.stamps
+  sync = back.sync
   owner = userId
   drafts = []
   persist()
@@ -320,8 +330,44 @@ export function setOwner(userId: string) {
   listeners.forEach((l) => l())
 }
 
+/** whose data this is (null: nobody's yet) */
+export const getOwner = () => owner
+export const useOwner = () => useSyncExternalStore(subscribe, getOwner)
+
+/* ---------------------------------------------------------------- what sync sees (sync/engine.ts) */
+
+/** told whenever something is kept (not a draft's change, until it's committed) */
+const keptListeners = new Set<() => void>()
+/** what's kept, its stamps and where sync is: what sync works from. `draftsOpen`: a drawer holds a draft */
+export const kept = () => ({ saved, stamps, sync, owner, draftsOpen: drafts.length > 0 })
+export function onKept(l: () => void) {
+  keptListeners.add(l)
+  return () => keptListeners.delete(l)
+}
+/** where sync is with the server, kept with the data */
+export function setSync(next: SyncMeta) {
+  sync = next
+  persist()
+}
+/**
+ * Changes from the server: their records, written as they are, each with the stamp it had there (so they're not
+ * new changes to send back), and where sync now is — one write. Only while no draft is open (sync waits for it).
+ */
+export function applyFromServer(patch: Partial<State>, stamped: Stamps, next: SyncMeta) {
+  if (hasValues(patch)) saved = { ...saved, ...patch }
+  stamps = { ...stamps, ...stamped }
+  sync = next
+  persist()
+  if (!hasValues(patch)) return
+  recompute()
+  listeners.forEach((l) => l())
+}
+
 // e2e (the dev server only): the state as the screen shows it, drafts included — localStorage has only what's kept
-if (import.meta.env.DEV && typeof window !== 'undefined') Object.assign(window, { __ironhanna: { state: () => state } })
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  const w = window as unknown as { __ironhanna?: Record<string, unknown> }
+  w.__ironhanna = { ...w.__ironhanna, state: () => state }
+}
 
 /** the slices of the state a draft can hold */
 export type DraftKey = 'weights' | 'routines' | 'pins' | 'tweaks' | 'custom' | 'session'

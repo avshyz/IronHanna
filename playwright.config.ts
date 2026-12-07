@@ -31,7 +31,9 @@ export default defineConfig({
     url: `http://localhost:${PORT}`,
     reuseExistingServer: true,
     // no Clerk in the suite: a stand-in account, signed in unless a spec says otherwise (src/lib/account.ts)
-    env: { VITE_FAKE_AUTH: '1' },
+    // (and no Convex: a checkout's .env.local may name a dev deployment — sync runs against a fake server, when
+    // a spec switches it on: src/sync/fakeServer.ts)
+    env: { VITE_FAKE_AUTH: '1', VITE_CONVEX_URL: '' },
     timeout: 60_000,
   },
 })
