@@ -112,7 +112,7 @@ export default defineSchema({
 
   /**
    * Protocol 1's single table of records: not read any more (an updated app uploads afresh). Emptied by the cleanup
-   * (prune.ts, run after each deploy); once it's empty in every deployment, this table comes out.
+   * (prune.ts: nightly); once it's empty in every deployment, this table comes out.
    */
   records: defineTable({
     userId: v.id('users'),

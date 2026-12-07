@@ -9,7 +9,8 @@ import { internalAction, internalMutation, type MutationCtx } from './_generated
  * doesn't grow with every deletion. A device whose place is before the latest deletion cleaned up
  * (`users.prunedSeq`) can't hear of it any more: its next pull tells it to download afresh (sync.ts `pull`:
  * `resync`), and it lets go of what the server no longer has (src/sync/engine.ts).
- * Also emptied: protocol 1's `records` (an updated app uploads afresh). The deploy workflow runs it after each deploy.
+ * Also emptied: protocol 1's `records` (an updated app uploads afresh). By hand: `npx convex run prune:run` (the
+ * deploy key can't run internal functions, so the deploy workflow doesn't).
  */
 
 export const PRUNE_AFTER_DAYS = 90
