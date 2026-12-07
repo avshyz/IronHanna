@@ -10,6 +10,7 @@ import { SwipeRow } from '../components/SwipeRow'
 import { actions, useStore, type LogEntry } from '../store'
 import { sfx } from '../lib/sound'
 import { fmtDate, fmtWeight } from '../lib/format'
+import { liftWeight } from '../lib/units'
 import { tf } from '../lib/motion'
 
 export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program: ProgramId; exercise: string }) {
@@ -24,8 +25,10 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
   // all routines: switching path midway shouldn't reset a lift's graph
   const entries = useMemo(() => history.filter((h) => h.ex === exercise), [history, exercise])
   const multiPath = new Set(entries.map((e) => e.program)).size > 1
+  // (kept in kg: shown in your unit)
+  const shown = (e: LogEntry) => (e.weight == null ? null : liftWeight(e.weight, unit))
   const weighted = entries.filter((e) => e.weight != null)
-  const ws = weighted.map((e) => e.weight as number)
+  const ws = weighted.map((e) => shown(e)!)
   const last = ws[ws.length - 1]
   const first = ws[0]
   const best = ws.length ? Math.max(...ws) : null
@@ -71,12 +74,12 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
             <LineChart
               unit={unit}
               points={weighted.map((e) => ({
-                y: e.weight as number,
+                y: shown(e)!,
                 label: fmtDate(e.t),
                 tip: (
                   <>
                     <b>
-                      {fmtWeight(e.weight)} {unit}
+                      {fmtWeight(shown(e))} {unit}
                     </b>{' '}
                     · {fmtDate(e.t)} · W{e.week}{multiPath ? ` · ${routineName(e.program)}` : ''}
                   </>
@@ -108,7 +111,7 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
                   </div>
                 </div>
                 <div className="cell-value num" style={{ color: 'var(--text)' }}>
-                  {e.weight != null ? `${fmtWeight(e.weight)} ${unit}` : '—'}
+                  {e.weight != null ? `${fmtWeight(shown(e))} ${unit}` : '—'}
                 </div>
               </div>
             </SwipeRow>
@@ -122,7 +125,7 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
         onClose={() => setPendingDelete(null)}
         title="Delete this entry?"
         message={`${
-          pendingDelete ? `${prettyName(pendingDelete.ex)} · ${fmtDate(pendingDelete.t)} · ${pendingDelete.weight != null ? `${fmtWeight(pendingDelete.weight)} ${unit}` : 'no weight'}. ` : ''
+          pendingDelete ? `${prettyName(pendingDelete.ex)} · ${fmtDate(pendingDelete.t)} · ${pendingDelete.weight != null ? `${fmtWeight(shown(pendingDelete))} ${unit}` : 'no weight'}. ` : ''
         }This can’t be undone.`}
         confirmLabel="Delete Entry"
         onConfirm={() => {

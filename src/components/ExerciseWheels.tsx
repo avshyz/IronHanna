@@ -6,6 +6,7 @@ import { haptic } from '../lib/haptics'
 import { easeOut } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { actions, useStore, type TweakField } from '../store'
+import { shownWeight } from '../lib/units'
 import { IconCheck, IconConvert, IconPencil, IconUndo } from './Icons'
 import { Btn, MorphText, RollingNumber, useFollowNumber } from './UI'
 import { Wheel } from './Wheel'
@@ -77,7 +78,8 @@ export function ExerciseWheels({
 }) {
   const meta = metaFor(ex.name)
   const hasWeight = meta.weightLabel !== null
-  const current = useStore((s) => s.weights[ex.name])
+  // in your unit (it's kept in kg)
+  const current = useStore((s) => shownWeight(s.weights[ex.name], s.unit))
   const [alt, setAlt] = useState(false)
 
   // what's kept, and — while editing — the draft shown in its place

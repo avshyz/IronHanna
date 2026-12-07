@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { appRecedes, cardOnGrey, centre, drag, expect, firstDone, type Json, liveSession, LOWER_1, noSheet, open, openWorkout, pinFor, ROUTINE, running, saved, savedSession, sessionLog, settled, sheetBox, sheets, shows, step, swipe, tapAbove, tapIn, test, topSheet, toAllWorkouts, user, workoutRow } from './fixtures'
+import { appRecedes, cardOnGrey, centre, drag, expect, firstDone, type Json, liveSession, LOWER_1, noSheet, open, openWorkout, pinFor, ROUTINE, running, saved, savedSession, sessionLog, settingsButton, settled, sheetBox, sheets, shows, step, swipe, tapAbove, tapIn, test, topSheet, toAllWorkouts, user, workoutRow } from './fixtures'
 
 /*
  * The workout drawer (a page sheet): looking at a workout's exercises, editing a routine's workout from Home,
@@ -289,6 +289,50 @@ test.describe('Home: a workout’s drawer', () => {
     await expect(editPill(sheet)).toBeVisible()
     expect((await saved(page)).tweaks).toEqual({ [pinFor('BACK SQUAT')]: { sets: { plan: 3, value: 4 } } })
     expect((await saved(page)).weights).toEqual({ 'BACK SQUAT': 5 })
+  })
+
+  test('a weight set in pounds is kept in kg, and comes back as the same pounds; in kilograms it shows at the nearest plate', async ({ page }) => {
+    await open(page, user({ unit: 'lb' }))
+    const numbers = async () => {
+      const sheet = await openExercises(page, 'Lower Body #1')
+      await startEditing(sheet)
+      await rowAction(sheet, 'Back Squat', 'Change sets, reps and rest of Back Squat')
+      return { sheet, tweakSheet: sheetWith(page, 'Kept for every Lower Body #1.') }
+    }
+    /** close what's open (the numbers, then the drawer), and switch the unit in Settings */
+    const unit = async (name: 'Kilograms' | 'Pounds', open: { sheet: Locator; tweakSheet?: Locator }) => {
+      if (open.tweakSheet) {
+        await tapIn(open.tweakSheet, 'Cancel')
+        await expect(open.tweakSheet).toHaveCount(0)
+        await cancelPill(open.sheet).click()
+      }
+      await expect(editPill(open.sheet)).toBeVisible()
+      await settled(open.sheet)
+      await page.keyboard.press('Escape')
+      await noSheet(page)
+      await settingsButton(page).click()
+      await tapIn(topSheet(page), name)
+      await expect(topSheet(page).getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true')
+      await page.keyboard.press('Escape')
+      await noSheet(page)
+    }
+
+    const { sheet, tweakSheet } = await numbers()
+    await step(tweakSheet, 'Weight', 2)
+    await shows(tweakSheet, 'Weight', '10 lb')
+    await tapIn(tweakSheet, 'Done')
+    await expect(tweakSheet).toHaveCount(0)
+    await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(editPill(sheet)).toBeVisible()
+    // 10 lb, in kg, unrounded
+    expect((await saved(page)).weights['BACK SQUAT']).toBeCloseTo(4.5359, 4)
+
+    await unit('Kilograms', { sheet })
+    const inKg = await numbers()
+    await shows(inKg.tweakSheet, 'Weight', '5 kg')
+    await unit('Pounds', inKg)
+    await shows((await numbers()).tweakSheet, 'Weight', '10 lb')
+    expect((await saved(page)).weights['BACK SQUAT']).toBeCloseTo(4.5359, 4)
   })
 
   test('the numbers drawer is a draft: Cancel, or closing it without Done, keeps nothing; a changed number’s label puts it back', async ({ page }) => {

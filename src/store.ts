@@ -1,4 +1,5 @@
 import { useRef, useSyncExternalStore } from 'react'
+import { toKg } from './lib/units'
 import { PROGRAMS, TOTAL_WEEKS, metaFor, prescriptionFor, type Exercise, type ProgramId, type RoutineId, type Workout } from './data'
 
 export type ExStatus = 'pending' | 'done' | 'skipped'
@@ -39,6 +40,7 @@ export interface LogEntry {
   week: number
   day: number
   ex: string
+  /** kg (null: none) */
   weight: number | null
   sets: number
   reps: number
@@ -54,12 +56,14 @@ export interface SessionLog {
   done: number
   skipped: number
   sets: number
+  /** kg lifted (weight × reps × sets) */
   volume: number
   durationSec: number
   /** new heaviest weights hit this session */
   prs?: PR[]
 }
 
+/** kg */
 export interface PR {
   ex: string
   weight: number
@@ -67,6 +71,8 @@ export interface PR {
 }
 
 export interface State {
+  /** how the saved data is laid out (see `migrate`): 2 — every weight in kg */
+  dataVersion?: number
   /** onboarding is done (a path, or none, and a weekly goal picked). Saved data from before it was kept: set up
    *  once it has a path and a week (see `migrate`) */
   onboarded?: boolean
@@ -75,10 +81,12 @@ export interface State {
   program: ProgramId | null
   /** the program week you're on (with no path: the week whose workouts All workouts shows) */
   week: number | null
+  /** how weights are shown — they're kept in kg (lib/units.ts) */
   unit: Unit
   sound: boolean
   /** opt-in (Settings): the screen stays on while the workout screen is open, so the rest timer can run and beep */
   keepAwake?: boolean
+  /** each exercise's working weight, in kg */
   weights: Record<string, number>
   /** completed[program][week] = day indexes */
   completed: Partial<Record<ProgramId, Record<number, number[]>>>
@@ -135,7 +143,11 @@ export interface RoutineEdit {
 
 const KEY = 'ironhanna:v1'
 
+/** the saved data's layout now (State.dataVersion) */
+const DATA_VERSION = 2
+
 const initial: State = {
+  dataVersion: DATA_VERSION,
   program: null,
   week: null,
   unit: 'kg',
@@ -156,15 +168,30 @@ const initial: State = {
  * the path's days whenever they hadn't set one — becomes their own, so it stays put when the path changes.
  */
 function migrate(s: State): State {
-  if (s.onboarded != null || s.program == null || s.week == null) return s
-  return { ...s, onboarded: true, weeklyGoal: s.weeklyGoal ?? pathDays(s.program) }
+  if (s.onboarded == null && s.program != null && s.week != null) s = { ...s, onboarded: true, weeklyGoal: s.weeklyGoal ?? pathDays(s.program) }
+  // version 1 kept weights in the unit you'd picked (switching converted them all): in pounds, they become kg, once
+  if ((s.dataVersion ?? 1) < 2) s = { ...(s.unit === 'lb' ? weightsToKg(s) : s), dataVersion: 2 }
+  return s
+}
+
+/** every weight kept in pounds, in kg */
+function weightsToKg(s: State): State {
+  const kg = (lb: number) => toKg(lb, 'lb')
+  return {
+    ...s,
+    weights: Object.fromEntries(Object.entries(s.weights).map(([k, w]) => [k, kg(w)])),
+    history: s.history.map((h) => (h.weight == null ? h : { ...h, weight: kg(h.weight) })),
+    sessions: s.sessions.map((x) => ({ ...x, volume: Math.round(kg(x.volume)), ...(x.prs && { prs: x.prs.map((p) => ({ ...p, weight: kg(p.weight), prev: kg(p.prev) })) }) })),
+  }
 }
 
 function load(): State {
   try {
     const raw = localStorage.getItem(KEY)
     if (!raw) return initial
-    return migrate({ ...initial, ...JSON.parse(raw) })
+    const data = JSON.parse(raw)
+    // (saved before it had a layout version: version 1)
+    return migrate({ ...initial, ...data, dataVersion: data.dataVersion ?? 1 })
   } catch {
     return initial
   }
@@ -503,20 +530,13 @@ export const actions = {
       return { tweaks: putKey(s.tweaks, key, Object.keys(t).length ? t : undefined) }
     })
   },
+  /** an exercise's working weight, as set on screen (in your unit): kept in kg, unrounded */
   setWeight(name: string, w: number) {
-    setState((s) => ({ weights: { ...s.weights, [name]: Math.max(0, Math.round(w * 100) / 100) } }))
+    setState((s) => ({ weights: { ...s.weights, [name]: toKg(Math.max(0, w), s.unit) } }))
   },
+  /** how weights are shown: nothing kept changes (they're in kg) */
   setUnit(unit: Unit) {
-    setState((s) => {
-      if (s.unit === unit) return {}
-      const f = unit === 'lb' ? 2.20462 : 1 / 2.20462
-      const step = unit === 'lb' ? 5 : 2.5
-      const conv = (w: number) => Math.round((w * f) / step) * step
-      const weights = Object.fromEntries(Object.entries(s.weights).map(([k, v]) => [k, conv(v)]))
-      const history = s.history.map((h) => (h.weight == null ? h : { ...h, weight: Math.round(h.weight * f * 10) / 10 }))
-      const sessions = s.sessions.map((x) => ({ ...x, volume: Math.round(x.volume * f) }))
-      return { unit, weights, history, sessions }
-    })
+    setState({ unit })
   },
 
   /** starts a workout from any routine (your path stays as chosen) */

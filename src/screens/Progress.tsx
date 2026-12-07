@@ -12,6 +12,7 @@ import { Segmented } from './Home'
 import { getState, lastProgram, pathDays, pinKey, plannedWorkout, programWorkout, useStore, weekDoneCount, type SessionLog } from '../store'
 import { easeOut, moveUI, tf } from '../lib/motion'
 import { fmtDate, fmtDuration, fmtWeight } from '../lib/format'
+import { liftWeight } from '../lib/units'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
 
@@ -56,7 +57,8 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
   const groups = useMemo(() => {
     const row = (name: string) => {
       const entries = history.filter((h) => h.ex === name)
-      const ws = entries.filter((e) => e.weight != null).map((e) => e.weight as number)
+      // (kept in kg: shown in your unit)
+      const ws = entries.filter((e) => e.weight != null).map((e) => liftWeight(e.weight!, unit))
       return { name, entries, ws, last: ws[ws.length - 1], first: ws[0] }
     }
     // this week's workouts on your path — with none, the workouts you built
@@ -74,7 +76,7 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
     history.forEach((h) => !inWorkouts.has(h.ex) && !misc.includes(h.ex) && misc.push(h.ex))
     if (misc.length) list.push({ id: 'Misc', rows: misc.map(row) })
     return list
-  }, [history, path, currentWeek, pins, routines, custom])
+  }, [history, path, currentWeek, pins, routines, custom, unit])
   const active = groups.find((g) => g.id === group) ?? groups[0]
   const logged = active ? active.rows.filter((r) => r.entries.length) : []
   const unlogged = active ? active.rows.filter((r) => !r.entries.length) : []

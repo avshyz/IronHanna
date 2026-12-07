@@ -6,6 +6,7 @@ import { Btn, Confetti, Screen } from '../components/UI'
 import { StreakSplash } from '../components/StreakSplash'
 import { programWorkout, useStore, weeklyGoal, type SessionLog } from '../store'
 import { fmtWeight } from '../lib/format'
+import { liftWeight } from '../lib/units'
 import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
@@ -177,7 +178,7 @@ export function Finish({
               <div key={p.ex} style={{ fontSize: 16 }}>
                 {prettyName(p.ex)} —{' '}
                 <strong className="rounded" style={{ color: '#ffd60a' }}>
-                  {fmtWeight(p.weight)}
+                  {fmtWeight(liftWeight(p.weight, unit))}
                   {unit}!
                 </strong>
               </div>

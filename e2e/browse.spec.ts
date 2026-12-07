@@ -474,7 +474,7 @@ test.describe('settings', () => {
     await expect(page.getByRole('img', { name: '0 of 4 workouts this calendar week' })).toBeVisible()
   })
 
-  test('kg ⇄ lb converts saved weights and logged lifts', async ({ page }) => {
+  test('kg ⇄ lb changes only what’s shown: weights are kept in kg', async ({ page }) => {
     const sheet = await openSettings(
       page,
       user({
@@ -488,12 +488,12 @@ test.describe('settings', () => {
     await expect(sheet.getByRole('button', { name: 'Pounds' })).toHaveAttribute('aria-pressed', 'true')
     let s = await saved(page)
     expect(s.unit).toBe('lb')
-    // weights round to the nearest 5 lb, logged lifts to a tenth
-    expect(s.weights).toEqual({ 'BACK SQUAT': 220, 'LEG EXTENSION': 95 })
-    expect(s.history[0].weight).toBe(220.5)
-    expect(s.sessions[0].volume).toBe(11023)
+    // nothing kept changes
+    expect(s.weights).toEqual({ 'BACK SQUAT': 100, 'LEG EXTENSION': 42.5 })
+    expect(s.history[0].weight).toBe(100)
+    expect(s.sessions[0].volume).toBe(5000)
 
-    // Progress shows pounds
+    // Progress shows pounds, to a tenth
     await page.keyboard.press('Escape')
     await noSheet(page)
     await toProgress(page)
@@ -502,7 +502,7 @@ test.describe('settings', () => {
     await headerBack(page, 'Back').click()
     await atHome(page)
 
-    // and back: weights round to the nearest 2.5 kg
+    // and back: kilograms, exactly as before
     await settingsButton(page).click()
     await tapIn(topSheet(page), 'Kilograms')
     await expect(topSheet(page).getByRole('button', { name: 'Kilograms' })).toHaveAttribute('aria-pressed', 'true')
@@ -510,6 +510,35 @@ test.describe('settings', () => {
     expect(s.unit).toBe('kg')
     expect(s.weights).toEqual({ 'BACK SQUAT': 100, 'LEG EXTENSION': 42.5 })
     expect(s.history[0].weight).toBe(100)
+  })
+
+  test('saved data from before, in pounds: its weights become kg once, and still show as the same pounds', async ({ page }) => {
+    const sheet = await openSettings(
+      page,
+      user({
+        unit: 'lb',
+        weights: { 'BACK SQUAT': 225 },
+        sessions: [sessionLog('upperlower', 1, 0, MON + 10 * HOUR, { volume: 5400, prs: [{ ex: 'BACK SQUAT', weight: 225, prev: 215 }] })],
+        completed: { upperlower: { 1: [0] } },
+        history: [lift('BACK SQUAT', MON + 10 * HOUR, 225)],
+      }),
+    )
+    // the first thing kept writes the data in its new layout
+    await sheet.getByRole('switch', { name: 'Sound effects' }).click()
+    const s = await saved(page)
+    expect(s.dataVersion).toBe(2)
+    expect(s.weights['BACK SQUAT']).toBeCloseTo(102.0583, 4)
+    expect(s.history[0].weight).toBeCloseTo(102.0583, 4)
+    expect(s.sessions[0].volume).toBe(2449)
+    expect(s.sessions[0].prs[0].weight).toBeCloseTo(102.0583, 4)
+    expect(s.sessions[0].prs[0].prev).toBeCloseTo(97.5224, 4)
+
+    // shown in pounds as it was — and a reload doesn't convert it again
+    await page.reload()
+    expect((await saved(page)).weights['BACK SQUAT']).toBeCloseTo(102.0583, 4)
+    await toProgress(page)
+    await page.getByRole('button', { name: 'Exercises', exact: true }).click()
+    await expect(page.getByRole('button', { name: /^Back Squat/ })).toContainText('225 lb')
   })
 
   test('the sound switch turns sound effects on and off', async ({ page }) => {

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { metaFor, prettyName, type Exercise } from '../data'
 import { actions, useStore, type TweakField } from '../store'
+import { shownWeight } from '../lib/units'
 import { StatWheels, useStillWheels, WeightWheel, type Numbers } from './ExerciseWheels'
 import { AppSheet } from './SilkSheet'
 import { Btn } from './UI'
@@ -37,7 +38,8 @@ export function ExerciseTweakSheet({
   /** keep a changed weight (Done); by default it's simply the exercise's weight from now on */
   onWeight?: (name: string, weight: number) => void
 }) {
-  const current = useStore((s) => (ex ? s.weights[ex.name] : undefined))
+  // in your unit (it's kept in kg)
+  const current = useStore((s) => (ex ? shownWeight(s.weights[ex.name], s.unit) : undefined))
   const now = numbersOf(ex, current)
   const [draft, setDraft] = useState(now)
   // a fresh draft every time it opens (set while rendering, so the first frame already shows it)

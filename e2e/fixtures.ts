@@ -53,6 +53,8 @@ type SessionLog = {
 }
 /** everything the app saves */
 type Saved = {
+  /** the data's layout: 2 — every weight in kg (missing: an older save, in the unit it had) */
+  dataVersion?: number
   /** onboarding is done (older saves with a path and a week count as done) */
   onboarded?: boolean
   program: string | null

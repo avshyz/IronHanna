@@ -95,14 +95,14 @@ Ids: new records get their id where they're made; existing ones get **determinis
 4. **Exercise ids are frozen**: today's names (`'BACK SQUAT'`) stay the ids forever. If the catalog ever renames one, it gets a display `label` in `data/index.ts`, and an `ALIASES` map sends an old id to its new one, so history, weights and pins from before still join up.
 5. A log whose workout or exercise is unknown on this device (made by a newer app version) still shows, as "Your workout" / its id, and is never dropped.
 
-## Units (Decided 2): stored in kg, shown in the setting's unit
+## Units (Decided 2): stored in kg, shown in the setting's unit (step 2a: built)
 
-- **Every weight is stored in kg and never rewritten**: a lift's `weightKg`, a session's `volumeKg`, a working weight's `weightsKg[exercise]`. The new names make the unit impossible to miss (a lift's `unit` is already taken: reps ⇄ sec).
-- **Saving**: the wheels, steppers and fields work in the unit on screen. When a weight is saved in lb, it's converted to kg behind the scenes (`kg = lb × 0.45359237`, the exact definition) and stored **unrounded**. Rounding happens only on screen, so 225 lb is stored as 102.0582 kg and still shows 225 lb, however often the unit is switched.
-- **Showing**: `unit` becomes a display setting, synced. Switching converts on screen and writes nothing. Lifts and volume show 1 decimal; working weights show at the setting's plate step (2.5 kg / 5 lb), as now. A wheel that shows a rounded value saves nothing unless you change it, so switching back and forth can't creep.
-- One pair of helpers, `toKg(value, unit)` and `fromKg(kg, unit)`, in `lib/format.ts`; every read and write of a weight goes through them.
-- Graphs, PRs and volume work in kg and convert at the end.
-- **Migration**: today everything is in the current `unit` (`setUnit` converts it all). If that's lb, every lift, volume and working weight is converted to kg once; if it's kg, the numbers stay as they are. `setUnit` stops touching data.
+- **Every weight is kept in kg and never rewritten**: a working weight (`weights[exercise]`), a lift's `weight`, a session's `volume` and its PRs. The field names stay; their docs say kg. `dataVersion: 2` in the saved data marks the layout.
+- **Saving**: the wheels work in the unit on screen; `setWeight` converts to kg (`toKg`, `kg = lb × 0.45359237`) and keeps it **unrounded**, so 225 lb is kept as 102.0583 kg and still shows 225 lb.
+- **Showing** (`src/lib/units.ts`): a working weight shows exactly as set when it was set in your unit, otherwise at the nearest plate step, 2.5 kg / 5 lb (`shownWeight`); a logged weight to a tenth (`liftWeight`). A wheel that shows a rounded value saves nothing unless you change it, so switching back and forth can't creep.
+- `unit` is a display setting: `setUnit` changes nothing else.
+- PRs, volume and graphs work in kg; Progress, an exercise's page and Finish convert at the end.
+- **Migration** (`migrate` in `store.ts`): data without `dataVersion` is version 1, in the unit it had. If that was lb, every working weight, lift, volume and PR is converted to kg once; either way it becomes version 2. It's written the next time anything is kept; until then each launch converts the old data the same way again, so nothing is converted twice.
 
 ## Server (Convex)
 
@@ -166,7 +166,7 @@ One element, `SyncPill`, **next to the logo** on Home's title row (Decided 6): l
 ## Steps (each one a PR that works on its own)
 
 1. **Draft layer** (built): `beginDraft` / `commit` / `discard`, the drawers moved onto it, the `restore*` actions removed. Useful on its own (rule 2 gets stricter); no sync yet.
-2. **Local model v2, no network**: ids, `updatedAt`, tombstones, weights in kg (`toKg` / `fromKg`), `logTitle`, `completed` derived; migration from v1. The app behaves as before, except that switching units no longer rewrites anything.
+2. **Local model v2, no network**: (a, built) weights in kg, `dataVersion` and the migration; (b) ids, `updatedAt`, tombstones, `completed` derived. The app behaves as before, except that switching units no longer rewrites anything.
 3. **Per-user local data**: `last-user`, the v1 claim, sign-out clearing.
 4. **Convex backend**: schema, auth, `head` / `pull` / `push`, deploy in CI.
 5. **Sync engine**: base / diff / push / pull, a running workout's lifts held back, fake transport, merge tests.
