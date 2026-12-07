@@ -10,6 +10,8 @@ import type { ServerChange, Transport } from './engine'
 export const FAKE_SYNC_KEY = 'ironhanna:e2e-sync'
 export const FAKE_SERVER_KEY = 'ironhanna:e2e-server'
 export const FAKE_SERVER_DOWN_KEY = 'ironhanna:e2e-server-down'
+/** e2e: how long each call takes, in ms (a slow network) */
+export const FAKE_SERVER_DELAY_KEY = 'ironhanna:e2e-server-delay'
 
 type Row = { value?: unknown; updatedAt: number; deleted: boolean; seq: number }
 type Db = Record<string, { seq: number; records: Record<string, Row> }>
@@ -20,8 +22,8 @@ export function fakeTransport(user: string): Transport {
   const read = (): Db => JSON.parse(localStorage.getItem(FAKE_SERVER_KEY) ?? '{}')
   const reachable = () => navigator.onLine && localStorage.getItem(FAKE_SERVER_DOWN_KEY) !== '1'
   const call = async <T>(answer: () => T) => {
-    // (a network's worth of waiting, so a spec can see the syncing)
-    await new Promise((r) => setTimeout(r, 150))
+    // (a network's worth of waiting, so a spec can see the syncing — or a slow one's)
+    await new Promise((r) => setTimeout(r, Number(localStorage.getItem(FAKE_SERVER_DELAY_KEY) ?? 150)))
     if (!reachable()) throw new Error('offline')
     return answer()
   }

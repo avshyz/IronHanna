@@ -17,6 +17,7 @@ import { Progress, type ProgressTab } from './screens/Progress'
 import { ExerciseProgress } from './screens/ExerciseProgress'
 import { SignInScreen, SsoCallback } from './screens/SignIn'
 import { ssoAtBoot, useAccount, useNeedsSignIn, useSsoPending } from './lib/account'
+import { useWaitForFirstSync } from './sync/run'
 import { SPIN_TURN_MS } from './components/Brand'
 
 export type Route =
@@ -101,6 +102,10 @@ export default function App() {
     return () => clearTimeout(t)
   }, [spunOnce])
 
+  // a phone with nothing on it: the logo keeps turning until the first sync has brought the person's data down
+  // (sync/run.ts) — then their welcome and Home, or onboarding for someone new
+  const firstSync = useWaitForFirstSync(!configured)
+
   // signing in, finishing onboarding and the welcome's intro each swap whole screens: a fade, with the brand
   // carried across (not a slide)
   const [was, setWas] = useState({ configured, needsSignIn })
@@ -112,7 +117,8 @@ export default function App() {
       // (the sign-in screen's brand just fades: the logo starts again in the middle)
       setTrans({ dir: 1, modal: false, fade: true, brandStays: true })
     } else if (needsSignIn || configured) {
-      if (configured) setArriving(false)
+      // (set up by the first sync, while the logo turns: the welcome plays, then Home; set up by onboarding: Home)
+      if (configured && !firstSync) setArriving(false)
       setTrans({ dir: 1, modal: false, fade: true })
     }
   }
@@ -120,7 +126,7 @@ export default function App() {
     setTrans({ dir: 1, modal: false, fade: true })
     setArriving(false)
   }, [])
-  const settling = arriving && (!accountReady || !spunOnce)
+  const settling = arriving && (!accountReady || !spunOnce || firstSync)
 
   const nav: Nav = { go, replace, back, home }
   const route: Route | { name: 'signin' } = needsSignIn

@@ -127,3 +127,57 @@ test.describe('sync', () => {
     await expect.poll(async () => (await saved(page)).pins).toEqual({ 'upperlower|0|BACK SQUAT': 'HACK SQUAT' })
   })
 })
+
+/* ---------------------------------------------------------------- a new phone (step 6) */
+
+/** start signed out, with nothing on the phone (once per test) */
+const signedOutFresh = (page: Page) =>
+  page.addInitScript(() => {
+    if (sessionStorage.getItem('e2e-signed-out')) return
+    localStorage.setItem('ironhanna:e2e-auth', 'out')
+    sessionStorage.setItem('e2e-signed-out', '1')
+  })
+const now = Date.now()
+/** what a set-up person's data looks like on the server */
+const setUp: Record<string, Row> = {
+  'profile:onboarded': { value: true, updatedAt: now, deleted: false, seq: 1 },
+  'profile:program': { value: 'upperlower', updatedAt: now, deleted: false, seq: 2 },
+  'profile:week': { value: 1, updatedAt: now, deleted: false, seq: 3 },
+  'profile:weeklyGoal': { value: 4, updatedAt: now, deleted: false, seq: 4 },
+  'custom:7': { value: { title: 'Arms Day', exercises: ['EZ BAR CURL'] }, updatedAt: now, deleted: false, seq: 5 },
+}
+
+test.describe('signing in on a new phone', () => {
+  test('the logo keeps turning until your data has come down — then Home, with it, not onboarding', async ({ page }) => {
+    await signedOutFresh(page)
+    await withSync(page, setUp)
+    // a slow network: the data takes a while
+    await page.addInitScript(() => localStorage.setItem('ironhanna:e2e-server-delay', '1200'))
+    await open(page, null)
+    await page.getByRole('button', { name: 'Sign in (test)' }).click()
+    // well past the logo's one turn (900ms), it's still turning: waiting for the data, not off into onboarding
+    await page.waitForTimeout(1800)
+    await expect(page.locator('.logo-spin')).toHaveCount(1)
+    await expect(page.getByText('0/4')).toBeVisible({ timeout: 15_000 })
+    await expect(workoutRow(page, 'Arms Day')).toBeVisible()
+    expect(await saved(page)).toMatchObject({ onboarded: true, program: 'upperlower', weeklyGoal: 4, _owner: USER })
+  })
+
+  test('someone new — nothing on the server: onboarding', async ({ page }) => {
+    await signedOutFresh(page)
+    await withSync(page)
+    await open(page, null)
+    await page.getByRole('button', { name: 'Sign in (test)' }).click()
+    await expect(page.getByRole('heading', { name: 'Choose your path' })).toBeVisible({ timeout: 10_000 })
+  })
+
+  test('the server can’t be reached: onboarding rather than waiting', async ({ page }) => {
+    await signedOutFresh(page)
+    await withSync(page, setUp)
+    await page.addInitScript(() => localStorage.setItem('ironhanna:e2e-server-down', '1'))
+    await open(page, null)
+    await page.getByRole('button', { name: 'Sign in (test)' }).click()
+    await expect(page.getByRole('heading', { name: 'Choose your path' })).toBeVisible({ timeout: 10_000 })
+  })
+})
+

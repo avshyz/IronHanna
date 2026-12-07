@@ -1,6 +1,6 @@
 # Plan: sync each user's data to Convex (offline-first)
 
-Branch: `claude/charming-brahmagupta-45e6fa`. **Status: steps 1–5 built (step 4's functions on your dev deployment; step 5 not yet tried against it); revalidated against main with Convex wired in (Dec 7). Open questions answered (see Decided).** Accounts are Clerk's (`src/lib/account.ts`); the data moves to Convex, per Clerk user. The app must keep working with no signal (a gym), and must say when it's offline, when it's syncing, and when a sync went through.
+Branch: `claude/charming-brahmagupta-45e6fa`. **Status: steps 1–6 built (step 4's functions on your dev deployment; step 5 not yet tried against it); revalidated against main with Convex wired in (Dec 7). Open questions answered (see Decided).** Accounts are Clerk's (`src/lib/account.ts`); the data moves to Convex, per Clerk user. The app must keep working with no signal (a gym), and must say when it's offline, when it's syncing, and when a sync went through.
 
 ## Decided
 
@@ -143,7 +143,7 @@ Whenever the saved data changes, the records that changed get a stamp — `{ at 
 
 - **Whose data (step 3: built)**: the data stays where it is (`ironhanna:v1`) and records its owner, `_owner` (the Clerk user id), in the same write. A launch with no signal shows the owner's data, whoever Clerk can't confirm yet: no separate "last user" key is needed. The account hands its `userId` to the store (`setOwner`, from `App`); the e2e stand-in is `user_test` (`ironhanna:e2e-user` to be someone else). Sync's base and cursor (step 5) will be saved with it, so they follow the owner too.
 - **Existing users** (data from before accounts) (built): the first account that signs in on the device claims the data with no owner, and later uploads it.
-- **New device**: after sign-in, the logo keeps spinning (App's `arriving` / `settling`) until the first pull has landed, then Home, or onboarding if the server has nothing. Otherwise someone with data gets onboarding.
+- **New device** (step 6: built): a phone with nothing on it (not set up) waits for its first sync after sign-in — the logo keeps turning (App's `settling`, `useWaitForFirstSync` in `sync/run.ts`) — then the welcome and Home with the person's data, or onboarding if the server has nothing. It stops waiting as soon as the server can't be reached, or after 8s; anything that comes down later still arrives.
 - **Both sides have data** (two phones used before accounts): history is merged (union); for settings, the server's value wins where both have one.
 - **Sign out (Decided 5)** (comes with sync, steps 5 and 7: until then there's no "synced", so signing out keeps the data, as today): Sign Out first pushes whatever is waiting. Online and synced: the user's local copy (store, base, cursor) is cleared, then the sign-in screen. Changes still waiting (offline, or the push failed): a confirm sheet first, "3 changes haven't synced. Sign out and lose them?", with Stay signed in as the safe choice. A workout in progress is one of those changes: signing out drops it.
 - **Another account signs in on the device** (built): it gets its own data — a fresh start (onboarding), or its own from an earlier time on this phone. The previous person's is set aside under `ironhanna:v1:<their id>`, whatever it holds, and comes back when they sign in again. Nothing is merged, nothing is lost; open drafts (theirs) are dropped.
@@ -187,7 +187,7 @@ One element, `SyncPill`, **next to the logo** on Home's title row (Decided 6): l
 3. **Each account's data on the device** (built): the owner recorded with the data, the claim, another account's data set aside. (Sign-out clearing comes with sync.)
 4. **Convex backend** (built; not yet pushed to a deployment): schema, `caller`, `head` / `pull` / `push`, the shared protocol, `convex/tsconfig.json`, convex-test tests. (The client wiring, Clerk auth config and deploy workflow were already on main.)
 5. **Sync engine** (built): `src/sync/engine.ts` (what's waiting, push, pull, merge, retries, status), `records.ts`'s `applyRecords` (a record back into the store), the store's side (`kept`, `onKept`, `applyFromServer`, `_sync`), `sync/run.ts` (one engine while the signed-in person owns the data; `useSyncStatus` for step 7), two transports — Convex (`convexTransport.ts`: calls only while connected, 20s timeout; started by `ConvexSync` in `lib/convex.tsx` once Convex has the token) and the e2e fake server (`fakeServer.ts`, switched on per spec, `VITE_CONVEX_URL: ''` in the e2e dev server). Tests: the engine in Node (two phones, one server), and in the app (up, down, offline, server down across a reload, drafts holding back).
-6. **First sync**: upload for existing users, download-before-Home for new devices.
+6. **First sync** (built): existing users' data goes up on their first sync (it's all waiting: step 5); a new device downloads before Home.
 7. **Sync status**: `SyncPill` by the logo, the Settings line, the sign-out confirm, accel rows.
 
 ## Risks / spikes
