@@ -145,6 +145,10 @@ export interface RoutineEdit {
 const KEY = 'ironhanna:v1'
 /** where the records' change stamps are saved, next to the data, in the same write (they're not part of State) */
 const STAMPS = '_stamps'
+/** whose data it is (their Clerk user id), saved with it — none yet: data from before accounts, or a fresh start */
+const OWNER = '_owner'
+/** where an account's data is set aside on this device while someone else is signed in */
+const asideKey = (userId: string) => `${KEY}:${userId}`
 
 /** the saved data's layout now (State.dataVersion) */
 const DATA_VERSION = 2
@@ -188,23 +192,49 @@ function weightsToKg(s: State): State {
   }
 }
 
-function load(): { data: State; stamps: Stamps } {
+interface Kept {
+  data: State
+  stamps: Stamps
+  owner: string | null
+}
+
+/** saved data as it was written (null: none) */
+function parse(raw: string | null): Kept {
+  const none: Kept = { data: initial, stamps: {}, owner: null }
+  if (!raw) return none
   try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return { data: initial, stamps: {} }
-    const { [STAMPS]: stamps = {}, ...data } = JSON.parse(raw)
+    const { [STAMPS]: stamps = {}, [OWNER]: owner = null, ...data } = JSON.parse(raw)
     // (saved before it had a layout version: version 1)
-    return { data: migrate({ ...initial, ...data, dataVersion: data.dataVersion ?? 1 }), stamps }
+    return { data: migrate({ ...initial, ...data, dataVersion: data.dataVersion ?? 1 }), stamps, owner }
   } catch {
-    return { data: initial, stamps: {} }
+    return none
   }
 }
 
-const loaded = load()
+function read(key: string) {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+const loaded = parse(read(KEY))
 /** what's kept: saved to the phone (and, later, synced) */
 let saved: State = loaded.data
 /** when each synced record last changed, and whether it's gone (sync/records.ts): what sync settles versions by */
 let stamps: Stamps = loaded.stamps
+/** whose data this is: the account it syncs with */
+let owner: string | null = loaded.owner
+
+const serialize = () => JSON.stringify({ ...saved, [STAMPS]: stamps, [OWNER]: owner })
+function persist() {
+  try {
+    localStorage.setItem(KEY, serialize())
+  } catch {
+    /* storage full or blocked — keep in memory */
+  }
+}
 /**
  * Drafts (CLAUDE.md rule 2): a drawer's changes that aren't kept yet. Each is a layer over the saved state, for
  * the slices it was begun with; a write to one of those goes into the draft instead. Drafts live in memory only:
@@ -248,16 +278,44 @@ function route(patch: Partial<State>, depth: number) {
   const at = Date.now()
   for (const k of Object.keys(keep)) if (isSynced(k)) stamps = stampSlice(stamps, k, saved[k], next[k], at)
   saved = next
-  try {
-    localStorage.setItem(KEY, JSON.stringify({ ...saved, [STAMPS]: stamps }))
-  } catch {
-    /* storage full or blocked — keep in memory */
-  }
+  persist()
 }
 
 export function setState(update: Partial<State> | ((s: State) => Partial<State>)) {
   const patch = typeof update === 'function' ? update(state) : update
   route(patch, drafts.length)
+  recompute()
+  listeners.forEach((l) => l())
+}
+
+/**
+ * Someone is signed in: the data shown is theirs. Data with no owner yet (from before accounts, or a fresh start)
+ * becomes theirs. Another account's data is set aside on the device (whatever it is — kept or not yet synced —
+ * nothing of it is merged into theirs, or lost), and theirs comes back if it was set aside here before; otherwise
+ * they start afresh (onboarding). Open drafts were the other person's: they're dropped.
+ */
+export function setOwner(userId: string) {
+  if (owner === userId) return
+  if (owner == null) {
+    owner = userId
+    return persist()
+  }
+  try {
+    localStorage.setItem(asideKey(owner), serialize())
+  } catch {
+    /* storage full or blocked: the other account's data stays in KEY until it's written over */
+  }
+  const back = parse(read(asideKey(userId)))
+  try {
+    localStorage.removeItem(asideKey(userId))
+  } catch {
+    /* nothing to tidy */
+  }
+  saved = back.data
+  stamps = back.stamps
+  owner = userId
+  drafts = []
+  persist()
   recompute()
   listeners.forEach((l) => l())
 }

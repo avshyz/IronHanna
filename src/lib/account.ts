@@ -19,6 +19,8 @@ export interface Account {
   status: AccountStatus
   /** signed in, and the user's details have arrived */
   ready: boolean
+  /** who's signed in (Clerk's user id): whose data the device shows (store.ts `setOwner`) */
+  userId: string | null
   email: string | null
   signOut: () => Promise<void>
 }
@@ -44,7 +46,7 @@ const remember = (signedIn: boolean) => {
 }
 
 function useClerkAccount(): Account {
-  const { isLoaded, isSignedIn } = useAuth()
+  const { isLoaded, isSignedIn, userId } = useAuth()
   const { user } = useUser()
   const clerk = useClerk()
   useEffect(() => {
@@ -56,18 +58,23 @@ function useClerkAccount(): Account {
   return {
     status: !isLoaded ? 'loading' : isSignedIn ? 'signed-in' : 'signed-out',
     ready: !!isSignedIn && !!user,
+    userId: isSignedIn ? (userId ?? null) : null,
     email: user?.primaryEmailAddress?.emailAddress ?? null,
     signOut: () => clerk.signOut(),
   }
 }
 
 // ---- e2e: a stand-in account kept in localStorage ----
+/** e2e: who the stand-in account is (a spec can sign in as someone else) */
+export const FAKE_USER_KEY = 'ironhanna:e2e-user'
+const FAKE_USER = 'user_test'
 const fakeListeners = new Set<() => void>()
+/** the stand-in account's user id, or null signed out */
 const readFake = () => {
   try {
-    return localStorage.getItem(FAKE_KEY) !== 'out'
+    return localStorage.getItem(FAKE_KEY) === 'out' ? null : (localStorage.getItem(FAKE_USER_KEY) ?? FAKE_USER)
   } catch {
-    return true
+    return FAKE_USER
   }
 }
 export function setFakeSignedIn(signedIn: boolean) {
@@ -90,16 +97,18 @@ export function fakeSsoCallback() {
   }
 }
 function useFakeAccount(): Account {
-  const signedIn = useSyncExternalStore(
+  const userId = useSyncExternalStore(
     (l) => {
       fakeListeners.add(l)
       return () => fakeListeners.delete(l)
     },
     readFake,
   )
+  const signedIn = userId != null
   return {
     status: signedIn ? 'signed-in' : 'signed-out',
     ready: signedIn,
+    userId,
     email: signedIn ? 'test@example.com' : null,
     signOut: async () => setFakeSignedIn(false),
   }

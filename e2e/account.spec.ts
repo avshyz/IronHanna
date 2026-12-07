@@ -7,6 +7,8 @@ import { expect, open, saved, screenSettled, settingsButton, settled, test, topS
  * src/lib/account.ts) is signed in unless a spec writes 'out' here, and its sign-in screen has one test button.
  */
 const FAKE_KEY = 'ironhanna:e2e-auth'
+/** who the stand-in account is (src/lib/account.ts; 'user_test' unless a spec says otherwise) */
+const FAKE_USER_KEY = 'ironhanna:e2e-user'
 
 /** start signed out (once per test: what the app writes afterwards survives a reload) */
 const signedOut = (page: Page) =>
@@ -129,6 +131,46 @@ test.describe('account', () => {
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(signInHeading(page)).toBeVisible()
     expect(new URL(page.url()).search).toBe('')
+  })
+
+  test('the first account to sign in claims the data already on the phone (from before accounts)', async ({ page }) => {
+    await signedOut(page)
+    await open(page, user())
+    await expect(signInHeading(page)).toBeVisible()
+    await page.getByRole('button', { name: 'Sign in (test)' }).click()
+    await expect(page.getByText('0/4')).toBeVisible({ timeout: 10_000 })
+    const s = await saved(page)
+    expect(s._owner).toBe('user_test')
+    expect(s.program).toBe('upperlower')
+  })
+
+  test('another account gets its own start; the first one’s data is set aside, and comes back when they sign in again', async ({ page }) => {
+    const aside = (id: string) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), `ironhanna:v1:${id}`)
+    await open(page, user({ _owner: 'user_test' }))
+    await expect(page.getByText('0/4')).toBeVisible()
+    await settingsButton(page).click()
+    await settled(topSheet(page))
+    await topSheet(page).getByRole('button', { name: 'Sign Out' }).click()
+    await expect(signInHeading(page)).toBeVisible()
+
+    // someone else signs in on this phone: a fresh start, nothing of the first person's
+    await page.evaluate((key) => localStorage.setItem(key, 'user_other'), FAKE_USER_KEY)
+    await page.getByRole('button', { name: 'Sign in (test)' }).click()
+    await expect(page.getByRole('heading', { name: 'Choose your path' })).toBeVisible({ timeout: 10_000 })
+    let s = await saved(page)
+    expect(s._owner).toBe('user_other')
+    expect(s.program).toBeNull()
+    expect((await aside('user_test')).program).toBe('upperlower')
+
+    // the first person again: their data is back, and the other's is set aside in turn
+    await page.evaluate((key) => localStorage.setItem(key, 'user_test'), FAKE_USER_KEY)
+    await page.reload()
+    await expect(page.getByText('0/4')).toBeVisible({ timeout: 10_000 })
+    s = await saved(page)
+    expect(s._owner).toBe('user_test')
+    expect(s.program).toBe('upperlower')
+    expect(await aside('user_test')).toBeNull()
+    expect((await aside('user_other'))._owner).toBe('user_other')
   })
 
   test('Settings shows the account and signs out to the sign-in screen', async ({ page }) => {

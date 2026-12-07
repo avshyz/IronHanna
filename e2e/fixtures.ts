@@ -53,6 +53,8 @@ type SessionLog = {
 }
 /** everything the app saves */
 type Saved = {
+  /** whose data it is (the Clerk user id that claimed it; the e2e stand-in is 'user_test') */
+  _owner?: string
   /** when each synced record last changed, and whether it's gone (src/sync/records.ts) — saved next to the data */
   _stamps?: Record<string, { at: number; gone?: true }>
   /** the data's layout: 2 — every weight in kg (missing: an older save, in the unit it had) */

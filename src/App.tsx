@@ -6,7 +6,7 @@ import { debug } from './lib/debug'
 import { FpsMeter } from './components/FpsMeter'
 import { SilkDepth } from './components/SilkSheet'
 import { UpdateToast } from './components/UpdateToast'
-import { useStore, type SessionLog } from './store'
+import { setOwner, useStore, type SessionLog } from './store'
 import { NavCtx, type NavTransition } from './components/UI'
 import { Setup, type SetupMode } from './screens/Setup'
 import { Home } from './screens/Home'
@@ -83,7 +83,12 @@ export default function App() {
 
   // an account comes first: anyone signed out gets the sign-in screen, before onboarding and before Home
   const needsSignIn = useNeedsSignIn()
-  const accountReady = useAccount().ready
+  const account = useAccount()
+  const accountReady = account.ready
+  // the data shown is the signed-in account's: the first one claims what's on the device, another gets its own
+  useEffect(() => {
+    if (account.status === 'signed-in' && account.userId) setOwner(account.userId)
+  }, [account.status, account.userId])
   // just signed in: the logo spins in its empty tile while the account settles, then builds and plays its
   // intro — on into onboarding, or (already set up) into Home. It turns at least once: a beat, not a flash.
   // (opening on the way back from Google or Apple counts: the logo spins while Clerk finishes that sign-in)
