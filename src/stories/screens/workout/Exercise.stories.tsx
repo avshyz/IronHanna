@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { SessionScreen } from '../../screens/Session'
-import { mockNav, Phone, seed } from '../helpers'
-import type { Session } from '../../store'
-import { PROGRAMS, prescriptionFor } from '../../data'
+import { SessionScreen } from '../../../screens/Session'
+import { mockNav, Phone, seed } from '../../helpers'
+import type { Session } from '../../../store'
+import { PROGRAMS, prescriptionFor } from '../../../data'
 
-const meta: Meta = { title: 'Screens/Exercise', parameters: { layout: 'centered' } }
+const meta: Meta = { title: 'Screens/Workout/Exercise', parameters: { layout: 'centered' } }
 export default meta
 
 const session = (patch: Partial<Session> = {}): Session => ({

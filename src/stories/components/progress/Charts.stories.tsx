@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { BarChart, LineChart, Sparkline } from '../../components/Charts'
-import { Canvas } from '../helpers'
+import { BarChart, LineChart, Sparkline } from '../../../components/Charts'
+import { Canvas } from '../../helpers'
 
-const meta: Meta = { title: 'Components/Charts' }
+const meta: Meta = { title: 'Components/Progress/Charts' }
 export default meta
 
 const dates = ['Oct 19', 'Oct 26', 'Nov 2', 'Nov 9', 'Nov 16', 'Nov 23', 'Nov 30']

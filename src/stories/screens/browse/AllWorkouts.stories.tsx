@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { Picker } from '../../screens/Picker'
-import { mockNav, Phone, seed } from '../helpers'
+import { Picker } from '../../../screens/Picker'
+import { mockNav, Phone, seed } from '../../helpers'
 
-const meta: Meta = { title: 'Screens/All Workouts', parameters: { layout: 'centered' } }
+const meta: Meta = { title: 'Screens/Browse/All workouts', parameters: { layout: 'centered' } }
 export default meta
 
 export const WorkoutPicker: StoryObj = {

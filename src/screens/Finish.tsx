@@ -4,7 +4,7 @@ import type { Nav } from '../App'
 import { prettyName, PROGRAMS, TOTAL_WEEKS } from '../data'
 import { Btn, Confetti, Screen } from '../components/UI'
 import { StreakSplash } from '../components/StreakSplash'
-import { programWorkout, useStore, type SessionLog } from '../store'
+import { programWorkout, useStore, weeklyGoal, type SessionLog } from '../store'
 import { fmtWeight } from '../lib/format'
 import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
@@ -44,13 +44,13 @@ export function Finish({
   const currentWeek = useStore((s) => s.week)
   const sessions = useStore((s) => s.sessions)
   const freezes = useStore((s) => s.freezes)
-  const path = useStore((s) => s.program) ?? log.program
-  // Did this workout light the calendar week's streak (the week just reached the path's workouts)?
+  const goal = useStore((s) => weeklyGoal({ weeklyGoal: s.weeklyGoal, program: s.program ?? log.program }))
+  // Did this workout light the calendar week's streak (the week just reached your weekly goal)?
   // Worked out once, when the screen opens.
   const [streakUp] = useState(() => {
     if (streakUpOverride !== undefined) return streakUpOverride
-    const after = weeklyStreak(sessions, path, freezes ?? [], log.t)
-    const before = weeklyStreak(sessions.filter((s) => s.t !== log.t), path, freezes ?? [], log.t)
+    const after = weeklyStreak(sessions, goal, freezes ?? [], log.t)
+    const before = weeklyStreak(sessions.filter((s) => s.t !== log.t), goal, freezes ?? [], log.t)
     return !before.thisWeekHit && after.thisWeekHit ? { from: before.weeks, to: after.weeks } : null
   })
   // leaving this screen: if the streak was earned, its splash plays first (once), then we go

@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { IconNext, IconSkip } from '../../components/Icons'
-import { RestButton, RestTrack, useRestClock } from '../../components/RestTimer'
-import { Btn } from '../../components/UI'
-import { unlockAudio } from '../../lib/sound'
+import { IconNext, IconSkip } from '../../../components/Icons'
+import { RestButton, RestTrack, useRestClock } from '../../../components/RestTimer'
+import { Btn } from '../../../components/UI'
+import { unlockAudio } from '../../../lib/sound'
 
 /** Bottom bar with the Spotify-style rest track. Tap Rest to start; tap the countdown to end early (the bar drains left). */
 function RestBarDemo({ seconds }: { seconds: number }) {
@@ -34,7 +34,7 @@ function RestBarDemo({ seconds }: { seconds: number }) {
 }
 
 const meta: Meta<typeof RestBarDemo> = {
-  title: 'Components/Rest Bar',
+  title: 'Components/Workout/Rest bar',
   component: RestBarDemo,
   args: { seconds: 8 },
   argTypes: { seconds: { control: { type: 'range', min: 4, max: 240, step: 1 } } },

@@ -773,7 +773,7 @@ test.describe('Home: swipe actions', () => {
     // a tap anywhere else closes it too
     await second.locator('.swipe-scroll').evaluate((el) => el.scrollTo({ left: 168 }))
     await expect.poll(() => at(second)).toBe(168)
-    await page.getByText('This week', { exact: false }).first().click()
+    await page.getByText('Week 1 workouts').click()
     await expect.poll(() => at(second)).toBe(84)
   })
 

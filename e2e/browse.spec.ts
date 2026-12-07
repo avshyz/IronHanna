@@ -16,7 +16,6 @@ import {
   stubWakeLock,
   settled,
   tapIn,
-  swipe,
   test,
   tile,
   toAllWorkouts,
@@ -129,7 +128,7 @@ test.describe('all workouts', () => {
     await expect(page.getByRole('button', { name: /move on to week|start week/i })).toHaveCount(0)
   })
 
-  test('“x/4 done” counts every workout logged that week, a redo included', async ({ page }) => {
+  test('“x/4 done” counts each of the week’s workouts once, a redo not again', async ({ page }) => {
     await openPicker(
       page,
       user({
@@ -142,7 +141,7 @@ test.describe('all workouts', () => {
         ],
       }),
     )
-    await expect(page.getByText('3/4 done')).toBeVisible()
+    await expect(page.getByText('2/4 done')).toBeVisible()
     await page.getByRole('button', { name: 'Other routines' }).click()
     await expect(page.getByText('1/3 done')).toBeVisible()
 
@@ -321,11 +320,11 @@ test.describe('progress', () => {
     await expect(page.getByRole('button', { name: /^Dumbbell Skull Crusher/ })).toContainText('12 kg · 1 session')
   })
 
-  test('“Workouts per week” counts every workout logged, a redo included (like the week ring)', async ({ page }) => {
+  test('“Workouts per week” counts each of the week’s workouts once, a redo not again (like the week ring)', async ({ page }) => {
     await openProgress(page, user({ completed: { upperlower: { 1: [0, 1] } }, sessions: [sessionLog('upperlower', 1, 0, MON + 9 * HOUR), sessionLog('upperlower', 1, 1, MON + DAY + 9 * HOUR), sessionLog('upperlower', 1, 0, WED - HOUR)] }))
     // tap week 1's bar (the label's column)
     await page.getByText('W1', { exact: true }).locator('..').click()
-    await expect(page.getByText(/workouts? in week 1/)).toHaveText('3 workouts in week 1')
+    await expect(page.getByText(/workouts? in week 1/)).toHaveText('2 workouts in week 1')
   })
 
   // Back Squat over three weeks: 80 → 90 → 100 kg
@@ -489,6 +488,24 @@ test.describe('settings', () => {
     expect((await wake(page)).requests).toBe(0)
   })
 
+  test('Weekly goal sets the streak’s workouts a week, apart from the path', async ({ page }) => {
+    const sheet = await openSettings(page, user())
+    // never set: the path's (Upper / Lower: 4)
+    await expect(sheet.getByRole('button', { name: /Weekly goal/ })).toContainText('4 workouts')
+    await sheet.getByRole('button', { name: /Weekly goal/ }).click()
+    await screenSettled(page)
+    await expect(page.getByRole('button', { name: '4 a week' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('button', { name: 'Pick a different goal' })).toBeDisabled()
+    await page.getByRole('button', { name: '2 a week' }).click()
+    await page.getByRole('button', { name: 'Set goal to 2 a week' }).click()
+    await atHome(page)
+    expect((await saved(page)).weeklyGoal).toBe(2)
+    // the streak's ring counts to 2; the week's still to the path's 4
+    await expect(page.getByRole('img', { name: '0 of 2 workouts this calendar week' })).toBeVisible()
+    await expect(page.getByText('0/4')).toBeVisible()
+    expect((await saved(page)).program).toBe('upperlower')
+  })
+
   test('Change week switches to the week you pick', async ({ page }) => {
     const sheet = await openSettings(page, user())
     await sheet.getByRole('button', { name: /Change week/ }).click()
@@ -560,21 +577,22 @@ test.describe('settings', () => {
 /* ------------------------------------------------------------------------------------------ Streak (Home) */
 
 test.describe('streak on home', () => {
-  const streakLine = (page: Page) => page.getByText(/to light your streak|in a row!|Streak lit/)
+  // the streak's own card beside the week's: its label says the streak's weeks and where this calendar week stands
+  const streakCard = (page: Page) => page.getByRole('group', { name: /week streak/ })
 
   test('with nothing done yet, the line says how many workouts light the streak', async ({ page }) => {
     await openAt(page, WED, user())
-    await expect(streakLine(page)).toHaveText('4 more workouts to light your streak')
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '0 week streak, 4 more by Sunday')
   })
 
   test('one workout short, it says one more', async ({ page }) => {
     await openAt(page, WED, user({ completed: { upperlower: { 1: [0, 1, 2] } }, sessions: thisWeek(1, 3) }))
-    await expect(streakLine(page)).toHaveText('1 more workout to light your streak')
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '0 week streak, 1 more by Sunday')
   })
 
   test('full calendar weeks in a row make a streak; mid-week it isn’t in danger yet', async ({ page }) => {
     await openAt(page, WED, user({ week: 3, completed: { upperlower: { 1: [0, 1, 2, 3], 2: [0, 1, 2, 3] } }, sessions: [...fullWeek(PREV_MON, 1), ...fullWeek(LAST_MON, 2)] }))
-    await expect(streakLine(page)).toHaveText('2 weeks in a row!')
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '2 week streak, 4 more by Sunday')
     // four to do with five days left: still doable
     await expect(page.getByText('Streak in danger')).toHaveCount(0)
   })
@@ -584,18 +602,18 @@ test.describe('streak on home', () => {
     const week3 = [-2, -1, 0, 1].map((d, i) => sessionLog('upperlower', 3, i, MON + d * DAY + 9 * HOUR))
     await openAt(page, WED, user({ week: 3, completed: { upperlower: { 1: [0, 1, 2, 3], 2: [0, 1, 2, 3], 3: [0, 1, 2, 3] } }, sessions: [...fullWeek(PREV_MON, 1), ...fullWeek(LAST_MON, 2), ...week3] }))
     await expect(page.getByText('Week 3 complete')).toBeVisible()
-    await expect(streakLine(page)).toHaveText('2 weeks in a row!')
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '2 week streak, 2 more by Sunday')
   })
 
   test('a full week now adds to a running streak', async ({ page }) => {
     await openAt(page, WED, user({ week: 3, completed: { upperlower: { 1: [0, 1, 2, 3], 2: [0, 1, 2, 3], 3: [0, 1, 2, 3] } }, sessions: [...fullWeek(PREV_MON, 1), ...fullWeek(LAST_MON, 2), ...thisWeek(3)] }))
-    await expect(streakLine(page)).toHaveText('3 weeks in a row!')
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '3 week streak, lit this week')
   })
 
   test('a frozen week doesn’t break the streak', async ({ page }) => {
     // full the week before last, nothing last week — but it was frozen
     await openAt(page, WED, user({ week: 2, completed: { upperlower: { 1: [0, 1, 2, 3] } }, sessions: fullWeek(PREV_MON, 1), freezes: [LAST_MON] }))
-    await expect(streakLine(page)).toHaveText('1 week in a row!')
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '1 week streak, 4 more by Sunday')
   })
 
   // two full weeks, then nothing this week, on Saturday: four to do in two days can't be done
@@ -613,7 +631,7 @@ test.describe('streak on home', () => {
   test('two workouts in two days can still be done: no danger', async ({ page }) => {
     const twoDone = [sessionLog('upperlower', 3, 0, MON + 9 * HOUR), sessionLog('upperlower', 3, 1, MON + DAY + 9 * HOUR)]
     await openAt(page, SAT, inDanger({ sessions: [...fullWeek(PREV_MON, 1), ...fullWeek(LAST_MON, 2), ...twoDone], completed: { upperlower: { 1: [0, 1, 2, 3], 2: [0, 1, 2, 3], 3: [0, 1] } } }))
-    await expect(streakLine(page)).toHaveText('2 weeks in a row!')
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '2 week streak, 2 more by Sunday')
     await expect(page.getByText('Streak in danger')).toHaveCount(0)
   })
 
@@ -638,12 +656,12 @@ test.describe('streak on home', () => {
     await splash.click()
     await expect(splash).toHaveCount(0)
 
-    await expect(streakLine(page)).toHaveText('2 weeks in a row! · frozen this week')
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '2 week streak, frozen this week')
     await expect(page.getByText('Streak in danger')).toHaveCount(0)
 
     // kept across a relaunch
     await page.reload()
-    await expect(streakLine(page)).toHaveText('2 weeks in a row! · frozen this week')
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '2 week streak, frozen this week')
     await expect(page.getByText('Streak in danger')).toHaveCount(0)
   })
 
@@ -656,50 +674,41 @@ test.describe('streak on home', () => {
     expect((await saved(page)).freezes).toEqual([])
   })
 
-  // the first workout of week 1 was 8 days ago (last Tuesday), and the week isn't finished
-  const dragging = () => user({ completed: { upperlower: { 1: [0] } }, sessions: [sessionLog('upperlower', 1, 0, LAST_MON + DAY + 10 * HOUR)] })
-
-  test('a week that has dragged on nudges you to move on; the nudge swipes away', async ({ page }) => {
-    await openAt(page, WED, dragging())
-    const title = page.getByText('8 days on week 1')
-    await expect(title).toBeVisible()
-    await expect(page.getByText('Ready to move on?')).toBeVisible()
-
-    await swipe(page, title, 220)
-    await expect(title).toHaveCount(0)
-    expect(await week(page)).toBe(1)
+  test('a redo counts for the streak but not for the program week', async ({ page }) => {
+    // Lower Body #1 three times and Upper Body #1 once, all this calendar week
+    const done = [0, 0, 1, 0].map((d, i) => sessionLog('upperlower', 1, d, MON + 8 * HOUR + i * 6 * HOUR))
+    await openAt(page, WED, user({ completed: { upperlower: { 1: [0, 1] } }, sessions: done }))
+    await expect(page.getByText('2/4')).toBeVisible()
+    await expect(page.getByText('Week 1', { exact: true })).toBeVisible()
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '1 week streak, lit this week')
   })
 
-  test('a swiped-away nudge stays away when you come back to Home', async ({ page }) => {
-    await openAt(page, WED, dragging())
-    const title = page.getByText('8 days on week 1')
-    await swipe(page, title, 220)
-    await expect(title).toHaveCount(0)
-    await toProgress(page)
-    await headerBack(page, 'Back').click()
-    await atHome(page)
-    await expect(title).toHaveCount(0)
+  test('the week’s list is the program week: what was done last calendar week is still on it, ticked', async ({ page }) => {
+    // week 2: Lower Body #1 done last Friday, Upper Body #1 this Monday
+    const done = [sessionLog('upperlower', 2, 0, MON - 3 * DAY + 9 * HOUR), sessionLog('upperlower', 2, 1, MON + 9 * HOUR)]
+    await openAt(page, WED, user({ week: 2, completed: { upperlower: { 2: [0, 1] } }, sessions: done }))
+    await expect(page.getByText('Week 2 workouts')).toBeVisible()
+    await expect(page.getByText('2/4')).toBeVisible()
+    await expect(page.locator('.swipe-row')).toHaveCount(4)
+    await expect(page.getByText('Fri, Nov 20', { exact: false })).toBeVisible()
+    await expect(page.getByText('Mon, Nov 23', { exact: false })).toBeVisible()
+    // the streak only counts this calendar week's one
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '0 week streak, 3 more by Sunday')
   })
 
-  test('the dragged-on nudge closes with its ✕, or moves you on to the next week', async ({ page }) => {
-    await openAt(page, WED, dragging())
-    await page.getByRole('button', { name: 'Dismiss' }).click()
-    await expect(page.getByText('8 days on week 1')).toHaveCount(0)
-    expect(await week(page)).toBe(1)
-
-    // it's back next launch, and its button moves you on
-    await page.reload()
-    await expect(page.getByText('8 days on week 1')).toBeVisible()
-    await page.getByRole('button', { name: 'Week 2', exact: true }).click()
-    await expect.poll(() => week(page)).toBe(2)
+  test('no nudge to move on: a week ends when its workouts are done, however long it takes', async ({ page }) => {
+    // the first workout of week 1 was 8 days ago, and the week isn't finished
+    await openAt(page, WED, user({ completed: { upperlower: { 1: [0] } }, sessions: [sessionLog('upperlower', 1, 0, LAST_MON + DAY + 10 * HOUR)] }))
+    await expect(page.getByText('1/4')).toBeVisible()
     await expect(page.getByText(/days on week/)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Week 2', exact: true })).toHaveCount(0)
   })
 
   test('a complete week offers “Start Week 2”', async ({ page }) => {
     await openAt(page, WED, user({ completed: { upperlower: { 1: [0, 1, 2, 3] } }, sessions: thisWeek(1) }))
     await expect(page.getByText('Week 1 complete')).toBeVisible()
     await expect(page.getByText('4/4')).toBeVisible()
-    await expect(streakLine(page)).toHaveText('1 week in a row!')
+    await expect(streakCard(page)).toHaveAttribute('aria-label', '1 week streak, lit this week')
 
     await page.getByRole('button', { name: 'Start Week 2' }).click()
     await expect(page.getByText('Week 2', { exact: true })).toBeVisible()
@@ -727,9 +736,9 @@ test.describe('streak on home', () => {
     expect(s.sessions).toHaveLength(4)
   })
 
-  test('the last week complete: Switch path opens the path picker', async ({ page }) => {
+  test('the last week complete: Finish program opens the path picker', async ({ page }) => {
     await openAt(page, WED, lastWeekDone())
-    await page.getByRole('button', { name: 'Switch path' }).click()
+    await page.getByRole('button', { name: 'Finish program' }).click()
     await screenSettled(page)
     await expect(page.getByText('Switch your path')).toBeVisible()
     await headerBack(page, 'Cancel').click()

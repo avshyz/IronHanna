@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { WeightWheel } from '../../components/ExerciseWheels'
-import { Canvas, seed } from '../helpers'
+import { WeightWheel } from '../../../components/ExerciseWheels'
+import { Canvas, seed } from '../../helpers'
 
-const meta: Meta = { title: 'Components/Weight wheel', beforeEach: () => seed({}) }
+const meta: Meta = { title: 'Components/Controls/Weight wheel', beforeEach: () => seed({}) }
 export default meta
 
 /**

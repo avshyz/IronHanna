@@ -1,13 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { IconNext, IconRewind, IconSkip, IconTimer } from '../../components/Icons'
-import { AppSheet } from '../../components/SilkSheet'
-import { Btn, Switch } from '../../components/UI'
-import { Wheel } from '../../components/Wheel'
-import { Segmented } from '../../screens/Home'
-import { Canvas } from '../helpers'
+import { IconNext, IconRewind, IconSkip, IconTimer } from '../../../components/Icons'
+import { AppSheet } from '../../../components/SilkSheet'
+import { Btn, Switch } from '../../../components/UI'
+import { Wheel } from '../../../components/Wheel'
+import { Segmented } from '../../../screens/Home'
+import { Canvas } from '../../helpers'
 
-const meta: Meta = { title: 'Components/Controls' }
+const meta: Meta = { title: 'Components/Controls/Basics' }
 export default meta
 
 export const Buttons: StoryObj = {

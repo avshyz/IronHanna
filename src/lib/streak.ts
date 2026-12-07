@@ -1,4 +1,3 @@
-import { PROGRAMS, type ProgramId } from '../data'
 import type { SessionLog } from '../store'
 
 /** Monday 00:00 (local) of the week containing t. */
@@ -10,13 +9,12 @@ export function weekStart(t: number) {
 }
 
 /**
- * Weekly streak: calendar weeks in a row where you did at least as many workouts as your path asks for
- * (3/4/5). This week joins the streak as soon as it hits the target; until then the streak is the run
+ * Weekly streak: calendar weeks in a row where you did at least `target` workouts (your weekly goal — any
+ * routine, repeats included). This week joins the streak as soon as it hits the target; until then the streak is the run
  * that ended last week, so it doesn't reset on Monday morning. A frozen week doesn't break the run
  * (and doesn't add to it).
  */
-export function weeklyStreak(sessions: SessionLog[], path: ProgramId, freezes: number[] = [], now = Date.now()) {
-  const target = PROGRAMS[path].weeks[0].length
+export function weeklyStreak(sessions: SessionLog[], target: number, freezes: number[] = [], now = Date.now()) {
   const perWeek = new Map<number, number>()
   for (const s of sessions) perWeek.set(weekStart(s.t), (perWeek.get(weekStart(s.t)) ?? 0) + 1)
   const frozen = new Set(freezes)
@@ -38,5 +36,5 @@ export function weeklyStreak(sessions: SessionLog[], path: ProgramId, freezes: n
   const needed = Math.max(0, target - doneThisWeek)
   /** a running streak that can't be kept by working out once a day for the rest of the week */
   const inDanger = weeks > 0 && !thisWeekHit && !thisWeekFrozen && needed > daysLeft
-  return { weeks, thisWeekHit, thisWeekFrozen, inDanger, target, thisWeek, needed, daysLeft }
+  return { weeks, thisWeekHit, thisWeekFrozen, inDanger, target, thisWeek, doneThisWeek, needed, daysLeft }
 }

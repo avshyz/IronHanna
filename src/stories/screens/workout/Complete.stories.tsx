@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { Finish } from '../../screens/Finish'
-import { StreakSplash } from '../../components/StreakSplash'
-import { mockNav, Phone, seed, TapToPlay } from '../helpers'
+import { Finish } from '../../../screens/Finish'
+import { StreakSplash } from '../../../components/StreakSplash'
+import { mockNav, Phone, seed, TapToPlay } from '../../helpers'
 
-const meta: Meta = { title: 'Screens/Workout Complete', parameters: { layout: 'centered' } }
+const meta: Meta = { title: 'Screens/Workout/Complete', parameters: { layout: 'centered' } }
 export default meta
 
 const log = (patch: object = {}) => ({ t: Date.now(), program: 'fullbody' as const, week: 6, day: 2, done: 7, skipped: 0, sets: 21, volume: 6400, durationSec: 3120, ...patch })

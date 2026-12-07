@@ -86,6 +86,9 @@ export interface State {
   sessions: SessionLog[]
   /** calendar weeks (Monday 00:00 timestamps) covered by an approved streak freeze */
   freezes: number[]
+  /** workouts a calendar week (Mon–Sun) that light the streak — your own goal, apart from the path's days;
+   *  unset, it's the path's (see weeklyGoal) */
+  weeklyGoal?: number
   /** your edits to each workout (routineKey(program, day)), applied to every week of it */
   routines: Record<string, RoutineEdit>
   /** you've swiped a workout row open at least once — Home stops showing how */
@@ -190,6 +193,14 @@ function shallowEqual(a: unknown, b: unknown) {
 /** the routine you're running (chosen in onboarding, switchable in Settings) */
 export const lastProgram = (s: State): ProgramId | null => s.program
 
+/** a path's own workouts a week: what the weekly goal starts at */
+export const pathDays = (program: ProgramId) => PROGRAMS[program].weeks[0].length
+/** workouts a calendar week that light the streak: your goal, or (never set) your path's days */
+export const weeklyGoal = (s: Pick<State, 'weeklyGoal' | 'program'>) => s.weeklyGoal ?? (s.program ? pathDays(s.program) : 3)
+/** the goal's range: from one a week to every day */
+export const GOAL_MIN = 1
+export const GOAL_MAX = 7
+
 /** pinned swaps are per workout (routine + day), and follow the planned exercise across weeks */
 export const pinKey = (program: ProgramId, day: number, planned: string) => `${program}|${day}|${planned}`
 
@@ -250,10 +261,15 @@ export function plannedWorkout(program: ProgramId, week: number, day: number, s:
  * workout twice included — the week ring and "Week N complete" go by this. Never less than the distinct
  * workouts ticked off (older data may have those without a log).
  */
+/**
+ * How many of a program week's workouts are done: each one once (doing one twice moves the program no further,
+ * though it still counts toward the calendar-week streak).
+ */
 export function weekDoneCount(s: Pick<State, 'completed' | 'sessions' | 'cycleStart'>, program: ProgramId, week: number) {
   const since = s.cycleStart?.[program] ?? 0
-  const logged = s.sessions.filter((x) => x.program === program && x.week === week && x.t >= since).length
-  return Math.max(logged, s.completed[program]?.[week]?.length ?? 0)
+  const days = new Set(s.completed[program]?.[week] ?? [])
+  for (const x of s.sessions) if (x.program === program && x.week === week && x.t >= since) days.add(x.day)
+  return days.size
 }
 
 /** has this program week had as many workouts as it has days? ("Week N complete") */
@@ -328,6 +344,9 @@ export const actions = {
   },
   setWeek(week: number) {
     setState({ week: Math.min(TOTAL_WEEKS, Math.max(1, week)) })
+  },
+  setWeeklyGoal(goal: number) {
+    setState({ weeklyGoal: Math.min(GOAL_MAX, Math.max(GOAL_MIN, Math.round(goal))) })
   },
   setSound(sound: boolean) {
     setState({ sound })

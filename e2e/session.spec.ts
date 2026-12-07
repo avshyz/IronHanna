@@ -899,18 +899,31 @@ test.describe('back on Home after finishing', () => {
     await page.getByRole('button', { name: 'Done', exact: true }).click()
 
     const ring = page.getByRole('img', { name: '1 of 4 workouts done this week' })
-    // where the fill's end has got to, in degrees clockwise from the top
-    const fillEnd = () =>
-      ring.evaluate((el) => {
-        const m = new DOMMatrix(getComputedStyle(el.querySelector('[data-part="cap"]')!).transform)
-        return Math.round(((Math.atan2(m.b, m.a) * 180) / Math.PI + 360) % 360)
+    // the streak card's ring: this calendar week's workouts toward the streak
+    const streakRing = page.getByRole('img', { name: '1 of 4 workouts this calendar week' })
+    // where a ring's fill ends, in degrees clockwise from the top: the far edge of its round end (0 while hidden)
+    const fillEnd = (r: typeof ring) => () =>
+      r.evaluate((el) => {
+        const capRotor = el.querySelector<HTMLElement>('[data-part="cap"]')!
+        if (Number(getComputedStyle(capRotor.parentElement!).opacity) === 0) return 0
+        const box = el.getBoundingClientRect()
+        const dot = capRotor.querySelector('circle')!.getBoundingClientRect()
+        const dx = dot.left + dot.width / 2 - (box.left + box.width / 2)
+        const dy = dot.top + dot.height / 2 - (box.top + box.height / 2)
+        // the cap's radius: half the stroke (7 of the 64-unit viewBox); a turned dot's box is bigger than it
+        const r = (box.width * 3.5) / 64
+        const tip = Math.atan2(dx, -dy) + r / Math.hypot(dx, dy)
+        return Math.round(((tip * 180) / Math.PI + 360) % 360)
       })
-    // first the count it showed before the workout, nothing filled yet
+    // first the count it showed before the workout, nothing filled yet — in both rings
     await expect(ring).toHaveText('0/4')
-    expect(await fillEnd()).toBe(0)
-    // then it fills a quarter of the way round and the count rolls on
-    await expect.poll(fillEnd).toBe(90)
+    expect(await fillEnd(ring)()).toBe(0)
+    expect(await fillEnd(streakRing)()).toBe(0)
+    // then each fills a quarter of the way round (the week's first) and the count rolls on
+    await expect.poll(fillEnd(ring)).toBe(90)
     await expect(ring).toHaveText('1/4')
+    await expect.poll(fillEnd(streakRing)).toBe(90)
+    await expect(page.getByRole('group', { name: /week streak/ })).toHaveAttribute('aria-label', '0 week streak, 3 more by Sunday')
   })
 })
 

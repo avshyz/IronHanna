@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { Progress } from '../../screens/Progress'
-import { ExerciseProgress } from '../../screens/ExerciseProgress'
-import { mockNav, Phone, seed } from '../helpers'
+import { Progress } from '../../../screens/Progress'
+import { ExerciseProgress } from '../../../screens/ExerciseProgress'
+import { mockNav, Phone, seed } from '../../helpers'
 
-const meta: Meta = { title: 'Screens/Progress', parameters: { layout: 'centered' } }
+const meta: Meta = { title: 'Screens/Browse/Progress', parameters: { layout: 'centered' } }
 export default meta
 
 export const ProgressOverview: StoryObj = {

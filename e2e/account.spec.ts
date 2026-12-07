@@ -29,10 +29,11 @@ test.describe('account', () => {
     await expect(page.locator('.logo-spin')).toHaveCount(1)
     // …which finishes its turn and becomes the logo's handle; the intro plays on into the week picker
     await expect(page.locator('.logo-spin')).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: 'Which week are you on?' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Choose your path' })).toBeVisible()
     await page.mouse.click(200, 400)
-    await page.getByRole('button', { name: 'Continue' }).click()
     await page.getByRole('button', { name: /Upper \/ Lower/ }).click()
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('button', { name: 'Continue' }).click()
     await page.getByRole('button', { name: 'Start week 1' }).click()
     await expect(page.getByText('0/4')).toBeVisible()
     expect((await saved(page)).program).toBe('upperlower')
@@ -47,7 +48,7 @@ test.describe('account', () => {
     await expect(page.getByText('Week 3', { exact: true })).toBeVisible({ timeout: 8_000 })
     await screenSettled(page)
     // no onboarding for them
-    await expect(page.getByRole('heading', { name: 'Which week are you on?' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Choose your path' })).toHaveCount(0)
     expect((await saved(page)).week).toBe(3)
   })
 
@@ -81,7 +82,7 @@ test.describe('account', () => {
       await backFromProvider(page, null)
       await expect(page.locator('.logo-spin')).toHaveCount(1)
       await expect(signInHeading(page)).toHaveCount(0)
-      await expect(page.getByRole('heading', { name: 'Which week are you on?' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Choose your path' })).toBeVisible()
       // the address is the app's again
       expect(new URL(page.url()).hash).toBe('')
     })

@@ -5,9 +5,9 @@ import type { Nav } from '../App'
 import { PROGRAMS, prettyName, TOTAL_WEEKS, type ProgramId, type Workout } from '../data'
 import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay } from '../components/Icons'
 import { AppSheet } from '../components/SilkSheet'
-import { Btn, Collapse, Confetti, MorphHeight, NavCtx, Screen, SwipeDismiss, Switch } from '../components/UI'
+import { Btn, Collapse, Confetti, MorphHeight, NavCtx, RollingNumber, Screen, Switch } from '../components/UI'
 import { ConfirmSheet, DeleteWorkoutSheet } from '../components/ConfirmSheet'
-import { actions, doneAs, lastProgram, programWorkout, sessionExercises, useStore, weekDoneCount, type Session, type SessionLog } from '../store'
+import { actions, doneAs, lastProgram, programWorkout, sessionExercises, useStore, weekDoneCount, weeklyGoal, type Session, type SessionLog } from '../store'
 import { fmtDay, fmtDuration } from '../lib/format'
 
 /** minutes since the running workout started */
@@ -24,30 +24,61 @@ import { FreezeSplash } from '../components/FreezeSplash'
 import { plannedSub, WeekRow, type WeekRowData } from '../components/WeekRow'
 import { LogoMark } from '../components/Brand'
 import { WeekRing } from '../components/WeekRing'
-import { weeklyStreak, weekStart } from '../lib/streak'
+import { weeklyStreak } from '../lib/streak'
 
-// the top slot's two cards (running workout ⇄ week/streak) cross-fade in place
+// the top slot's two cards (running workout ⇄ week + streak) cross-fade in place
 const slotSwap = {
   initial: { opacity: 0, transform: 'scale(0.97)' },
   animate: { opacity: 1, transform: 'scale(1)', transition: { duration: 0.32, ease: easeOut } },
   exit: { opacity: 0, transform: 'scale(0.97)', transition: { duration: 0.2, ease: easeOut } },
 }
 
-function StreakLine({ streak }: { streak: ReturnType<typeof weeklyStreak> | null }) {
-  if (!streak) return null
-  const { weeks } = streak
+export type Streak = ReturnType<typeof weeklyStreak>
+/** what the streak card showed: this calendar week's workouts, and the streak's weeks */
+type StreakShown = { key: number; done: number; weeks: number }
+
+/**
+ * The weekly streak, in its own card beside the week's: calendar weeks (Mon–Sun) in a row with as many workouts
+ * as your path asks for, any routine and repeats included — apart from the program week the main ring shows.
+ * Its ring is this calendar week's workouts toward that; the streak's weeks sit in the middle.
+ * `from`: what it showed before (back on Home after a workout): it holds that, then fills just after the main ring.
+ */
+export function StreakCard({ streak, from, landed, onLanded, draw }: { streak: Streak; from: StreakShown | null; landed: boolean; onLanded: () => void; draw: boolean }) {
+  const done = streak.doneThisWeek
+  const shownDone = landed || !from ? done : from.done
+  const weeks = landed || !from ? streak.weeks : from.weeks
+  const needed = Math.max(0, streak.target - shownDone)
+  const frozen = streak.thisWeekFrozen
+  const sub = frozen ? 'frozen this week' : needed === 0 ? 'lit this week' : `${needed} more by Sunday`
+  const color = frozen ? 'var(--swap)' : 'var(--skip)'
   return (
-    <>
-      <div className="footnote" style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 5, color: weeks > 0 ? 'var(--skip)' : undefined }}>
-        <span style={{ display: 'inline-flex', opacity: weeks > 0 ? 1 : 0.6 }}>
-          <IconFire size={15} />
+    <div className="card streak-card" role="group" aria-label={`${weeks} week streak, ${sub}`}>
+      <WeekRing
+        done={done}
+        total={streak.target}
+        from={from?.done ?? (draw ? 0 : undefined)}
+        delay={from ? RING_WAIT + STREAK_AFTER : 0.15 + STREAK_AFTER}
+        onLanded={onLanded}
+        size={56}
+        color={color}
+        track={frozen ? 'var(--swap-soft)' : 'var(--skip-soft)'}
+        label={`${done} of ${streak.target} workouts this calendar week`}
+        center={() => (
+          <span className="streak-weeks num ring-num" style={{ color: weeks > 0 ? color : undefined }}>
+            <RollingNumber value={weeks} />
+          </span>
+        )}
+      />
+      <span className="streak-label">
+        <span className="streak-icon" style={{ color: weeks > 0 ? color : undefined }}>
+          {frozen ? <IconSnowflake size={12} /> : <IconFire size={12} />}
         </span>
-        <span style={{ minWidth: 0, fontWeight: weeks > 0 ? 600 : undefined }}>
-          {weeks > 0 ? `${weeks} week${weeks === 1 ? '' : 's'} in a row!` : streak.needed > 0 ? `${streak.needed} more workout${streak.needed === 1 ? '' : 's'} to light your streak` : 'Streak lit — see you next week'}
-          {streak.thisWeekFrozen && <span style={{ color: 'var(--swap)', fontWeight: 500 }}> · frozen this week</span>}
-        </span>
-      </div>
-    </>
+        <span className="streak-label-text">week streak</span>
+      </span>
+      <span className="streak-sub" style={{ color: frozen ? 'var(--swap)' : undefined }}>
+        {sub}
+      </span>
+    </div>
   )
 }
 
@@ -86,9 +117,6 @@ const item = (i: number, base = 0) => ({
   transition: { duration: 0.35, ease: easeOut, delay: base + stagger(i) },
 })
 
-/** the dragged-on-week nudge was dismissed since the app opened */
-let nudgeDismissed = false
-
 /** the swipe hint has played since the app opened (it plays once per launch until you've swiped) */
 let swipePeekShown = false
 
@@ -97,6 +125,17 @@ let swipePeekShown = false
 let ringShown: { key: string; done: number } | null = null
 /** coming back to a changed ring: the screen you were on slides away first, then a beat, then it fills */
 const RING_WAIT = 0.75
+/** the streak's ring fills this long after the week's */
+const STREAK_AFTER = 0.3
+
+/** what the streak card last showed, so it too can fill up from there coming back to Home */
+let streakShown: StreakShown | null = null
+
+/** forget what the rings last showed: the next Home shows its counts as they are (Storybook's replays) */
+export function forgetRings() {
+  ringShown = null
+  streakShown = null
+}
 
 export function Home({ nav }: { nav: Nav }) {
   const program = useStore(lastProgram)
@@ -152,7 +191,6 @@ export function Home({ nav }: { nav: Nav }) {
   const peekAt = peekNow ? rows.findIndex((r) => !r.log && (r.state === 'todo' || r.state === 'next')) : -1
   // every workout this week counts — doing one twice too
   const doneCount = program ? weekDoneCount({ completed, sessions, cycleStart }, program, week) : 0
-  const weekDone = !!program && doneCount >= days.length
   // Back on Home with a different count than the ring last showed (you just finished a workout): it shows the
   // old count for a beat, then fills to the new one — and only then does the card say the week is complete.
   const ringKey = `${program}:${week}:${program ? (cycleStart[program] ?? 0) : 0}`
@@ -165,24 +203,22 @@ export function Home({ nav }: { nav: Nav }) {
   })
   const shownDone = !!program && (ringLanded ? doneCount : ringFrom!) >= days.length
   const programDone = shownDone && week >= TOTAL_WEEKS
-  // nudge when a week has dragged on: 7+ days since its first workout and still not finished
-  const firstThisWeek = cycleSessions.filter((s) => s.program === program && s.week === week).reduce((m, s) => Math.min(m, s.t), Infinity)
-  const daysIn = Number.isFinite(firstThisWeek) ? Math.floor((Date.now() - firstThisWeek) / 86_400_000) : 0
-  const staleDays = !weekDone && week < TOTAL_WEEKS && daysIn >= 7 ? daysIn : null
   const sw = session ? programWorkout(session) : null
   const sDone = session ? session.status.filter((x) => x === 'done').length : 0
   const mins = session ? Math.round((Date.now() - session.startedAt) / 60000) : 0
   // the exercise you're on, as you're doing it (a swap shows as the swap)
   const current = session ? doneAs(session, sessionExercises(session)[session.current]?.name ?? '', session.current) : null
   const freezes = useStore((s) => s.freezes ?? [])
-  const streak = program ? weeklyStreak(sessions, program, freezes) : null
+  const goal = useStore(weeklyGoal)
+  const streak = program ? weeklyStreak(sessions, goal, freezes) : null
+  const [streakFrom] = useState(() =>
+    streak && !firstShow && !reducedMotion() && streakShown?.key === streak.thisWeek && streakShown.done !== streak.doneThisWeek ? streakShown : null,
+  )
+  const [streakLanded, setStreakLanded] = useState(streakFrom == null)
+  useEffect(() => {
+    if (streak) streakShown = { key: streak.thisWeek, done: streak.doneThisWeek, weeks: streak.weeks }
+  })
   const [freezeAsk, setFreezeAsk] = useState(false)
-  // a dismissed nudge stays away while the app is open (Home remounts on every return); it's back next launch
-  const [nudgeClosed, setNudgeClosedState] = useState(() => nudgeDismissed)
-  const setNudgeClosed = (v: boolean) => {
-    nudgeDismissed = v
-    setNudgeClosedState(v)
-  }
   // "Start Week N": a small pop of confetti from the button (y = where on the screen it was)
   const [burst, setBurst] = useState<{ id: number; y: number } | null>(null)
   useEffect(() => {
@@ -284,7 +320,9 @@ export function Home({ nav }: { nav: Nav }) {
               </div>
           </motion.div>
         ) : (
-          <motion.div key="week" {...slotSwap} className="card" style={{ padding: 18, overflow: 'hidden' }}>
+          <motion.div key="week" {...slotSwap}>
+          <div className={streak ? 'week-row' : undefined}>
+          <div className="card" style={{ padding: 16, overflow: 'hidden', minWidth: 0, display: 'grid', alignContent: 'center' }}>
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.div
                 key={week}
@@ -315,36 +353,47 @@ export function Home({ nav }: { nav: Nav }) {
                         </motion.div>
                       </AnimatePresence>
                     </div>
-                    <StreakLine streak={streak} />
                   </div>
                 </div>
 
-                {/* the next step opens up under the card once the ring has filled */}
-                <AnimatePresence initial={false}>
-                {shownDone && !programDone && (
-                  <Collapse key="next-week">
-                  <div style={{ paddingTop: 16 }}>
-                  <Btn
-                    className="btn btn-primary btn-block"
-                    hapticKind="success"
-                    onClick={(e) => {
-                      // a small fanfare for moving up a week: rising run + a pop of confetti from the button
-                      const btn = e.currentTarget.getBoundingClientRect()
-                      const screen = (e.currentTarget.closest('.screen') ?? document.documentElement).getBoundingClientRect()
-                      setBurst({ id: Date.now(), y: (btn.top + btn.height / 2 - screen.top) / screen.height })
-                      sfx.levelUp()
-                      actions.setWeek(week + 1)
-                    }}
-                  >
-                    Start Week {week + 1} <IconNext size={18} />
-                  </Btn>
+              </motion.div>
+            </AnimatePresence>
+          </div>
+          {/* the streak: its own card on the right, a third of the row */}
+          {streak && <StreakCard streak={streak} from={streakFrom} landed={streakLanded} onLanded={() => setStreakLanded(true)} draw={firstShow} />}
+          </div>
+          {/* the next step: a bar under the week and the streak, opening once the ring has filled */}
+          <AnimatePresence initial={false}>
+            {shownDone && !programDone && (
+              <Collapse key="next-week">
+                <div style={{ paddingTop: 10 }}>
+                  <div className="card next-step">
+                    <Btn
+                      className="btn btn-primary grow"
+                      hapticKind="success"
+                      onClick={(e) => {
+                        // a small fanfare for moving up a week: rising run + a pop of confetti from the button
+                        const btn = e.currentTarget.getBoundingClientRect()
+                        const screen = (e.currentTarget.closest('.screen') ?? document.documentElement).getBoundingClientRect()
+                        setBurst({ id: Date.now(), y: (btn.top + btn.height / 2 - screen.top) / screen.height })
+                        sfx.levelUp()
+                        actions.setWeek(week + 1)
+                      }}
+                    >
+                      Start Week {week + 1} <IconNext size={18} />
+                    </Btn>
                   </div>
-                  </Collapse>
-                )}
-
-                {programDone && program && (
-                  <Collapse key="program-done">
-                  <div style={{ display: 'flex', gap: 8, paddingTop: 16 }}>
+                </div>
+              </Collapse>
+            )}
+            {programDone && program && (
+              <Collapse key="program-done">
+                <div style={{ paddingTop: 10 }}>
+                  <div className="card next-step">
+                    {/* done with this path: pick the next one */}
+                    <Btn className="btn btn-secondary grow" onClick={() => nav.go({ name: 'setup', mode: 'path' })}>
+                      Finish program
+                    </Btn>
                     <Btn
                       className="btn btn-primary grow"
                       hapticKind="success"
@@ -356,25 +405,21 @@ export function Home({ nav }: { nav: Nav }) {
                     >
                       Keep training
                     </Btn>
-                    <Btn className="btn btn-secondary grow" onClick={() => nav.go({ name: 'setup', mode: 'path' })}>
-                      Switch path
-                    </Btn>
                   </div>
-                  </Collapse>
-                )}
-                </AnimatePresence>
-              </motion.div>
-            </AnimatePresence>
+                </div>
+              </Collapse>
+            )}
+          </AnimatePresence>
           </motion.div>
         )}
         </AnimatePresence>
       </MorphHeight>
       </motion.div>
 
-      {/* this week: your path's workouts in order, then anything extra you did (redos, other routines) */}
+      {/* the program week: your path's workouts in order, then anything extra you did (redos, other routines) */}
       {program && (
         <motion.div {...it(2)}>
-          <div className="list-header">This week</div>
+          <div className="list-header">Week {week} workouts</div>
           <div className="list" style={{ ['--sep-inset' as string]: '58px' }}>
             <AnimatePresence initial={false}>
               {rows.map((r, i) => {
@@ -408,7 +453,7 @@ export function Home({ nav }: { nav: Nav }) {
 
       <div className="spacer" style={{ minHeight: 24 }} />
 
-      {/* bottom banners, right above the actions — one at a time: a streak in danger beats the next-week nudge */}
+      {/* a streak in danger, right above the actions */}
       <AnimatePresence initial={false}>
         {streak?.inDanger && (
           <Collapse key="danger">
@@ -438,39 +483,6 @@ export function Home({ nav }: { nav: Nav }) {
             >
               Freeze it
             </Btn>
-          </div>
-          </Collapse>
-        )}
-        {!streak?.inDanger && staleDays != null && !nudgeClosed && (
-          // the slot collapses in height, clipped top and bottom only: the card inside can still be swiped off sideways
-          <Collapse key="nudge" style={{ overflowX: 'visible', overflowY: 'clip' }}>
-          <div style={{ paddingBottom: 12 }}>
-            <SwipeDismiss className="nudge" onDismiss={() => setNudgeClosed(true)}>
-            <div className="nudge-text">
-              <div className="nudge-title">{staleDays} days on week {week}</div>
-              <div className="nudge-sub">Ready to move on?</div>
-            </div>
-            <Btn
-              className="nudge-go"
-              hapticKind="select"
-              onClick={() => {
-                sfx.next()
-                actions.setWeek(week + 1)
-              }}
-            >
-              Week {week + 1} <IconNext size={14} />
-            </Btn>
-            <button
-              className="nudge-close"
-              aria-label="Dismiss"
-              onClick={() => {
-                haptic('tap')
-                setNudgeClosed(true)
-              }}
-            >
-              <IconClose size={13} />
-            </button>
-            </SwipeDismiss>
           </div>
           </Collapse>
         )}
@@ -601,13 +613,12 @@ function buildWeekRows(
   session: Session | null,
 ): WeekRowData[] {
   if (!program) return []
-  // "This week" is the calendar week (Mon–Sun): what you did since Monday, plus what's left of your
-  // current program week. You set the program's pace; the list just shows this week's training.
-  const since = weekStart(Date.now())
-  const thisWeek = sessions.filter((s) => s.t >= since).sort((a, b) => a.t - b.t)
+  // The program week: its workouts in order, done or not (whenever they were done — a program week ends when
+  // they're all done, not on Sunday), then anything else logged for this week number (redos, other routines).
+  const logged = sessions.filter((s) => s.week === week).sort((a, b) => a.t - b.t)
   const firstOf = new Map<number, SessionLog>()
   const extras: SessionLog[] = []
-  for (const s of thisWeek) {
+  for (const s of logged) {
     if (s.program === program && s.week === week && !firstOf.has(s.day)) firstOf.set(s.day, s)
     else extras.push(s)
   }
@@ -615,10 +626,8 @@ function buildWeekRows(
   const nextDay = session ? -1 : days.findIndex((_, i) => !doneDays.includes(i))
 
   const rows: WeekRowData[] = days.flatMap((d, i): WeekRowData[] => {
-    const done = doneDays.includes(i)
+    const done = doneDays.includes(i) || firstOf.has(i)
     const first = firstOf.get(i)
-    // done in an earlier calendar week: it counts in the ring, but it isn't this week's training
-    if (done && !first) return []
     const active = !done && activeHere(program, i)
     return [{
       key: `base-${i}`,
@@ -635,7 +644,7 @@ function buildWeekRows(
   for (const s of extras) {
     const w = programWorkout(s)
     rows.push({
-      key: `extra-${s.t}`,
+      key: `extra-${s.t}-${s.program}-${s.day}`,
       program: s.program,
       day: s.day,
       title: w.title,
@@ -713,6 +722,7 @@ function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => v
   const keepAwake = useStore((s) => !!s.keepAwake)
   const path = useStore((s) => s.program)
   const week = useStore((s) => s.week)
+  const goal = useStore(weeklyGoal)
   const account = useAccount()
   return (
     <AppSheet
@@ -772,6 +782,22 @@ function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => v
         >
           <div className="grow cell-title">Change week</div>
           <span className="cell-value">Week {week}</span>
+          <span className="cell-chevron">
+            <IconChevron size={18} />
+          </span>
+        </button>
+        <button
+          className="cell"
+          onClick={() => {
+            haptic('tap')
+            onClose()
+            nav.go({ name: 'setup', mode: 'goal' })
+          }}
+        >
+          <div className="grow cell-title">Weekly goal</div>
+          <span className="cell-value">
+            {goal} workout{goal === 1 ? '' : 's'}
+          </span>
           <span className="cell-chevron">
             <IconChevron size={18} />
           </span>

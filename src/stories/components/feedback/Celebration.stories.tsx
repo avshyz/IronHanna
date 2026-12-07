@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { Btn, Confetti } from '../../components/UI'
-import { sfx, unlockAudio } from '../../lib/sound'
-import { Canvas } from '../helpers'
+import { Btn, Confetti } from '../../../components/UI'
+import { sfx, unlockAudio } from '../../../lib/sound'
+import { Canvas } from '../../helpers'
 
-const meta: Meta = { title: 'Components/Celebration' }
+const meta: Meta = { title: 'Components/Feedback/Celebration' }
 export default meta
 
 /** Confetti + fanfare used on the workout-complete splash. */

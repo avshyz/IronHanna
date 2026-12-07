@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { ExercisePicker } from '../../components/ExercisePicker'
-import { useRoutineSource, WorkoutSheet } from '../../components/WorkoutSheet'
-import { PhoneStage, seed } from '../helpers'
+import { ExercisePicker } from '../../../components/ExercisePicker'
+import { useRoutineSource, WorkoutSheet } from '../../../components/WorkoutSheet'
+import { PhoneStage, seed } from '../../helpers'
 
-const meta: Meta = { title: 'Components/Edit workout', parameters: { layout: 'centered' } }
+const meta: Meta = { title: 'Components/Workout/Edit workout', parameters: { layout: 'centered' } }
 export default meta
 
 /** Every exercise the app knows, by body part, with a search. Ones already in the workout are greyed out. */

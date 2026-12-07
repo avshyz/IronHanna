@@ -80,6 +80,20 @@ export function sampleHistory(): { history: LogEntry[]; sessions: SessionLog[] }
   return { history, sessions }
 }
 
+/** a finished workout at time `t` (for seeding the week and the streak) */
+export const logAt = (program: SessionLog['program'], week: number, day: number, t: number): SessionLog => ({
+  t,
+  startedAt: t - 3_000_000,
+  program,
+  week,
+  day,
+  done: 7,
+  skipped: 0,
+  sets: 21,
+  volume: 0,
+  durationSec: 3000,
+})
+
 export function seed(patch: Partial<State>) {
   setState({
     program: 'upperlower',
