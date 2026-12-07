@@ -347,7 +347,6 @@ function recentSquat() {
 }
 async function toBackSquat(page: Page) {
   await toProgress(page)
-  await page.getByRole('button', { name: 'Exercises', exact: true }).click()
   await page.getByRole('button', { name: /^Back Squat/ }).click()
   await screenSettled(page)
 }
@@ -374,7 +373,6 @@ test.describe('the phone keeps 12 weeks of lifts', () => {
     await open(page, recentSquat())
     await caughtUp(page)
     await toProgress(page)
-    await page.getByRole('button', { name: 'Exercises', exact: true }).click()
     await expect(page.getByRole('button', { name: /^Back Squat/ })).toContainText('100 kg · 3 sessions · +20')
     await page.getByRole('button', { name: /^Back Squat/ }).click()
     await screenSettled(page)
