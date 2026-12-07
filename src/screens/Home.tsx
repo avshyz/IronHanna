@@ -342,14 +342,18 @@ export function Home({ nav }: { nav: Nav }) {
                   transition={{ duration: 1.1, delay: 0.5, ease: easeInOut }}
                 />
                 )}
-                {/* what you're on: the exercise and its sets × reps; how long you've been at it; and resume */}
+                {/* the workout, and the exercise you're on with its sets × reps; how long you've been at it; and resume */}
                 <div className="resume-head">
-                  <div className="display h2 resume-name">{current ? prettyName(current) : sw.title}</div>
+                  <div className="display h2 resume-name">{sw.title}</div>
                   <ElapsedClock since={session.startedAt} />
                   <span className="resume-play" aria-hidden>
                     <IconPlay size={22} />
                   </span>
-                  {currentEx && <div className="resume-sub rounded">{setsReps(currentEx, current ?? undefined)}</div>}
+                  {currentEx && current && (
+                    <div className="resume-sub rounded">
+                      {prettyName(current)} · {setsReps(currentEx, current)}
+                    </div>
+                  )}
                 </div>
                 {/* progress through the workout, across the full width of the card */}
                 <div style={{ display: 'flex', gap: 3, marginTop: 14, position: 'relative' }}>

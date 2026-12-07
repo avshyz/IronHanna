@@ -1151,9 +1151,9 @@ test.describe('leaving a workout', () => {
   test('Home’s resume card names the exercise you’re on as you’re doing it (the swap)', async ({ page }) => {
     await open(page, user({ session: running({ swaps: ['HACK SQUAT', null, null, null, null, null, null] }) }))
     await expect(resumeCard(page)).toHaveAccessibleName(/0\/7 done, on Hack Squat/)
-    await expect(resumeCard(page)).toContainText('Hack Squat')
-    // its sets × reps under it, and the workout's clock ticking beside it
-    await expect(resumeCard(page)).toContainText(/\d+ × \d+/)
+    await expect(resumeCard(page)).toContainText(/Hack Squat · \d+ × \d+/)
+    // the workout's name on top, and its clock ticking beside it
+    await expect(resumeCard(page).locator('.resume-name')).toHaveText('Lower Body #1')
     const clock = resumeCard(page).locator('.resume-clock')
     const first = await clock.textContent()
     await expect(clock).not.toHaveText(first!, { timeout: 3000 })
