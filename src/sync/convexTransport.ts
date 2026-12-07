@@ -40,7 +40,10 @@ export function convexTransport(client: ConvexReactClient): Transport {
         if (c.isWebSocketConnected !== up) onChange((up = c.isWebSocketConnected))
       })
     },
-    pull: (since) => call(() => client.query(api.sync.pull, { protocol: PROTOCOL, since })),
+    pullStart: (liftsFrom, after, seq) => call(() => client.query(api.sync.pullStart, { protocol: PROTOCOL, liftsFrom, after, seq })),
+    pull: (since, liftsFrom) => call(() => client.query(api.sync.pull, { protocol: PROTOCOL, since, liftsFrom })),
     push: (changes) => call(() => client.mutation(api.sync.push, { protocol: PROTOCOL, changes })),
+    liftsOf: (ex, before, limit) => call(() => client.query(api.history.liftsOf, { ex, before, limit })),
+    exerciseStats: (ex, before) => call(() => client.query(api.history.exerciseStats, { ex, before })),
   }
 }

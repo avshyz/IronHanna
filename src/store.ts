@@ -2,6 +2,7 @@ import { useRef, useSyncExternalStore } from 'react'
 import { toKg } from './lib/units'
 import { isSynced, stampSlice, type Stamps } from './sync/records'
 import type { SyncMeta } from './sync/engine'
+import { PROTOCOL } from '../convex/syncProtocol'
 import { PROGRAMS, TOTAL_WEEKS, metaFor, prescriptionFor, type Exercise, type ProgramId, type RoutineId, type Workout } from './data'
 
 export type ExStatus = 'pending' | 'done' | 'skipped'
@@ -150,7 +151,7 @@ const STAMPS = '_stamps'
 const OWNER = '_owner'
 /** where sync keeps its place with the server (sync/engine.ts), next to the data it's about */
 const SYNC = '_sync'
-const noSync = (): SyncMeta => ({ base: {}, cursor: 0 })
+const noSync = (): SyncMeta => ({ protocol: PROTOCOL, base: {}, cursor: 0, started: false })
 /** where an account's data is set aside on this device while someone else is signed in */
 const asideKey = (userId: string) => `${KEY}:${userId}`
 
@@ -241,6 +242,15 @@ function persist() {
   } catch {
     /* storage full or blocked — keep in memory */
   }
+  syncListeners.forEach((l) => l())
+}
+const syncListeners = new Set<() => void>()
+/** a part of where sync is (sync/engine.ts `SyncMeta`), as it changes (`pick`: a value or a kept object) */
+export function useSyncMeta<T>(pick: (m: SyncMeta) => T): T {
+  return useSyncExternalStore(
+    (l) => (syncListeners.add(l), () => void syncListeners.delete(l)),
+    () => pick(sync),
+  )
 }
 /**
  * Drafts (CLAUDE.md rule 2): a drawer's changes that aren't kept yet. Each is a layer over the saved state, for
@@ -354,11 +364,32 @@ export function forgetOwner() {
   sync = noSync()
   owner = null
   drafts = []
+  syncListeners.forEach((l) => l())
   try {
     localStorage.removeItem(KEY)
   } catch {
     /* (nothing to remove) */
   }
+  recompute()
+  listeners.forEach((l) => l())
+}
+
+/** A record the phone no longer holds (a lift older than its window) is deleted: the deletion is stamped, to go up
+ *  like any change (sync/run.ts `forgetOlderLift`). */
+export function markGone(key: string) {
+  stamps = { ...stamps, [key]: { at: Date.now(), gone: true } }
+  sync = { ...sync, base: { ...sync.base, [key]: sync.base[key] ?? 0 } }
+  persist()
+  keptListeners.forEach((l) => l())
+}
+
+/** lifts that have aged out of the phone's window leave it (sync/engine.ts `trim`): the new history, and the stamps
+ *  and sync's place without them — one write */
+export function applyTrim(patch: Partial<State>, nextStamps: Stamps, next: SyncMeta) {
+  saved = { ...saved, ...patch }
+  stamps = nextStamps
+  sync = next
+  persist()
   recompute()
   listeners.forEach((l) => l())
 }
@@ -748,7 +779,9 @@ export const actions = {
     const prs: PR[] = []
     for (const h of logged) {
       if (h.weight == null || metaFor(h.ex).weightLabel !== undefined) continue // skip bodyweight / assisted
-      const prev = before.filter((b) => b.ex === h.ex && b.weight != null).map((b) => b.weight as number)
+      // (lifts older than the phone keeps count through their best: sync/engine.ts `trim`)
+      const older = sync.bests?.[h.ex]
+      const prev = [...before.filter((b) => b.ex === h.ex && b.weight != null).map((b) => b.weight as number), ...(older != null ? [older] : [])]
       if (prev.length && h.weight > Math.max(...prev)) prs.push({ ex: h.ex, weight: h.weight, prev: Math.max(...prev) })
     }
     const log: SessionLog = {

@@ -9,12 +9,14 @@ import { DeleteWorkoutSheet } from '../components/ConfirmSheet'
 import { ChipTabs } from '../components/ChipTabs'
 import { SwipeRow } from '../components/SwipeRow'
 import { Segmented } from './Home'
-import { getState, lastProgram, pathDays, pinKey, plannedWorkout, programWorkout, useStore, weekDoneCount, type SessionLog } from '../store'
+import { getState, lastProgram, pathDays, pinKey, plannedWorkout, programWorkout, useStore, useSyncMeta, weekDoneCount, type SessionLog } from '../store'
 import { easeOut, moveUI, tf } from '../lib/motion'
 import { fmtDate, fmtDuration, fmtWeight } from '../lib/format'
 import { liftWeight } from '../lib/units'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
+import { useOlderStats } from '../sync/run'
+import { liftsFrom } from '../sync/engine'
 
 export type ProgressTab = 'workouts' | 'exercises'
 
@@ -54,32 +56,53 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
   // exercises grouped by this week's workouts on your path (pinned swaps shown as what you actually do);
   // anything logged that isn't in one of them lands in Misc
   const routines = useStore((st) => st.routines)
-  const groups = useMemo(() => {
-    const row = (name: string) => {
-      const entries = history.filter((h) => h.ex === name)
-      // (kept in kg: shown in your unit)
-      const ws = entries.filter((e) => e.weight != null).map((e) => liftWeight(e.weight!, unit))
-      return { name, entries, ws, last: ws[ws.length - 1], first: ws[0] }
-    }
+  // the exercises in this week's workouts, as you do them
+  const planned = useMemo(() => {
     // this week's workouts on your path — with none, the workouts you built
     const workouts: { routine: RoutineId; day: number; title: string }[] = path
       ? PROGRAMS[path].weeks[(currentWeek ?? 1) - 1].map((d, day) => ({ routine: path, day, title: d.title }))
       : (custom ?? []).filter((c) => c.exercises.length).map((c) => ({ routine: 'custom' as const, day: c.id, title: c.title }))
-    const inWorkouts = new Set<string>()
-    const list = workouts.map(({ routine, day, title }) => {
+    return workouts.map(({ routine, day, title }) => ({
+      id: title,
       // as you do it: your additions and order, then pinned swaps
-      const names = plannedWorkout(routine, currentWeek ?? 1, day, getState()).exercises.map((e) => pins[pinKey(routine, day, e.name)] ?? e.name)
-      names.forEach((n) => inWorkouts.add(n))
-      return { id: title, rows: names.map(row) }
-    })
-    const misc: string[] = []
-    history.forEach((h) => !inWorkouts.has(h.ex) && !misc.includes(h.ex) && misc.push(h.ex))
+      names: plannedWorkout(routine, currentWeek ?? 1, day, getState()).exercises.map((e) => pins[pinKey(routine, day, e.name)] ?? e.name),
+    }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, currentWeek, pins, routines, custom])
+  // the phone keeps 12 weeks of lifts: older ones are summed up by the server (exercises lifted only before then
+  // are known by their best)
+  const bests = useSyncMeta((m) => m.bests)
+  const known = useMemo(() => {
+    const all = new Set(planned.flatMap((w) => w.names))
+    history.forEach((h) => all.add(h.ex))
+    Object.keys(bests ?? {}).forEach((ex) => all.add(ex))
+    return [...all]
+  }, [planned, history, bests])
+  const olderStats = useOlderStats(tab === 'exercises' ? known : [])
+  const groups = useMemo(() => {
+    const from = liftsFrom()
+    const row = (name: string) => {
+      const entries = history.filter((h) => h.ex === name)
+      const older = olderStats.stats[name]
+      // (kept in kg: shown in your unit)
+      const ws = entries.filter((e) => e.weight != null).map((e) => liftWeight(e.weight!, unit))
+      const first = older?.first ? liftWeight(older.first.weight, unit) : ws[0]
+      const last = ws.length ? ws[ws.length - 1] : older?.last ? liftWeight(older.last.weight, unit) : undefined
+      // (lifts before the window still on the phone are the server's too: counted once)
+      const count = older ? older.count + entries.filter((e) => e.t >= from).length : entries.length
+      return { name, count, ws, last, first, lifted: count > 0 || bests?.[name] != null }
+    }
+    const inWorkouts = new Set(planned.flatMap((w) => w.names))
+    const list = planned.map(({ id, names }) => ({ id, rows: names.map(row) }))
+    const misc = known.filter((ex) => !inWorkouts.has(ex))
     if (misc.length) list.push({ id: 'Misc', rows: misc.map(row) })
     return list
-  }, [history, path, currentWeek, pins, routines, custom, unit])
+  }, [history, planned, known, bests, olderStats.stats, unit])
   const active = groups.find((g) => g.id === group) ?? groups[0]
-  const logged = active ? active.rows.filter((r) => r.entries.length) : []
-  const unlogged = active ? active.rows.filter((r) => !r.entries.length) : []
+  const logged = active ? active.rows.filter((r) => r.lifted) : []
+  const unlogged = active ? active.rows.filter((r) => !r.lifted) : []
+  // offline, with some exercises' older lifts not fetched: their totals are only the phone's
+  const partial = olderStats.offline && active?.rows.some((r) => !olderStats.stats[r.name])
 
   return (
     <Screen title="Progress" large back={{ label: 'Back', onClick: nav.back }}>
@@ -191,6 +214,14 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
                     </div>
                   )}
 
+                  <AnimatePresence initial={false}>
+                    {partial && (
+                      <Collapse key="older-offline">
+                        <div className="list-footer">Lifts before {fmtDate(liftsFrom())} count when you’re online.</div>
+                      </Collapse>
+                    )}
+                  </AnimatePresence>
+
                   {unlogged.length > 0 && (
                     <>
                       <button
@@ -294,7 +325,7 @@ function ExerciseCell({
   unit,
   onClick,
 }: {
-  r: { name: string; entries: unknown[]; ws: number[]; last?: number; first?: number }
+  r: { name: string; count: number; ws: number[]; last?: number; first?: number }
   unit: string
   onClick: () => void
 }) {
@@ -315,7 +346,7 @@ function ExerciseCell({
           {prettyName(r.name)}
         </div>
         <div className="cell-sub">
-          {r.last != null ? `${fmtWeight(r.last)} ${unit}` : 'No weight'} · {r.entries.length} session{r.entries.length === 1 ? '' : 's'}
+          {r.last != null ? `${fmtWeight(r.last)} ${unit}` : 'No weight'} · {r.count} session{r.count === 1 ? '' : 's'}
           {delta !== 0 && (
             <span className={delta > 0 ? 'delta-up' : 'delta-down'}>
               {' '}

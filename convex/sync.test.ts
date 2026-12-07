@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test'
 import { describe, expect, test } from 'vitest'
-import { api } from './_generated/api'
+import { api, internal } from './_generated/api'
 import schema from './schema'
 import { MAX_CHANGES, PAGE, PROTOCOL } from './syncProtocol'
 
@@ -28,7 +28,11 @@ function setup() {
     const u = t.withIdentity(who)
     return {
       head: async () => ok(await u.query(api.sync.head, { protocol: PROTOCOL })).seq,
-      pull: async (since = 0) => ok(await u.query(api.sync.pull, { protocol: PROTOCOL, since })),
+      pull: async (since = 0, liftsFrom = 0) => ok(await u.query(api.sync.pull, { protocol: PROTOCOL, since, liftsFrom })),
+      start: async (liftsFrom: number, after: { kind: 'workout' | 'lift'; t: number } | null = null, seq: number | null = null) =>
+        ok(await u.query(api.sync.pullStart, { protocol: PROTOCOL, liftsFrom, after, seq })),
+      liftsOf: (ex: string, before: number, limit: number) => u.query(api.history.liftsOf, { ex, before, limit }),
+      stats: (ex: string, before: number) => u.query(api.history.exerciseStats, { ex, before }),
       push: async (changes: { key: string; value?: unknown; updatedAt: number; deleted: boolean }[]) => ok(await u.mutation(api.sync.push, { protocol: PROTOCOL, changes })),
     }
   }
@@ -39,7 +43,7 @@ describe('who', () => {
   test('signed out, nothing answers', async () => {
     const { t } = setup()
     await expect(t.query(api.sync.head, { protocol: PROTOCOL })).rejects.toThrow(/not signed in/)
-    await expect(t.query(api.sync.pull, { protocol: PROTOCOL, since: 0 })).rejects.toThrow(/not signed in/)
+    await expect(t.query(api.sync.pull, { protocol: PROTOCOL, since: 0, liftsFrom: 0 })).rejects.toThrow(/not signed in/)
     await expect(t.mutation(api.sync.push, { protocol: PROTOCOL, changes: [weight('BACK SQUAT', 100)] })).rejects.toThrow(/not signed in/)
   })
 
@@ -134,9 +138,139 @@ describe('protocol', () => {
     const { t } = setup()
     const anna = t.withIdentity(ANNA)
     expect(await anna.query(api.sync.head, { protocol: 0 })).toEqual({ refused: 'update-app' })
-    expect(await anna.query(api.sync.pull, { protocol: 0, since: 0 })).toEqual({ refused: 'update-app' })
+    expect(await anna.query(api.sync.pull, { protocol: 0, since: 0, liftsFrom: 0 })).toEqual({ refused: 'update-app' })
     expect(await anna.mutation(api.sync.push, { protocol: PROTOCOL + 1, changes: [weight('BACK SQUAT', 100)] })).toEqual({ refused: 'server-behind' })
     // nothing was written
     expect(await anna.query(api.sync.head, { protocol: PROTOCOL })).toEqual({ seq: 0 })
   })
 })
+
+/* ---------------------------------------------------------------- protocol 2: state in the user's row, history on its own */
+
+const DAY = 86_400_000
+const lift = (t: number, ex: string, weight: number, sid = t - 1000) => ({ key: `lift:${t}|${ex}`, value: { t, sid, ex, weight, sets: 3, reps: 8 }, updatedAt: t, deleted: false })
+const workout = (t: number, startedAt = t - 3_000_000) => ({ key: `workout:${t}`, value: { t, startedAt, program: 'upperlower', week: 1, day: 0 }, updatedAt: t, deleted: false })
+
+describe('where records live', () => {
+  test('current state is entries in the person’s row; workouts and lifts are rows of the history, by kind, time and exercise', async () => {
+    const { t, anna } = setup()
+    await anna.push([weight('BACK SQUAT', 100), workout(AT), lift(AT - 600_000, 'BACK SQUAT', 100)])
+    await t.run(async (ctx) => {
+      const user = (await ctx.db.query('users').first())!
+      expect(user.state).toEqual([{ key: 'weight:BACK SQUAT', value: 100, updatedAt: AT, deleted: false, seq: 1 }])
+      const rows = await ctx.db.query('history').collect()
+      expect(rows.map((r) => [r.key, r.kind, r.t, r.ex ?? null])).toEqual([
+        [`workout:${AT}`, 'workout', AT, null],
+        [`lift:${AT - 600_000}|BACK SQUAT`, 'lift', AT - 600_000, 'BACK SQUAT'],
+      ])
+    })
+  })
+
+  test('two phones changing different state both keep their change; the same entry: the later one', async () => {
+    const { anna } = setup()
+    await anna.push([{ key: 'pin:upperlower|0|BACK SQUAT', value: 'HACK SQUAT', updatedAt: AT + 1, deleted: false }])
+    await anna.push([{ key: 'profile:week', value: 4, updatedAt: AT, deleted: false }])
+    await anna.push([{ key: 'profile:week', value: 3, updatedAt: AT - 1, deleted: false }])
+    const values = Object.fromEntries((await anna.pull()).changes.map((c) => [c.key, c.value]))
+    expect(values).toEqual({ 'pin:upperlower|0|BACK SQUAT': 'HACK SQUAT', 'profile:week': 4 })
+  })
+})
+
+describe('downloading', () => {
+  test('a first download: the state, every workout, and only the lifts from the window on — and where to pull from next', async () => {
+    const { anna } = setup()
+    const from = AT - 84 * DAY
+    await anna.push([weight('BACK SQUAT', 100), workout(AT - 400 * DAY), workout(AT), lift(AT - 400 * DAY, 'BACK SQUAT', 80), lift(AT - 1000, 'BACK SQUAT', 100)])
+    const keys: string[] = []
+    let page = await anna.start(from)
+    expect(page.state.map((c) => c.key)).toEqual(['weight:BACK SQUAT'])
+    const seq = page.seq
+    for (;;) {
+      keys.push(...page.rows.map((r) => r.key))
+      if (!page.next) break
+      page = await anna.start(from, page.next, seq)
+      expect(page.state).toEqual([])
+    }
+    expect(keys).toEqual([`workout:${AT - 400 * DAY}`, `workout:${AT}`, `lift:${AT - 1000}|BACK SQUAT`])
+    expect(seq).toBe(await anna.head())
+  })
+
+  test('a long window comes down in pages, never splitting one moment across two', async () => {
+    const { anna } = setup()
+    const lifts = Array.from({ length: PAGE + 20 }, (_, i) => lift(AT + i, 'BACK SQUAT', 100))
+    await anna.push(lifts.slice(0, MAX_CHANGES))
+    await anna.push(lifts.slice(MAX_CHANGES))
+    let page = await anna.start(0)
+    const seen: string[] = []
+    for (;;) {
+      seen.push(...page.rows.map((r) => r.key))
+      if (!page.next) break
+      page = await anna.start(0, page.next, page.seq)
+    }
+    expect(seen).toHaveLength(PAGE + 20)
+    expect(new Set(seen).size).toBe(PAGE + 20)
+  })
+
+  test('later pulls leave out lifts older than the phone keeps (workouts and state always come)', async () => {
+    const { anna } = setup()
+    const from = AT - 84 * DAY
+    await anna.push([lift(AT - 400 * DAY, 'BACK SQUAT', 80), workout(AT - 400 * DAY), weight('BACK SQUAT', 100), lift(AT, 'BACK SQUAT', 100)])
+    const page = await anna.pull(0, from)
+    expect(page.changes.map((c) => c.key)).toEqual([`workout:${AT - 400 * DAY}`, 'weight:BACK SQUAT', `lift:${AT}|BACK SQUAT`])
+    expect(page).toMatchObject({ seq: 4, more: false })
+  })
+})
+
+describe('deleting', () => {
+  test('a deleted workout takes its lifts with it — the phone may not hold them any more', async () => {
+    const { anna } = setup()
+    const t = AT - 400 * DAY
+    const sid = t - 3_000_000
+    await anna.push([workout(t, sid), lift(sid + 60_000, 'BACK SQUAT', 80, sid), lift(sid + 120_000, 'LEG PRESS', 140, sid), lift(sid + 90_000, 'CRUNCH', 0, sid - 1)])
+    await anna.push([{ key: `workout:${t}`, updatedAt: AT, deleted: true }])
+    const byKey = Object.fromEntries((await anna.pull()).changes.map((c) => [c.key, c.deleted]))
+    expect(byKey).toEqual({
+      [`workout:${t}`]: true,
+      [`lift:${sid + 60_000}|BACK SQUAT`]: true,
+      [`lift:${sid + 120_000}|LEG PRESS`]: true,
+      // (another workout's lift, though it happened in between)
+      [`lift:${sid + 90_000}|CRUNCH`]: false,
+    })
+  })
+})
+
+describe('older lifts (an exercise’s progress)', () => {
+  test('an exercise’s lifts before a time, newest first, a page at a time — only that exercise’s, only the person’s own', async () => {
+    const { anna, ben } = setup()
+    await anna.push([lift(AT - 3 * DAY, 'BACK SQUAT', 90), lift(AT - 2 * DAY, 'BACK SQUAT', 95), lift(AT - DAY, 'BACK SQUAT', 97.5), lift(AT - DAY, 'LEG PRESS', 140), lift(AT, 'BACK SQUAT', 100)])
+    await ben.push([lift(AT - DAY, 'BACK SQUAT', 60)])
+    const first = await anna.liftsOf('BACK SQUAT', AT, 2)
+    expect(first.lifts.map((l: { weight: number }) => l.weight)).toEqual([97.5, 95])
+    expect(first.more).toBe(true)
+    const rest = await anna.liftsOf('BACK SQUAT', AT - 2 * DAY, 2)
+    expect(rest).toEqual({ lifts: [expect.objectContaining({ weight: 90 })], more: false })
+  })
+
+  test('an exercise’s older lifts summed up: how many, the first and last, the heaviest', async () => {
+    const { anna } = setup()
+    await anna.push([lift(AT - 3 * DAY, 'BACK SQUAT', 90), lift(AT - 2 * DAY, 'BACK SQUAT', 105), lift(AT - DAY, 'BACK SQUAT', 100), lift(AT, 'BACK SQUAT', 120)])
+    expect(await anna.stats('BACK SQUAT', AT)).toEqual({ count: 3, first: { t: AT - 3 * DAY, weight: 90 }, last: { t: AT - DAY, weight: 100 }, best: 105 })
+    expect(await anna.stats('PLANK', AT)).toEqual({ count: 0, first: null, last: null, best: null })
+  })
+})
+
+describe('protocol 1’s rows', () => {
+  test('legacy:clear empties the old records table', async () => {
+    const { t } = setup()
+    await t.run(async (ctx) => {
+      const userId = await ctx.db.insert('users', { tokenIdentifier: ANNA.tokenIdentifier, seq: 2 })
+      await ctx.db.insert('records', { userId, key: 'weight:A', value: 1, updatedAt: AT, deleted: false, seq: 1 })
+      await ctx.db.insert('records', { userId, key: 'weight:B', value: 2, updatedAt: AT, deleted: false, seq: 2 })
+    })
+    expect(await t.mutation(internal.legacy.clear, {})).toEqual({ deleted: 2, more: false })
+    await t.run(async (ctx) => {
+      expect(await ctx.db.query('records').collect()).toEqual([])
+    })
+  })
+})
+

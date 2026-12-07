@@ -4,7 +4,7 @@ import type { Nav } from '../App'
 import { metaFor, prettyName, routineName, type ProgramId } from '../data'
 import { LineChart } from '../components/Charts'
 import { EquipIcon } from '../components/Icons'
-import { Screen } from '../components/UI'
+import { Collapse, Screen } from '../components/UI'
 import { ConfirmSheet } from '../components/ConfirmSheet'
 import { SwipeRow } from '../components/SwipeRow'
 import { actions, useStore, type LogEntry } from '../store'
@@ -12,18 +12,29 @@ import { sfx } from '../lib/sound'
 import { fmtDate, fmtWeight } from '../lib/format'
 import { liftWeight } from '../lib/units'
 import { tf } from '../lib/motion'
+import { forgetOlderLift, useOlderLifts } from '../sync/run'
+import { liftsFrom } from '../sync/engine'
 
 export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program: ProgramId; exercise: string }) {
   const history = useStore((s) => s.history)
   const unit = useStore((s) => s.unit)
   const meta = metaFor(exercise)
   const [pendingDelete, setPendingDelete] = useState<LogEntry | null>(null)
+  // the phone keeps 12 weeks of lifts; older ones are the server's (as last fetched, offline)
+  const older = useOlderLifts(exercise)
+  // all routines: switching path midway shouldn't reset a lift's graph
+  const mine = useMemo(() => history.filter((h) => h.ex === exercise), [history, exercise])
+  const entries = useMemo(() => {
+    const here = new Set(mine.map((h) => h.t))
+    return [...(older.lifts ?? []).filter((l) => !here.has(l.t)), ...mine].sort((a, b) => a.t - b.t)
+  }, [mine, older.lifts])
   const removeEntry = (e: LogEntry) => {
     sfx.skip()
-    actions.deleteEntry(e)
+    if (mine.includes(e)) actions.deleteEntry(e)
+    else forgetOlderLift(e)
   }
-  // all routines: switching path midway shouldn't reset a lift's graph
-  const entries = useMemo(() => history.filter((h) => h.ex === exercise), [history, exercise])
+  // offline, with nothing fetched: the lifts from before the window can't be shown
+  const missing = older.offline && older.lifts == null
   const multiPath = new Set(entries.map((e) => e.program)).size > 1
   // (kept in kg: shown in your unit)
   const shown = (e: LogEntry) => (e.weight == null ? null : liftWeight(e.weight, unit))
@@ -95,6 +106,13 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
       </div>
       <div className="list-footer">Weight used each session. Touch and drag the graph to inspect.</div>
 
+      <AnimatePresence initial={false}>
+        {missing && (
+          <Collapse key="older-offline">
+            <div className="footnote older-offline">Lifts before {fmtDate(liftsFrom())} show when you’re online.</div>
+          </Collapse>
+        )}
+      </AnimatePresence>
       <div className="list-header">History</div>
       <div className="list">
         <AnimatePresence initial={false}>

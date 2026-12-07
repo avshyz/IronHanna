@@ -8,6 +8,8 @@
  * @module
  */
 
+import type * as history from "../history.js";
+import type * as legacy from "../legacy.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as sync from "../sync.js";
 import type * as syncProtocol from "../syncProtocol.js";
@@ -19,6 +21,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  history: typeof history;
+  legacy: typeof legacy;
   "lib/auth": typeof lib_auth;
   sync: typeof sync;
   syncProtocol: typeof syncProtocol;

@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
-import { atHome, expect, noSheet, open, saved, settingsButton, settled, tapIn, test, toAllWorkouts, topSheet, toProgress, user, workoutRow } from './fixtures'
+import { historyOf } from '../convex/syncProtocol'
+import { atHome, expect, lift, noSheet, open, saved, screenSettled, sessionLog, settingsButton, settled, tapIn, test, toAllWorkouts, topSheet, toProgress, user, workoutRow } from './fixtures'
 
 /*
  * Sync in the app, against the fake server (src/sync/fakeServer.ts: the Convex functions' rules, in the page,
@@ -10,10 +11,16 @@ import { atHome, expect, noSheet, open, saved, settingsButton, settled, tapIn, t
 const USER = 'user_test'
 type Row = { value?: unknown; updatedAt: number; deleted: boolean; seq: number }
 
+/** the server's shape for a person: their change number, their state's entries and their history's rows */
+function person(records: Record<string, Row>) {
+  const state: Record<string, Row> = {}
+  const history: Record<string, Row> = {}
+  for (const [key, r] of Object.entries(records)) (historyOf(key) ? history : state)[key] = r
+  return { seq: Math.max(0, ...Object.values(records).map((r) => r.seq)), state, history }
+}
 /** switch sync on for this test, with the server holding `records` (once per test: a reload keeps what's there since) */
 async function withSync(page: Page, records: Record<string, Row> = {}) {
-  const rows = Object.values(records)
-  const db = rows.length ? { [USER]: { seq: Math.max(...rows.map((r) => r.seq)), records } } : {}
+  const db = Object.keys(records).length ? { [USER]: person(records) } : {}
   await page.addInitScript((db) => {
     if (sessionStorage.getItem('e2e-sync-seeded')) return
     localStorage.setItem('ironhanna:e2e-sync', 'on')
@@ -21,8 +28,24 @@ async function withSync(page: Page, records: Record<string, Row> = {}) {
     sessionStorage.setItem('e2e-sync-seeded', '1')
   }, JSON.stringify(db))
 }
-/** the person's records on the server, by key */
-const onServer = (page: Page): Promise<Record<string, Row>> => page.evaluate((u) => JSON.parse(localStorage.getItem('ironhanna:e2e-server') ?? '{}')[u]?.records ?? {}, USER)
+/** the person's records on the server, by key (state and history) */
+const onServer = (page: Page): Promise<Record<string, Row>> =>
+  page.evaluate((u) => {
+    const me = JSON.parse(localStorage.getItem('ironhanna:e2e-server') ?? '{}')[u]
+    return { ...me?.state, ...me?.history }
+  }, USER)
+/** another phone's change, on the server */
+const fromAnotherPhone = (page: Page, key: string, value: unknown) =>
+  page.evaluate(
+    ({ u, key, value, history }) => {
+      const db = JSON.parse(localStorage.getItem('ironhanna:e2e-server') ?? '{}')
+      const me = (db[u] ??= { seq: 0, state: {}, history: {} })
+      me.seq += 1
+      me[history ? 'history' : 'state'][key] = { value, updatedAt: Date.now(), deleted: false, seq: me.seq }
+      localStorage.setItem('ironhanna:e2e-server', JSON.stringify(db))
+    },
+    { u: USER, key, value, history: historyOf(key) != null },
+  )
 /** how sync is doing (null: not running) */
 const status = (page: Page): Promise<{ phase: string; waiting: number; syncedAt: number | null } | null> =>
   page.evaluate(() => (window as unknown as { __ironhanna: { sync: () => never } }).__ironhanna.sync())
@@ -112,13 +135,7 @@ test.describe('sync', () => {
     await expect(drawer.getByRole('button', { name: 'Cancel editing' })).toBeVisible()
 
     // another phone pins a swap meanwhile
-    await page.evaluate((u) => {
-      const db = JSON.parse(localStorage.getItem('ironhanna:e2e-server')!)
-      const me = db[u]
-      me.seq += 1
-      me.records['pin:upperlower|0|BACK SQUAT'] = { value: 'HACK SQUAT', updatedAt: Date.now(), deleted: false, seq: me.seq }
-      localStorage.setItem('ironhanna:e2e-server', JSON.stringify(db))
-    }, USER)
+    await fromAnotherPhone(page, 'pin:upperlower|0|BACK SQUAT', 'HACK SQUAT')
     await page.waitForTimeout(1500)
     expect((await saved(page)).pins).toEqual({})
 
@@ -303,6 +320,125 @@ test.describe('Settings', () => {
     await tapIn(ask, 'Sign Out')
     await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toBeVisible()
     expect(await page.evaluate(() => localStorage.getItem('ironhanna:v1'))).toBeNull()
+  })
+})
+
+/* ---------------------------------------------------------------- 12 weeks of lifts on the phone (sync v2) */
+
+const DAY = 86_400_000
+const WEEKS = 7 * DAY
+/** a record as the server keeps it */
+const row = (value: unknown, seq: number): Row => ({ value, updatedAt: Date.now(), deleted: false, seq })
+/** Back Squat months ago (80, then 90 kg) — on the server, with their workouts */
+function oldSquats() {
+  const ts = [Date.now() - 30 * WEEKS, Date.now() - 20 * WEEKS]
+  const records: Record<string, Row> = {}
+  ts.forEach((t, i) => {
+    const l = lift('BACK SQUAT', t, 80 + 10 * i)
+    records[`workout:${t}`] = row(sessionLog('upperlower', 1, 0, t), 2 * i + 1)
+    records[`lift:${l.t}|BACK SQUAT`] = row(l, 2 * i + 2)
+  })
+  return { ts, records }
+}
+/** this week: a 100 kg squat, on the phone */
+function recentSquat() {
+  const t = Date.now() - DAY
+  return user({ sessions: [sessionLog('upperlower', 1, 0, t)], history: [lift('BACK SQUAT', t, 100)] })
+}
+async function toBackSquat(page: Page) {
+  await toProgress(page)
+  await page.getByRole('button', { name: 'Exercises', exact: true }).click()
+  await page.getByRole('button', { name: /^Back Squat/ }).click()
+  await screenSettled(page)
+}
+
+test.describe('the phone keeps 12 weeks of lifts', () => {
+  test('once synced, older lifts leave the phone — safe on the server — their best kept for records', async ({ page }) => {
+    const old = Date.now() - 20 * WEEKS
+    const recent = Date.now() - DAY
+    await withSync(page)
+    await open(page, user({ sessions: [sessionLog('upperlower', 1, 0, old), sessionLog('upperlower', 1, 0, recent)], history: [lift('BACK SQUAT', old, 120), lift('BACK SQUAT', recent, 100)] }))
+    await caughtUp(page)
+
+    await expect.poll(async () => (await saved(page)).history.map((h) => h.weight)).toEqual([100])
+    const s = await saved(page)
+    expect(s.sessions).toHaveLength(2)
+    expect(s._sync?.bests).toEqual({ 'BACK SQUAT': 120 })
+    expect(Object.keys(s._stamps ?? {}).filter((k) => k.startsWith('lift:'))).toEqual([`lift:${recent - 600_000}|BACK SQUAT`])
+    expect((await onServer(page))[`lift:${old - 600_000}|BACK SQUAT`]).toMatchObject({ value: { weight: 120 }, deleted: false })
+  })
+
+  test('Progress counts an exercise’s older lifts, and its page shows them, from the server; deleting one deletes it there', async ({ page }) => {
+    const { ts, records } = oldSquats()
+    await withSync(page, records)
+    await open(page, recentSquat())
+    await caughtUp(page)
+    await toProgress(page)
+    await page.getByRole('button', { name: 'Exercises', exact: true }).click()
+    await expect(page.getByRole('button', { name: /^Back Squat/ })).toContainText('100 kg · 3 sessions · +20')
+    await page.getByRole('button', { name: /^Back Squat/ }).click()
+    await screenSettled(page)
+
+    await expect(page.getByText('Best 100 kg')).toBeVisible()
+    await expect(page.getByText('▲ +20 kg')).toBeVisible()
+    const rows = page.locator('.swipe-row')
+    await expect(rows).toHaveCount(3)
+    await expect(rows.nth(1)).toContainText('90 kg')
+    await expect(rows.nth(2)).toContainText('80 kg')
+
+    // the oldest was wrong: deleted, on the server too
+    await rows.nth(2).click()
+    await topSheet(page).getByRole('button', { name: 'Delete Entry' }).click()
+    await expect(rows).toHaveCount(2)
+    await expect(page.getByText('▲ +10 kg')).toBeVisible()
+    await expect.poll(async () => (await onServer(page))[`lift:${ts[0] - 600_000}|BACK SQUAT`]?.deleted).toBe(true)
+  })
+
+  test('offline, an exercise’s page says its older lifts show when you’re online — and shows them once back', async ({ page }) => {
+    const { records } = oldSquats()
+    await withSync(page, records)
+    await open(page, recentSquat())
+    await caughtUp(page)
+    await page.context().setOffline(true)
+    await toBackSquat(page)
+    await expect(page.getByText(/^Lifts before .+ show when you’re online\.$/)).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.swipe-row')).toHaveCount(1)
+
+    await page.context().setOffline(false)
+    await expect(page.locator('.swipe-row')).toHaveCount(3, { timeout: 10_000 })
+    await expect(page.getByText(/show when you’re online/)).toHaveCount(0)
+  })
+
+  test('what was fetched stays for offline: the page shows the older lifts it last had', async ({ page }) => {
+    const { records } = oldSquats()
+    await withSync(page, records)
+    await open(page, recentSquat())
+    await caughtUp(page)
+    await toBackSquat(page)
+    await expect(page.locator('.swipe-row')).toHaveCount(3)
+
+    // (the dev server can't reload offline: the server's out of reach instead)
+    await serverDown(page, true)
+    await page.reload()
+    await atHome(page)
+    await toBackSquat(page)
+    await expect(page.locator('.swipe-row')).toHaveCount(3)
+    await expect(page.getByText(/show when you’re online/)).toHaveCount(0)
+  })
+
+  test('a new phone downloads 12 weeks of lifts, and each exercise’s best from before, for records', async ({ page }) => {
+    const { records } = oldSquats()
+    await signedOutFresh(page)
+    await withSync(page, { ...records, ...Object.fromEntries(Object.entries(setUp).map(([k, r]) => [k, { ...r, seq: r.seq + 10 }])), 'weight:BACK SQUAT': row(100, 20) })
+    await open(page, null)
+    await page.getByRole('button', { name: 'Sign in (test)' }).click()
+    await expect(page.getByRole('group', { name: /week streak/ })).toBeVisible({ timeout: 15_000 })
+    await caughtUp(page)
+    await expect.poll(async () => (await saved(page))._sync).toMatchObject({ olderBests: true, bests: { 'BACK SQUAT': 90 } })
+    const s = await saved(page)
+    // every workout; none of the old lifts
+    expect(s.sessions).toHaveLength(2)
+    expect(s.history).toEqual([])
   })
 })
 
