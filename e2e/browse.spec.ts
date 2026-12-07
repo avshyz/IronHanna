@@ -414,7 +414,7 @@ test.describe('progress', () => {
     }
     await expect(rows).toHaveCount(1)
     await expect(page.getByRole('img', { name: /^Line chart/ })).toHaveCount(0)
-    await expect(page.getByText('Same reps every session.', { exact: false })).toBeVisible()
+    await expect(page.getByText('One session so far', { exact: false })).toBeVisible()
   })
 
   test('an exercise with a weight and changing reps shows a graph of each', async ({ page }) => {
@@ -424,6 +424,13 @@ test.describe('progress', () => {
     await expect(page.getByText('▲ +5 kg')).toBeVisible()
     await expect(page.getByRole('img', { name: 'Line chart, 2 points in kg' })).toBeVisible()
     await expect(page.getByRole('img', { name: 'Line chart, 3 points in reps' })).toBeVisible()
+  })
+
+  test('an exercise without weight and the same reps every session has no graph, and says why', async ({ page }) => {
+    await openPullUps(page, pullUps([null, null, null], [8, 8, 8]))
+    await expect(page.getByText('Current reps')).toBeVisible()
+    await expect(page.getByRole('img', { name: /^Line chart/ })).toHaveCount(0)
+    await expect(page.getByText('Same reps every session.', { exact: false })).toBeVisible()
   })
 
   test('an exercise with a weight and the same reps every session shows only the weight graph', async ({ page }) => {

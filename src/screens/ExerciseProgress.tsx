@@ -84,7 +84,7 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
                 {fmtWeight(delta)} {headUnit}
               </div>
             )}
-            <div className="footnote">{best != null && !lowerIsBetter ? `Best ${fmtWeight(best)} ${headUnit}` : `${entries.length} sessions`}</div>
+            <div className="footnote">{best != null && !lowerIsBetter ? `Best ${fmtWeight(best)} ${headUnit}` : `${entries.length} session${entries.length === 1 ? '' : 's'}`}</div>
           </div>
         </div>
 
@@ -132,9 +132,11 @@ export function ExerciseProgress({ nav, program, exercise }: { nav: Nav; program
           {!showWeight && !showReps && (
             <Collapse key="none">
               <div className="footnote center" style={{ padding: '32px 0 16px' }}>
-                {entries.length
+                {entries.length > 1
                   ? 'Same reps every session. Set a weight or change the reps to see a graph.'
-                  : 'Nothing logged yet.'}
+                  : entries.length
+                    ? 'One session so far: the graph starts with your next one.'
+                    : 'Nothing logged yet.'}
               </div>
             </Collapse>
           )}
