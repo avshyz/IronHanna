@@ -394,7 +394,10 @@ export function forgetOwner() {
  * (sync/engine.ts `days`) — the heatmap's and the streak's.
  */
 export function workoutDates(sessions: SessionLog[], days: number[] | undefined) {
-  return [...new Set([...(days ?? []), ...sessions.map((w) => w.t)])].sort((a, b) => a - b)
+  const here = sessions.map((w) => w.t)
+  // (the server's dates include the phone's own logs: those count once — each log always counts)
+  const seen = new Set(here)
+  return [...here, ...(days ?? []).filter((t) => !seen.has(t))].sort((a, b) => a - b)
 }
 export function useWorkoutDays(): number[] {
   const sessions = useStore((s) => s.sessions)
