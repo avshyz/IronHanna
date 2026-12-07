@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, noSheet, open, saved, settingsButton, settled, tapIn, test, toAllWorkouts, topSheet, user, workoutRow } from './fixtures'
+import { atHome, expect, noSheet, open, saved, settingsButton, settled, tapIn, test, toAllWorkouts, topSheet, toProgress, user, workoutRow } from './fixtures'
 
 /*
  * Sync in the app, against the fake server (src/sync/fakeServer.ts: the Convex functions' rules, in the page,
@@ -178,6 +178,131 @@ test.describe('signing in on a new phone', () => {
     await open(page, null)
     await page.getByRole('button', { name: 'Sign in (test)' }).click()
     await expect(page.getByRole('heading', { name: 'Choose your path' })).toBeVisible({ timeout: 10_000 })
+  })
+})
+
+/* ---------------------------------------------------------------- what it says (step 7) */
+
+/** the pill by the logo, saying `label` */
+const pill = (page: Page, label: string) => page.getByRole('button', { name: `Sync: ${label}` })
+
+test.describe('the status pill by the logo', () => {
+  test('all well: no pill', async ({ page }) => {
+    await withSync(page)
+    await open(page, user())
+    await caughtUp(page)
+    await expect(page.locator('.sync-pill')).toHaveCount(0)
+  })
+
+  test('offline a moment: Offline, by the logo — tap it for what that means; back online: Synced, then gone', async ({ page }) => {
+    await withSync(page)
+    await open(page, user())
+    await caughtUp(page)
+    await page.context().setOffline(true)
+    await expect(pill(page, 'Offline')).toBeVisible({ timeout: 6000 })
+    // right after the title, before Settings
+    const title = (await page.locator('.title-lockup').boundingBox())!
+    const at = (await pill(page, 'Offline').boundingBox())!
+    const gear = (await settingsButton(page).boundingBox())!
+    expect(at.x).toBeGreaterThan(title.x + title.width)
+    expect(at.x + at.width).toBeLessThan(gear.x)
+
+    await pill(page, 'Offline').click()
+    const sheet = topSheet(page)
+    await expect(sheet.getByText('You’re offline')).toBeVisible()
+    await expect(sheet.getByText('Your workouts are saved on this phone, and sync when you’re back online.')).toBeVisible()
+    await tapIn(sheet, 'OK')
+    await noSheet(page)
+
+    await page.context().setOffline(false)
+    await expect(pill(page, 'Synced')).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.sync-pill')).toHaveCount(0, { timeout: 5000 })
+  })
+
+  test('back online while on another screen: Home shows Synced once you’re back', async ({ page }) => {
+    await withSync(page)
+    await open(page, user())
+    await caughtUp(page)
+    await page.context().setOffline(true)
+    await expect(pill(page, 'Offline')).toBeVisible({ timeout: 6000 })
+    await toProgress(page)
+    await page.context().setOffline(false)
+    await caughtUp(page)
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await atHome(page)
+    await expect(pill(page, 'Synced')).toBeVisible()
+    await expect(page.locator('.sync-pill')).toHaveCount(0, { timeout: 5000 })
+  })
+})
+
+test.describe('turned away', () => {
+  test('an app the server no longer syncs with: Paused — tap it to reload into the update', async ({ page }) => {
+    await withSync(page)
+    await page.addInitScript(() => localStorage.setItem('ironhanna:e2e-server-refuse', 'update-app'))
+    await open(page, user())
+    await expect(pill(page, 'Paused')).toBeVisible()
+    await pill(page, 'Paused').click()
+    await expect(topSheet(page).getByText('Sync is paused')).toBeVisible()
+    await expect(topSheet(page).getByRole('button', { name: 'Reload' })).toBeVisible()
+  })
+})
+
+test.describe('Settings', () => {
+  const openSettings = async (page: Page) => {
+    await settingsButton(page).click()
+    await settled(topSheet(page))
+    return topSheet(page)
+  }
+  const syncCell = (page: Page) => topSheet(page).locator('.cell').filter({ hasText: /^Sync/ })
+
+  test('says when sync last caught up, or what’s waiting', async ({ page }) => {
+    await withSync(page)
+    await open(page, user())
+    await caughtUp(page)
+    await openSettings(page)
+    await expect(syncCell(page)).toContainText('Synced just now')
+    await page.keyboard.press('Escape')
+    await noSheet(page)
+
+    await serverDown(page, true)
+    await switchUnit(page, 'Pounds')
+    await expect.poll(async () => (await status(page))?.phase).toBe('error')
+    await openSettings(page)
+    await expect(syncCell(page)).toContainText('Offline · 1 waiting')
+  })
+
+  test('signing out with everything synced clears the phone — signing in again brings it all back', async ({ page }) => {
+    await withSync(page)
+    await open(page, user({ weights: { 'BACK SQUAT': 100 } }))
+    await caughtUp(page)
+    await (await openSettings(page)).getByRole('button', { name: 'Sign Out' }).click()
+    await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toBeVisible()
+    expect(await page.evaluate(() => localStorage.getItem('ironhanna:v1'))).toBeNull()
+
+    await page.getByRole('button', { name: 'Sign in (test)' }).click()
+    await expect(page.getByText('0/4')).toBeVisible({ timeout: 15_000 })
+    expect(await saved(page)).toMatchObject({ program: 'upperlower', weights: { 'BACK SQUAT': 100 }, _owner: USER })
+  })
+
+  test('signing out with changes that haven’t gone up asks first: Stay keeps everything; Sign Out loses them', async ({ page }) => {
+    await withSync(page)
+    await open(page, user())
+    await caughtUp(page)
+    await serverDown(page, true)
+    await switchUnit(page, 'Pounds')
+
+    await (await openSettings(page)).getByRole('button', { name: 'Sign Out' }).click()
+    const ask = page.locator('.sheet, [role="dialog"]').filter({ hasText: 'Sign out and lose it?' }).last()
+    await expect(ask.getByText('1 change hasn’t synced yet: it’s only on this phone.')).toBeVisible({ timeout: 10_000 })
+    await tapIn(ask, 'Stay Signed In')
+    await expect(page.getByText('Sign out and lose it?')).toHaveCount(0)
+    expect((await saved(page)).unit).toBe('lb')
+
+    await topSheet(page).getByRole('button', { name: 'Sign Out' }).click()
+    await expect(ask.getByText('Sign out and lose it?')).toBeVisible({ timeout: 10_000 })
+    await tapIn(ask, 'Sign Out')
+    await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toBeVisible()
+    expect(await page.evaluate(() => localStorage.getItem('ironhanna:v1'))).toBeNull()
   })
 })
 

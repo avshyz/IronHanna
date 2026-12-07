@@ -268,4 +268,34 @@ test.describe('whole runs', () => {
     ea.stop()
     eb.stop()
   })
+
+  test('turned away by a server that’s behind the app: asked again later, and sync carries on once it has caught up', async () => {
+    const srv = server()
+    let behind = true
+    const transport: Transport = {
+      ...srv.transport,
+      pull: async (since) => (behind ? { refused: 'server-behind' } : srv.transport.pull(since)),
+      push: async (changes) => (behind ? { refused: 'server-behind' } : srv.transport.push(changes)),
+    }
+    const a = phone({ ...empty, weights: { 'BACK SQUAT': 100 } })
+    const ea = new SyncEngine(transport, a.local, { behindRetryMs: 50 }).start()
+    await expect.poll(() => ea.status.phase).toBe('refused')
+    expect(ea.status.refused).toBe('server-behind')
+    behind = false
+    await expect.poll(() => ea.status.phase).toBe('idle')
+    expect(srv.rows.get('weight:BACK SQUAT')).toMatchObject({ value: 100 })
+    ea.stop()
+  })
+
+  test('an app too old stays paused: it waits for its update', async () => {
+    const srv = server()
+    const transport: Transport = { ...srv.transport, push: async () => ({ refused: 'update-app' }), pull: async () => ({ refused: 'update-app' }) }
+    const a = phone({ ...empty, weights: { 'BACK SQUAT': 100 } })
+    const ea = new SyncEngine(transport, a.local, { behindRetryMs: 50 }).start()
+    await expect.poll(() => ea.status.phase).toBe('refused')
+    await new Promise((r) => setTimeout(r, 300))
+    expect(ea.status.phase).toBe('refused')
+    expect(ea.status.refused).toBe('update-app')
+    ea.stop()
+  })
 })

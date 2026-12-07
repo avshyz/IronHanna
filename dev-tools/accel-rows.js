@@ -59,6 +59,17 @@ export const rows = [
   // --- what gets animated
   { id: 'css-transition', label: 'CSS transition, cubic-bezier', expect: 'gpu', run: (box) => { box.style.transition = `transform ${D}ms ${cubic}`; box.getBoundingClientRect(); box.style.transform = to } },
   {
+    id: 'css-transition-opacity-scale',
+    label: 'CSS transition, transform + scale and opacity together, by a class flip (the sync pill’s states cross-fading)',
+    expect: 'gpu',
+    run: (box) => {
+      box.style.transition = `transform ${D}ms ${cubic}, opacity ${D}ms ${cubic}`
+      box.getBoundingClientRect()
+      box.style.transform = `${to} scale(0.85)`
+      box.style.opacity = '0.4'
+    },
+  },
+  {
     id: 'css-transition-calc',
     label: 'CSS transition, translate calc(% − px) (the drawer’s main button turning into Done)',
     expect: 'gpu',

@@ -34,6 +34,10 @@ import {
   PlayIcon,
   ArrowReloadHorizontalIcon,
   Copy01Icon,
+  CloudOffIcon,
+  CloudUploadIcon,
+  CloudSavingDone01Icon,
+  CloudAlertIcon,
 } from '@hugeicons/core-free-icons'
 import type { Equipment } from '../data'
 
@@ -214,3 +218,9 @@ export function IconInfo({ size = 16 }: IP) {
 }
 
 export const IconCopy = ({ size = 18 }: IP) => <HugeiconsIcon icon={Copy01Icon} size={size} strokeWidth={2} color="currentColor" />
+
+// sync's status (the pill by the logo, SyncPill)
+export const IconCloudOff = ({ size = 16 }: IP) => <HugeiconsIcon icon={CloudOffIcon} size={size} strokeWidth={2} color="currentColor" />
+export const IconCloudUp = ({ size = 16 }: IP) => <HugeiconsIcon icon={CloudUploadIcon} size={size} strokeWidth={2} color="currentColor" />
+export const IconCloudDone = ({ size = 16 }: IP) => <HugeiconsIcon icon={CloudSavingDone01Icon} size={size} strokeWidth={2} color="currentColor" />
+export const IconCloudAlert = ({ size = 16 }: IP) => <HugeiconsIcon icon={CloudAlertIcon} size={size} strokeWidth={2} color="currentColor" />

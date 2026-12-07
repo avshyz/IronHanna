@@ -136,11 +136,13 @@ interface ScreenProps {
   titleIcon?: ReactNode
   /** button shown on the large-title row, aligned with the title (iOS style, e.g. a profile/settings button) */
   titleAccessory?: ReactNode
+  /** something small right after the large title (Home: sync's status pill) */
+  titleBadge?: ReactNode
   children: ReactNode
 }
 
 /** An iOS-style screen: blurred nav bar, collapsing large title, push/modal transitions, edge swipe back. */
-export function Screen({ title, large, back, left, right, bottom, modal = false, still = false, scrollKey, bottomGap, compactTop = false, titleIcon, titleAccessory, children }: ScreenProps) {
+export function Screen({ title, large, back, left, right, bottom, modal = false, still = false, scrollKey, bottomGap, compactTop = false, titleIcon, titleAccessory, titleBadge, children }: ScreenProps) {
   const ctx = useContext(NavCtx)
   const scrollRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -234,12 +236,15 @@ export function Screen({ title, large, back, left, right, bottom, modal = false,
       >
         {large && title && (
           <div className={handOff ? 'hand-off-in' : undefined} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '2px 0 14px' }}>
-            <motion.h1 className="large-title" style={{ scale: largeScale, transformOrigin: 'left center', margin: 0 }}>
-              <span className="title-lockup">
-                {titleIcon}
-                {title}
-              </span>
-            </motion.h1>
+            <div className="large-title-start">
+              <motion.h1 className="large-title" style={{ scale: largeScale, transformOrigin: 'left center', margin: 0 }}>
+                <span className="title-lockup">
+                  {titleIcon}
+                  {title}
+                </span>
+              </motion.h1>
+              {titleBadge}
+            </div>
             {titleAccessory}
           </div>
         )}

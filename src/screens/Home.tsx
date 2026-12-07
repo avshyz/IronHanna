@@ -6,10 +6,10 @@ import type { SetupMode } from './Setup'
 import { PROGRAMS, prettyName, routineName, TOTAL_WEEKS, type ProgramId, type Workout } from '../data'
 import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus, WorkoutIcon } from '../components/Icons'
 import { AppSheet } from '../components/SilkSheet'
-import { Btn, Collapse, Confetti, MorphHeight, NavCtx, Screen, Switch } from '../components/UI'
+import { Btn, Collapse, Confetti, MorphHeight, MorphLabel, NavCtx, Screen, Switch } from '../components/UI'
 import { ConfirmSheet, DeleteWorkoutSheet } from '../components/ConfirmSheet'
 import { actions, doneAs, lastProgram, programWorkout, sessionExercises, useStore, weekDoneCount, weeklyGoal, type Session, type SessionLog } from '../store'
-import { fmtDay, fmtDuration } from '../lib/format'
+import { fmtDate, fmtDay, fmtDuration } from '../lib/format'
 
 /** minutes since the running workout started */
 const elapsed = (s: Session | null) => (s ? `${Math.max(0, Math.round((Date.now() - s.startedAt) / 60000))} min` : '')
@@ -24,6 +24,9 @@ import { useRoutineSource, WorkoutSheet, type WorkoutTarget } from '../component
 import { FreezeSplash } from '../components/FreezeSplash'
 import { customWorkoutRow, plannedSub, WeekRow, type WeekRowData } from '../components/WeekRow'
 import { LogoMark } from '../components/Brand'
+import { SyncPill } from '../components/SyncPill'
+import { beforeSignOut, forgetThisPhone, useSyncStatus } from '../sync/run'
+import type { SyncStatus } from '../sync/engine'
 import { WeekRing } from '../components/WeekRing'
 import { StreakBadge, useStreakFlame } from '../components/StreakBadge'
 import { weeklyStreak } from '../lib/streak'
@@ -272,6 +275,8 @@ export function Home({ nav }: { nav: Nav }) {
       large
       compactTop
       titleIcon={<LogoMark size={34} />}
+      // sync's status, next to the logo (Offline · Syncing · Synced): nothing while all's well
+      titleBadge={<SyncPill />}
       titleAccessory={
         // settings arrives a beat after the screen, so it doesn't compete with the title
         // (driven by `mounted`, not `initial`: the app's AnimatePresence initial={false} skips initials on launch)
@@ -804,6 +809,24 @@ function SettingsLink({ title, value, onClick }: { title: string; value: string;
 
 /** Settings: units, sound, the screen staying on; the path (or none), its week and your weekly goal; the account. */
 export function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: () => void; nav: Nav }) {
+  const sync = useSyncStatus()
+  const [signingOut, setSigningOut] = useState(false)
+  const [askLose, setAskLose] = useState<{ waiting: number; workout: boolean } | null>(null)
+  /** sign out — and, with everything on the server, the phone's copy goes (it comes back down on sign-in) */
+  const leave = async (clear: boolean) => {
+    onClose()
+    await account.signOut()
+    if (clear) forgetThisPhone()
+  }
+  // what's waiting goes up first; without sync here, the workouts simply stay on the phone, as before
+  const signOut = async () => {
+    haptic('tap')
+    setSigningOut(true)
+    const r = await beforeSignOut()
+    setSigningOut(false)
+    if (r.kind === 'ask') return setAskLose(r)
+    await leave(r.kind === 'clear')
+  }
   const unit = useStore((s) => s.unit)
   const sound = useStore((s) => s.sound)
   const keepAwake = useStore((s) => !!s.keepAwake)
@@ -868,19 +891,31 @@ export function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: 
           <div className="grow cell-title">Signed in as</div>
           <span className="cell-value" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{account.email}</span>
         </div>
-        <button
-          className="cell"
-          style={{ justifyContent: 'center', color: 'var(--accent)', width: '100%' }}
-          onClick={() => {
-            haptic('tap')
-            onClose()
-            // (the sign-in screen takes over once the sheet has gone; workouts stay on the phone)
-            void account.signOut()
-          }}
-        >
-          Sign Out
+        {sync && (
+          <div className="cell">
+            <div className="grow cell-title">Sync</div>
+            <span className="cell-value">{syncLine(sync)}</span>
+          </div>
+        )}
+        <button className="cell" style={{ justifyContent: 'center', color: 'var(--accent)', width: '100%' }} disabled={signingOut} onClick={() => void signOut()}>
+          {/* (one button: it says what it's doing while what's waiting goes up first) */}
+          <MorphLabel on={signingOut} off={{ label: 'Sign Out' }} onState={{ label: 'Syncing…' }} />
         </button>
       </div>
+
+      {/* changes that haven't gone up (or a workout in progress) would be lost: ask first */}
+      <ConfirmSheet
+        open={!!askLose}
+        onClose={() => setAskLose(null)}
+        title={`Sign out and lose ${askLose && askLose.waiting + (askLose.workout ? 1 : 0) === 1 ? 'it' : 'them'}?`}
+        message={askLose ? loseMessage(askLose) : ''}
+        confirmLabel="Sign Out"
+        onConfirm={() => {
+          setAskLose(null)
+          void leave(true)
+        }}
+        cancelLabel="Stay Signed In"
+      />
 
     </AppSheet>
   )
@@ -917,3 +952,27 @@ export function Segmented({ options, value, onChange }: { options: [string, stri
     </div>
   )
 }
+
+/** Settings' line about sync: offline, what's waiting, or when it last caught up */
+function syncLine(s: SyncStatus) {
+  const n = s.waiting
+  const changes = `${n} change${n === 1 ? '' : 's'}`
+  if (s.phase === 'refused') return 'Paused'
+  if (s.phase === 'offline' || s.phase === 'error') return n ? `Offline · ${n} waiting` : 'Offline'
+  if (n) return `${changes} waiting`
+  if (!s.syncedAt) return 'Syncing…'
+  const ago = Date.now() - s.syncedAt
+  if (ago < 60_000) return 'Synced just now'
+  if (ago < 3_600_000) return `Synced ${Math.floor(ago / 60_000)} min ago`
+  if (ago < 86_400_000) return `Synced ${Math.floor(ago / 3_600_000)} h ago`
+  return `Synced ${fmtDate(s.syncedAt)}`
+}
+
+/** what signing out now would lose */
+function loseMessage({ waiting, workout }: { waiting: number; workout: boolean }) {
+  const changes = `${waiting} change${waiting === 1 ? '' : 's'} ${waiting === 1 ? 'hasn’t' : 'haven’t'} synced yet`
+  if (waiting && workout) return `${changes}, and your workout in progress is only on this phone.`
+  if (waiting) return `${changes}: ${waiting === 1 ? 'it’s' : 'they’re'} only on this phone.`
+  return 'Your workout in progress is only on this phone.'
+}
+

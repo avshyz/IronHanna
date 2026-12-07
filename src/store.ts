@@ -344,6 +344,25 @@ export function onKept(l: () => void) {
   keptListeners.add(l)
   return () => keptListeners.delete(l)
 }
+/**
+ * Signed out with everything on the server (sync/run.ts `beforeSignOut`): the phone's copy goes — it comes back
+ * down when they sign in again. What's set aside for other accounts stays.
+ */
+export function forgetOwner() {
+  saved = initial
+  stamps = {}
+  sync = noSync()
+  owner = null
+  drafts = []
+  try {
+    localStorage.removeItem(KEY)
+  } catch {
+    /* (nothing to remove) */
+  }
+  recompute()
+  listeners.forEach((l) => l())
+}
+
 /** where sync is with the server, kept with the data */
 export function setSync(next: SyncMeta) {
   sync = next

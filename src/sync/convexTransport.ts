@@ -34,6 +34,12 @@ export function convexTransport(client: ConvexReactClient): Transport {
       read()
       return stop
     },
+    watchConnection(onChange) {
+      let up = client.connectionState().isWebSocketConnected
+      return client.subscribeToConnectionState((c) => {
+        if (c.isWebSocketConnected !== up) onChange((up = c.isWebSocketConnected))
+      })
+    },
     pull: (since) => call(() => client.query(api.sync.pull, { protocol: PROTOCOL, since })),
     push: (changes) => call(() => client.mutation(api.sync.push, { protocol: PROTOCOL, changes })),
   }

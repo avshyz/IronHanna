@@ -1,6 +1,6 @@
 # Plan: sync each user's data to Convex (offline-first)
 
-Branch: `claude/charming-brahmagupta-45e6fa`. **Status: steps 1–6 built (step 4's functions on your dev deployment; step 5 not yet tried against it); revalidated against main with Convex wired in (Dec 7). Open questions answered (see Decided).** Accounts are Clerk's (`src/lib/account.ts`); the data moves to Convex, per Clerk user. The app must keep working with no signal (a gym), and must say when it's offline, when it's syncing, and when a sync went through.
+Branch: `claude/charming-brahmagupta-45e6fa`. **Status: all 7 steps built; the functions are on your dev deployment; sync not yet tried against it on a real device; revalidated against main with Convex wired in (Dec 7). Open questions answered (see Decided).** Accounts are Clerk's (`src/lib/account.ts`); the data moves to Convex, per Clerk user. The app must keep working with no signal (a gym), and must say when it's offline, when it's syncing, and when a sync went through.
 
 ## Decided
 
@@ -145,40 +145,32 @@ Whenever the saved data changes, the records that changed get a stamp — `{ at 
 - **Existing users** (data from before accounts) (built): the first account that signs in on the device claims the data with no owner, and later uploads it.
 - **New device** (step 6: built): a phone with nothing on it (not set up) waits for its first sync after sign-in — the logo keeps turning (App's `settling`, `useWaitForFirstSync` in `sync/run.ts`) — then the welcome and Home with the person's data, or onboarding if the server has nothing. It stops waiting as soon as the server can't be reached, or after 8s; anything that comes down later still arrives.
 - **Both sides have data** (two phones used before accounts): history is merged (union); for settings, the server's value wins where both have one.
-- **Sign out (Decided 5)** (comes with sync, steps 5 and 7: until then there's no "synced", so signing out keeps the data, as today): Sign Out first pushes whatever is waiting. Online and synced: the user's local copy (store, base, cursor) is cleared, then the sign-in screen. Changes still waiting (offline, or the push failed): a confirm sheet first, "3 changes haven't synced. Sign out and lose them?", with Stay signed in as the safe choice. A workout in progress is one of those changes: signing out drops it.
+- **Sign out (Decided 5)** (step 7: built): Sign Out first syncs (its label turns into "Syncing…", up to 6s: `beforeSignOut` in `sync/run.ts`). Caught up, nothing waiting: signed out, then the phone's copy (data, stamps, sync's place, owner) is cleared (`forgetThisPhone`); signing in again brings it back down. Changes still waiting, or a workout in progress (it never syncs): "Sign out and lose it/them?" first — "N change(s) haven't synced yet…" — with Stay Signed In as the safe choice; Sign Out there clears the phone. Without sync in the app (no Convex URL), signing out keeps the data on the phone, as before.
 - **Another account signs in on the device** (built): it gets its own data — a fresh start (onboarding), or its own from an earlier time on this phone. The previous person's is set aside under `ironhanna:v1:<their id>`, whatever it holds, and comes back when they sign in again. Nothing is merged, nothing is lost; open drafts (theirs) are dropped.
 - **Opened offline, back online later**: Clerk has to load before Convex gets a token. Spike: does `@clerk/react` retry its script when the network returns? If not, retry it on `online` ourselves.
 
-## Sync status UI
+## Sync status UI (step 7: built)
 
-One element, `SyncPill`, **next to the logo** on Home's title row (Decided 6): logo, "IronHanna", the pill, then Settings on the right. A new `titleBadge` slot in `Screen` (`UI.tsx`, beside `titleIcon` / `titleAccessory`). Its icon and word morph between states (`MorphLabel`, rule 5); it comes and goes with a scale and fade, and the title row makes room for it smoothly (rule 3). Centre the word on the icon by its capitals (rule 8).
-
-- It's on Home only. Sync keeps running on every other screen; what happened there is shown when you're back on Home: you finish a workout offline, the signal returns during Finish, and Home shows Syncing → Synced once, not a sync you already missed.
-- Scrolled down, the pill goes up with the large title; it doesn't move into the small nav bar.
+`SyncPill` (`src/components/SyncPill.tsx`), **next to the logo** on Home's title row (Decided 6), in `Screen`'s new `titleBadge` slot: logo, "IronHanna", the pill, then Settings at the row's end. What it says comes from `sync/run.ts` (`useSyncNotice`), kept outside Home, so a reconnection that happens on another screen still shows when you're back on Home.
 
 | State | When | Looks |
 |---|---|---|
-| hidden | online, nothing waiting | — |
-| **Offline** | no connection for 2s (no flash when coming back from the background) | cloud-off icon, grey; stays while offline. Tap: a Silk sheet, "Saved on this phone. 3 changes will sync when you're back online." |
-| **Syncing** | connection back, pushing and pulling | cloud-upload icon, turning; at least 600ms so it never flashes |
-| **Synced** | both done | tick, accent colour; 1.2s, then the pill goes |
-| **Sync paused** | server error or `upgrade` | warning icon; tap to retry, or the update toast |
+| hidden | all well — ordinary syncing while online says nothing | — |
+| **Offline** | the server out of reach for 2s: the browser offline, Convex's socket down (`watchConnection`), or a run failing | cloud-off, grey. Tap: a sheet — "You're offline. Your workouts are saved on this phone; N changes will sync when you're back online." |
+| **Syncing** | back: a run has heard from the server and is still catching up | cloud-up, blue; held at least 600ms |
+| **Synced** | caught up after being offline | cloud with a tick, lime; 1.2s, then the pill goes |
+| **Paused** | the server turned the app away (protocol) | cloud-alert, orange. Tap: "Sync is paused" — an outdated app gets Reload; a server behind the app is asked again every minute and sync carries on by itself |
 
-- Ordinary syncing while online (each logged lift) stays silent. The pill only speaks around offline, reconnecting and success, as asked.
-- **Offline** is any of, for 2s: `navigator.onLine` false; the Convex client's `isWebSocketConnected` false; or our own push unanswered for 10s. Why all three (from the `convex` 1.51.1 client source, `browser/sync/web_socket_manager.ts` and `request_manager.ts`):
-  - `isWebSocketConnected` only means the socket reached its "ready" state, not that the server answered lately. The server pings every 15s when idle, but the client gives up on a silent connection only after **60s** without a message. Gym Wi-Fi with no internet, or a lift, can look connected for up to a minute.
-  - `navigator.onLine` alone is wrong the other way: iOS says online on Wi-Fi that has no internet.
-  - Coming back: the client listens for the browser's `online` event and reconnects at once; otherwise it retries with a backoff from 1s up to 16s. Syncing can start as soon as it's connected and authenticated.
-  - Convex's "inflight" counts include mutations not sent yet (and `hasInflightRequests` even ones done but not applied), so they can't tell "sent" from "waiting". Syncing / Synced come from our own push's promise, not from those counts.
-- Settings → Account gets a line: "Synced 2 min ago" / "3 changes waiting".
-- New animations (pill in/out, the morph, the turning icon) get rows in `dev-tools/accel-rows.js` and `npm run test:accel` (rule 7).
+- One pill, a fixed 80px (a longer word moves nothing; at under 360px wide, the icon alone): its states are faces laid over each other, cross-faded and scaled — transform and opacity only (rule 7: a row in `dev-tools/accel-rows.js`, `css-transition-opacity-scale`; not run here — it needs the iOS Simulator). It comes and goes with a scale and fade. The word is centred on the icon by its capitals (rule 8).
+- A run that hasn't heard from the server yet doesn't count as back, so retries while offline don't flicker it.
+- Settings → Account: a **Sync** line — "Synced just now / N min ago", "N changes waiting", "Offline · N waiting", "Paused".
 
-## Tests
+## Tests (as built)
 
-- **Merge logic** (`src/sync/merge.ts`, pure): Playwright tests that need no browser: LWW, tombstones, drafts held, both-changed conflicts, interrupted first upload, unit migration.
-- **E2E** (`VITE_FAKE_SYNC=1`, next to `VITE_FAKE_AUTH`): a fake server in the page that a spec can seed, read, slow down or fail. Flows: offline → Offline pill by the logo → log a workout → online → Syncing → Synced → the fake server has it; a workout in progress isn't on the server until it's finished; a new device downloads history before Home; rename a workout you built and its old logs show the new name, delete it and they say "Your workout"; a cancelled drawer leaves the saved store and the server untouched, and a reload mid-draft drops the draft; kg → lb → kg leaves every stored weight unchanged, and a weight set in lb is stored in kg and shows the same lb number back; sign out when synced clears the phone, with changes waiting asks first.
-- **Server**: `convex-test` for `push` / `pull` (auth required, LWW, idempotent retry, `upgrade`).
-- `npm run test:pwa`: the built app still opens offline with the Convex client in it.
+- **No browser** (Playwright, Node): `e2e/sync-records.spec.ts` — records, stamps, kinds the server takes; `e2e/sync-engine.spec.ts` — what's waiting, merging what comes down, a running workout's lifts held back, and whole runs with two phones and one in-memory server (changes, deletions, both changing offline, offline, long histories, both refusals).
+- **The functions**: `convex/sync.test.ts` (vitest + convex-test, `npm run test:convex`): signed out, each person's own, order and numbering, the later change wins, ties and retries, deletions, paging, malformed changes, the protocol.
+- **In the app** (`e2e/sync.spec.ts`, against the fake server `src/sync/fakeServer.ts`, switched on per spec with `ironhanna:e2e-sync`; the e2e dev server has `VITE_CONVEX_URL: ''`): up, down, a change a moment after it's kept, offline, the server down across a reload, a draft holding back what comes down, a new phone (its data before Home; someone new; an unreachable server), the pill (none when all's well; Offline → Synced; Synced shown on return to Home; Paused), Settings' line, sign-out (clears when synced and comes back on sign-in; asks with changes waiting).
+- **The steps before sync**: drafts (`drawer.spec.ts`, `custom.spec.ts`), units (`browse.spec.ts`, `drawer.spec.ts`), stamps, and accounts on one phone (`account.spec.ts`).
 
 ## Steps (each one a PR that works on its own)
 
@@ -188,7 +180,7 @@ One element, `SyncPill`, **next to the logo** on Home's title row (Decided 6): l
 4. **Convex backend** (built; not yet pushed to a deployment): schema, `caller`, `head` / `pull` / `push`, the shared protocol, `convex/tsconfig.json`, convex-test tests. (The client wiring, Clerk auth config and deploy workflow were already on main.)
 5. **Sync engine** (built): `src/sync/engine.ts` (what's waiting, push, pull, merge, retries, status), `records.ts`'s `applyRecords` (a record back into the store), the store's side (`kept`, `onKept`, `applyFromServer`, `_sync`), `sync/run.ts` (one engine while the signed-in person owns the data; `useSyncStatus` for step 7), two transports — Convex (`convexTransport.ts`: calls only while connected, 20s timeout; started by `ConvexSync` in `lib/convex.tsx` once Convex has the token) and the e2e fake server (`fakeServer.ts`, switched on per spec, `VITE_CONVEX_URL: ''` in the e2e dev server). Tests: the engine in Node (two phones, one server), and in the app (up, down, offline, server down across a reload, drafts holding back).
 6. **First sync** (built): existing users' data goes up on their first sync (it's all waiting: step 5); a new device downloads before Home.
-7. **Sync status**: `SyncPill` by the logo, the Settings line, the sign-out confirm, accel rows.
+7. **Sync status** (built): `SyncPill` by the logo, the Settings line, sign-out (sync first, clear when caught up, ask otherwise), the accel row.
 
 ## Risks / spikes
 

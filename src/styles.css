@@ -982,6 +982,30 @@ button.cell:active { background: var(--surface-3); transition: none; }
 /* onboarding brand lockup (logo + name) */
 .brand { display: inline-flex; align-items: center; gap: 10px; will-change: transform; }
 .title-lockup { display: inline-flex; align-items: center; gap: 10px; font-family: var(--brand); }
+/* the large title and what sits right after it (Home: sync's pill); the accessory stays at the row's end */
+.large-title-start { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+/* Sync's status pill (SyncPill), right after the title: a fixed size, so a longer word moves nothing; its states
+   are faces laid over each other, cross-faded and scaled in place — transform and opacity only (rule 7). */
+.sync-pill { position: relative; flex: none; width: 80px; height: 26px; padding: 0; border: 0; border-radius: 13px; background: none; color: inherit; font: inherit; }
+.sync-face {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 5px;
+  border-radius: inherit; font-size: 12px; font-weight: 600;
+  transition: opacity 0.22s var(--ease-out), transform 0.22s var(--ease-out);
+}
+.sync-face.out { opacity: 0; transform: scale(0.85); }
+.sync-face-icon { display: grid; place-items: center; }
+/* (centred on the icon by its capitals: rule 8) */
+.sync-face-text { text-box: trim-both cap alphabetic; }
+.sync-face[data-face='offline'] { background: rgba(235, 235, 245, 0.12); color: var(--muted); }
+.sync-face[data-face='syncing'] { background: var(--swap-soft); color: var(--swap); }
+.sync-face[data-face='synced'] { background: var(--accent-soft); color: var(--accent); }
+.sync-face[data-face='paused'] { background: var(--skip-soft); color: var(--skip); }
+/* (a narrow phone: the icon alone — the title row has room for little else) */
+@media (max-width: 359px) {
+  .sync-pill { width: 26px; }
+  .sync-face-text { display: none; }
+}
 
 /* press feedback on frequent controls (Emil: scale buttons on press) */
 .icon-btn, .seg-option { transition: transform 0.12s var(--ease-out); }

@@ -43,6 +43,8 @@ export interface Transport {
   watchHead(onSeq: (seq: number) => void, onRefused: (r: Refusal) => void): () => void
   pull(since: number): Promise<PullAnswer>
   push(changes: Change[]): Promise<PushAnswer>
+  /** whether the server can be reached, as that changes (optional: the browser's online/offline is always heard) */
+  watchConnection?(onChange: (up: boolean) => void): () => void
 }
 
 /** the phone's side: what's kept (store.ts) */
@@ -116,6 +118,8 @@ export interface SyncStatus {
   syncedAt: number | null
   /** why the server turned the app away */
   refused?: Refusal['refused']
+  /** this run has heard back from the server (a run still trying hasn't) */
+  reached: boolean
 }
 
 /** how long after a change it goes up (more changes meanwhile go with it) */
@@ -124,6 +128,8 @@ const SETTLE_MS = 1500
 const DRAFT_WAIT_MS = 1000
 /** after a failure, the wait before trying again: doubling up to a minute */
 const RETRY_MS = [2000, 4000, 8000, 16000, 32000, 60000]
+/** the server behind the app (its functions not deployed yet): asked again this often, until it has caught up */
+const BEHIND_RETRY_MS = 60_000
 
 export class SyncEngine {
   private stops: (() => void)[] = []
@@ -133,14 +139,18 @@ export class SyncEngine {
   private failures = 0
   private stopped = false
   private listeners = new Set<() => void>()
+  /** a run allowed through a refusal: asking a server that was behind whether it has caught up */
+  private askAgain = false
+  private behindTimer: ReturnType<typeof setTimeout> | null = null
   status: SyncStatus
 
   constructor(
     private transport: Transport,
     private local: Local,
+    private options: { behindRetryMs?: number } = {},
   ) {
     const k = local.kept()
-    this.status = { phase: 'idle', waiting: waiting(k.saved, k.stamps, k.sync.base).length, syncedAt: null }
+    this.status = { phase: 'idle', waiting: waiting(k.saved, k.stamps, k.sync.base).length, syncedAt: null, reached: false }
   }
 
   start() {
@@ -153,13 +163,18 @@ export class SyncEngine {
       ),
     )
     const now = () => this.soon(0)
+    // lost the connection while nothing was going on: say so (a run that fails says so itself)
+    const lost = () => !this.running && this.status.phase !== 'refused' && this.set({ phase: 'offline' })
+    if (this.transport.watchConnection) this.stops.push(this.transport.watchConnection((up) => (up ? now() : lost())))
     if (typeof document !== 'undefined') {
       // going to the background: what's waiting goes up now (iOS may not wake the app again soon)
       const hidden = () => document.hidden && now()
       addEventListener('online', now)
+      addEventListener('offline', lost)
       document.addEventListener('visibilitychange', hidden)
       this.stops.push(
         () => removeEventListener('online', now),
+        () => removeEventListener('offline', lost),
         () => document.removeEventListener('visibilitychange', hidden),
       )
     }
@@ -170,6 +185,7 @@ export class SyncEngine {
   stop() {
     this.stopped = true
     if (this.timer) clearTimeout(this.timer)
+    if (this.behindTimer) clearTimeout(this.behindTimer)
     this.stops.forEach((s) => s())
     this.stops = []
     this.listeners.clear()
@@ -187,7 +203,7 @@ export class SyncEngine {
 
   /** run in `ms` (sooner wins; a run in progress goes round again) */
   soon(ms: number) {
-    if (this.stopped || this.status.phase === 'refused') return
+    if (this.stopped || (this.status.phase === 'refused' && !this.askAgain)) return
     if (this.running) {
       this.again = true
       return
@@ -196,8 +212,41 @@ export class SyncEngine {
     this.timer = setTimeout(() => void this.run(), ms)
   }
 
+  /**
+   * A run now, and how it ended: true once it has caught up with nothing left waiting; false if it failed, was
+   * refused, or took longer than `ms` (signing out asks first then).
+   */
+  syncNow(ms: number): Promise<boolean> {
+    if (this.status.phase === 'refused') return Promise.resolve(false)
+    return new Promise((resolve) => {
+      const was = this.status.syncedAt
+      const finish = (ok: boolean) => {
+        clearTimeout(timer)
+        stop()
+        resolve(ok)
+      }
+      const timer = setTimeout(() => finish(false), ms)
+      const stop = this.subscribe(() => {
+        const s = this.status
+        if (s.phase === 'idle' && s.syncedAt !== was) finish(s.waiting === 0)
+        else if (s.phase === 'offline' || s.phase === 'error' || s.phase === 'refused') finish(false)
+      })
+      this.soon(0)
+    })
+  }
+
+  /**
+   * Turned away: an app too old waits for its update (a reload); a server that's behind the app — its new
+   * functions not deployed yet — is asked again every so often, and sync carries on once it has caught up.
+   */
   private refuse(r: Refusal) {
     this.set({ phase: 'refused', refused: r.refused })
+    if (r.refused !== 'server-behind' || this.behindTimer || this.stopped) return
+    this.behindTimer = setTimeout(() => {
+      this.behindTimer = null
+      this.askAgain = true
+      this.soon(0)
+    }, this.options.behindRetryMs ?? BEHIND_RETRY_MS)
   }
 
   private async run() {
@@ -205,7 +254,8 @@ export class SyncEngine {
     if (this.running || this.stopped) return
     this.running = true
     this.again = false
-    this.set({ phase: 'syncing' })
+    this.askAgain = false
+    this.set({ phase: 'syncing', reached: false, refused: undefined })
     /** when to go round again (null: only if something changed meanwhile) */
     let next: number | null = null
     try {
@@ -227,6 +277,10 @@ export class SyncEngine {
     else if (this.again) this.soon(0)
   }
 
+  private heard() {
+    if (!this.status.reached) this.set({ reached: true })
+  }
+
   /** push everything waiting: undefined when it's all up, 'refused' to stop */
   private async pushAll(): Promise<'refused' | undefined> {
     for (;;) {
@@ -236,6 +290,7 @@ export class SyncEngine {
       if (!all.length) return
       const batch = all.slice(0, MAX_CHANGES)
       const answer = await this.transport.push(batch)
+      this.heard()
       if ('refused' in answer) return this.refuse(answer), 'refused'
       // the server has these now (or a later version, which the pull brings down); a malformed one won't go
       // through however often it's sent, so it isn't sent again
@@ -251,6 +306,7 @@ export class SyncEngine {
     for (;;) {
       if (this.local.kept().draftsOpen) return 'draft'
       const answer = await this.transport.pull(this.local.kept().sync.cursor)
+      this.heard()
       if ('refused' in answer) return this.refuse(answer), 'refused'
       const k = this.local.kept()
       // (a draft opened while the pull was on its way: it's applied once the draft has closed)

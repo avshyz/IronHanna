@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useAccount } from '../lib/account'
-import { applyFromServer, kept, onKept, setSync, useOwner } from '../store'
+import { applyFromServer, forgetOwner, kept, onKept, setSync, useOwner } from '../store'
 import { SyncEngine, type Local, type SyncStatus, type Transport } from './engine'
 import { fakeSyncOn, fakeTransport } from './fakeServer'
 
@@ -24,10 +24,90 @@ function runWith(transport: Transport | null) {
   engine = null
   if (transport) {
     engine = new SyncEngine(transport, local)
-    unsubscribe = engine.subscribe(changed)
+    unsubscribe = engine.subscribe(() => (track(), changed()))
     engine.start()
   }
+  track()
   changed()
+}
+
+/* ---------------------------------------------------------------- what the status pill says (step 7) */
+
+/**
+ * What the pill by the logo tells (components/SyncPill.tsx): `offline` — the server out of reach for 2s;
+ * `syncing` — back, and catching up; `synced` — caught up after being offline, until the pill has shown it (so
+ * coming back while you're on another screen still shows on Home); `paused` — the server turned the app away.
+ * Ordinary syncing, online, says nothing.
+ */
+export type Notice = 'offline' | 'syncing' | 'synced' | 'paused' | null
+/** how long the server's out of reach before the pill says Offline (not a flash on a blip, or coming back from
+ *  the background) */
+const OFFLINE_AFTER_MS = 2000
+let notice: Notice = null
+let downTimer: ReturnType<typeof setTimeout> | null = null
+function setNotice(n: Notice) {
+  if (n === notice) return
+  notice = n
+  changed()
+}
+/** a run that has heard back from the server, or caught up: the server's there */
+const reaching = (s: SyncStatus) => s.phase === 'idle' || (s.phase === 'syncing' && s.reached)
+function track() {
+  const s = engine?.status
+  if (!s) {
+    if (downTimer) clearTimeout(downTimer)
+    downTimer = null
+    return setNotice(null)
+  }
+  if (s.phase === 'refused') return setNotice('paused')
+  if (s.phase === 'offline' || s.phase === 'error') {
+    if (notice === 'offline' || downTimer) return
+    downTimer = setTimeout(() => {
+      downTimer = null
+      // (still out of reach — a retry that hasn't heard back doesn't count as back)
+      if (engine && !reaching(engine.status)) setNotice('offline')
+    }, OFFLINE_AFTER_MS)
+    return
+  }
+  if (!reaching(s)) return
+  if (downTimer) clearTimeout(downTimer)
+  downTimer = null
+  if (notice === 'offline' && s.phase === 'syncing') return setNotice('syncing')
+  if ((notice === 'offline' || notice === 'syncing') && s.phase === 'idle') return setNotice('synced')
+  if (notice === 'paused') setNotice(null)
+}
+export function useSyncNotice(): Notice {
+  return useSyncExternalStore(subscribe, () => notice)
+}
+/** the pill has shown Synced: it goes */
+export function seenSynced() {
+  if (notice === 'synced') setNotice(null)
+}
+
+/* ---------------------------------------------------------------- signing out (Decided 5) */
+
+/** signed out with everything on the server: sync stops, and the phone's copy goes (store.ts `forgetOwner`) */
+export function forgetThisPhone() {
+  runWith(null)
+  forgetOwner()
+}
+
+/** how long signing out waits for what's waiting to go up */
+const SIGN_OUT_WAIT_MS = 6000
+
+/**
+ * Before signing out: what's waiting goes up first. Then `clear` — everything is on the server, so the phone's
+ * copy can go (it comes back down on sign-in); `ask` — changes haven't gone up (offline, say), or a workout is in
+ * progress (it never syncs), and signing out would lose them; `keep` — there's no sync here, so the data stays on
+ * the phone, as before accounts.
+ */
+export async function beforeSignOut(): Promise<{ kind: 'keep' } | { kind: 'clear' } | { kind: 'ask'; waiting: number; workout: boolean }> {
+  if (!engine) return { kind: 'keep' }
+  const caughtUp = await engine.syncNow(SIGN_OUT_WAIT_MS)
+  const waitingNow = engine?.status.waiting ?? 0
+  const workout = kept().saved.session != null
+  if (caughtUp && waitingNow === 0 && !workout) return { kind: 'clear' }
+  return { kind: 'ask', waiting: waitingNow, workout }
 }
 
 /** sync runs while `ready` (the server knows who's calling) and the phone's data is `userId`'s; `canRun`: it can
