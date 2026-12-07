@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { debug } from '../lib/debug'
+import { useDesktop } from '../lib/desktop'
 import { haptic } from '../lib/haptics'
 import { easeOut, cssEase } from '../lib/motion'
 import { IconTrash } from './Icons'
@@ -40,9 +41,51 @@ const WAVE_MS = 650
  * the display's own rate (120Hz on a ProMotion iPhone), with iOS's own momentum. A JS-driven drag (what this
  * was) can only move with the page's frames, which Safari caps at 60 a second: next to native scrolling and the
  * sheets it looked like a low frame rate, though no frame was ever late.
- * (A mouse can't swipe a scroller, so a mouse drags it — on a desktop, and in the e2e tests.)
+ * (A mouse can't swipe a scroller, so a mouse drags it — in the e2e tests.)
+ *
+ * On desktop (lib/desktop) there's no swiping: the actions are buttons in the row, shown while the mouse is over it
+ * (DesktopRow below), and the swipe hints (peek, wave) don't play.
  */
-export function SwipeRow({
+export function SwipeRow(props: SwipeRowProps) {
+  const desktop = useDesktop()
+  return desktop ? <DesktopRow {...props} /> : <TouchRow {...props} />
+}
+
+type SwipeRowProps = Parameters<typeof TouchRow>[0]
+
+/** desktop: the row's actions (both sides, once each) as buttons over its right end, while the mouse is over it */
+function DesktopRow({ children, onTap, onDelete, leading, trailing, disabled = false, collapseOnExit = true, className = '' }: SwipeRowProps) {
+  const actions: SwipeAction[] = []
+  for (const a of [...asList(leading), ...asList(trailing), ...(onDelete ? [{ label: 'Delete', icon: <IconTrash size={16} />, tone: 'danger' as const, onPress: onDelete }] : [])])
+    if (!actions.some((b) => b.label === a.label)) actions.push(a)
+  return (
+    <motion.div className={`swipe-row desktop ${className}`} initial={false} exit={collapseOnExit ? { height: 0, opacity: 0, transition: { duration: 0.28, ease: easeOut } } : undefined}>
+      <div className="swipe-content" onClick={() => onTap?.()}>
+        {children}
+        {actions.length > 0 && (
+          <div className={`hover-actions ${disabled ? 'off' : ''}`} inert={disabled || undefined} aria-hidden={disabled || undefined} onClick={(e) => e.stopPropagation()}>
+            {actions.map((a) => (
+              <button
+                key={a.label}
+                className={`hover-action ${a.tone}`}
+                aria-label={a.ariaLabel}
+                onClick={() => {
+                  haptic(a.tone === 'danger' ? 'warning' : 'select')
+                  a.onPress()
+                }}
+              >
+                {a.icon}
+                <span className="hover-action-text">{a.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </motion.div>
+  )
+}
+
+function TouchRow({
   children,
   onTap,
   onDelete,

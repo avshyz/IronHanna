@@ -1,7 +1,8 @@
 import '@silk-hq/components/unlayered-styles.css'
 import { Scroll, Sheet as Silk, SheetStack } from '@silk-hq/components'
-import { useCallback, useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
 import { debug } from '../lib/debug'
+import { useDesktop } from '../lib/desktop'
 import { cancelHaptics, isHapticSwitch } from '../lib/haptics'
 import { homeScreen } from '../lib/homeScreen'
 import { Sheet, type SheetProps } from './UI'
@@ -21,6 +22,9 @@ import { Sheet, type SheetProps } from './UI'
  *   Silk keeps Escape and a tap outside to the sheet on top.
  *   `dismissible={false}` keeps it up when you try to close it (swipe it down, tap outside, Escape): it springs
  *   back and calls `onClose`, so the parent can ask first (unsaved edits) — like iOS's modal-in-presentation.
+ * - On desktop (lib/desktop) every sheet is a modal in the middle of the window instead: no grabber, no swipe, the
+ *   backdrop dims behind a page sheet too, and the app doesn't recede (a page sheet is just a taller modal). Escape
+ *   and a click outside close it, as they do a sheet.
  */
 const silkOn = !debug.ourSheet
 
@@ -122,6 +126,15 @@ function travelled(id: string, page: boolean, progress: number | null) {
 
 /** A Silk bottom sheet with our Sheet's props and look (24px corners, dark, the grabber). */
 export function SilkSheet({ open, onClose, children, page = false, dismissible = true, tall = false }: AppSheetProps) {
+  // Desktop or not, it stays the kind it opened as until it's all the way out: Silk can't change a sheet's
+  // placement on the way (a window resized across the line, a drawer up, would strand it off screen)
+  const desktopNow = useDesktop()
+  const out = useRef(true)
+  const kind = useRef(desktopNow)
+  if (out.current && !open) kind.current = desktopNow
+  const desktop = kind.current
+  // a page sheet recedes the app only on a phone: on desktop it's a modal like the rest
+  const recedes = page && !desktop
   // Closing, it keeps showing what it had while it slides away — its owner has often already cleared what it
   // shows (as our Sheet's exit animation keeps its last frame)
   const shown = useRef(children)
@@ -169,28 +182,42 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
         if (!p) onClose()
       }}
       // the page sheet joins the app's stack, so the app recedes with it; a regular sheet over it doesn't
-      forComponent={page ? 'closest' : undefined}
+      forComponent={recedes ? 'closest' : undefined}
     >
       <Silk.Portal>
         <Silk.View
           ref={view}
           // closing, it lets taps through to what it uncovers (see .silk-view.closing)
-          className={`silk-view ${page ? 'page' : ''} ${open ? '' : 'closing'}`}
+          className={`silk-view ${page ? 'page' : ''} ${desktop ? 'modal' : ''} ${open ? '' : 'closing'}`}
+          contentPlacement={desktop ? 'center' : undefined}
+          tracks={desktop ? 'bottom' : undefined}
           nativeEdgeSwipePrevention
           onPresentAutoFocus={{ focus: false }}
           // (and none on the way out either: Silk would focus what opened it, ringed after typing in the picker)
           onDismissAutoFocus={{ focus: false }}
-          swipeDismissal={dismissible}
+          swipeDismissal={dismissible && !desktop}
+          swipe={desktop ? false : undefined}
           // our haptics click a hidden switch outside the sheet (lib/haptics) — that isn't a tap outside. The label's
           // click is untrusted, but the switch's own click that it sets off is trusted.
-          onClickOutside={(e) => outside(e, !!e.nativeEvent && (!e.nativeEvent.isTrusted || isHapticSwitch(e.nativeEvent.target)))}
+          // (on desktop a click beside the modal is handled below: Silk misses it in WebKit with the panel centred)
+          onClickOutside={(e) => outside(e, desktop || (!!e.nativeEvent && (!e.nativeEvent.isTrusted || isHapticSwitch(e.nativeEvent.target))))}
+          onClick={
+            desktop
+              ? (e: MouseEvent) => {
+                  // a click in the view but not on the panel: beside the modal (Silk's layers over the backdrop)
+                  if (!open || (e.target as Element).closest('.silk-content')) return
+                  onClose()
+                }
+              : undefined
+          }
           onEscapeKeyDown={(e) => outside(e, false)}
           // Until it rests fully up, the view says it's travelling (from the start: Silk presents it a beat after
           // `open`). The e2e tests wait for that before tapping in a sheet.
           data-travelling=""
           onTravel={({ progress }) => {
             const up = progress >= 0.999
-            travelled(id, page, progress)
+            // (a desktop modal: no Safari toolbar or status bar to paint)
+            travelled(id, page, desktop ? null : progress)
             // pulling it down puts the keyboard away first (as Silk's own sheet-with-keyboard does)
             const el = document.activeElement
             if (!up && el instanceof HTMLElement && el.matches('input, textarea') && view.current?.contains(el)) el.blur()
@@ -201,6 +228,7 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
             // sheet closes as another opens (Finish Workout Now: the workout drawer out, "Are you sure?" in), Silk
             // can leave the new one marked aria-hidden from the old one's turn — up on screen, but gone for VoiceOver.
             if (s === 'idleInside') view.current?.removeAttribute('aria-hidden')
+            out.current = s === 'idleOutside'
             if (s === 'idleOutside') travelled(id, page, null)
             // A haptic pattern still playing from the tap that opened it (a nudge runs ~200ms) clicks its hidden
             // switch on and on; one click landing just as Silk settles the sheet can send it straight back out (seen
@@ -213,7 +241,7 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
           }}
         >
           {/* a page sheet's backdrop stays clear (the black card shows on the grey behind it); it still catches the tap that closes */}
-          <Silk.Backdrop className="silk-backdrop" travelAnimation={{ opacity: page ? [0, 0] : [0, BACKDROP] }} />
+          <Silk.Backdrop className="silk-backdrop" travelAnimation={{ opacity: recedes ? [0, 0] : [0, BACKDROP] }} />
           <Silk.Content className={`sheet silk-content ${page ? 'silk-page' : 'silk-regular'} ${tall ? 'tall' : ''} ${moreBelow ? 'more-below' : ''}`}>
             <Silk.BleedingBackground className="silk-bleed" />
             <div
@@ -233,9 +261,11 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
                 attempt()
               }}
             >
-              <div className="silk-grabber">
-                <div className="sheet-handle" />
-              </div>
+              {!desktop && (
+                <div className="silk-grabber">
+                  <div className="sheet-handle" />
+                </div>
+              )}
               {page ? (
                 content
               ) : (

@@ -1272,3 +1272,51 @@ button.heatmap-cell:active { opacity: 0.7; }
 @keyframes logo-spin { to { transform: rotate(-180deg); } }
 /* the "Last used" pill on the last sign-in method: Clerk draws it on the (transparent) form background */
 .cl-lastAuthenticationStrategyBadge { background: var(--surface-3) !important; color: var(--text) !important; border: none !important; box-shadow: none !important; }
+
+/* --------------------------------------------------------------- desktop (lib/desktop.ts: the same query — keep in step)
+   A wide window with a mouse. Nothing here reaches a phone or a tablet (no hover there). */
+@media (min-width: 900px) and (hover: hover) and (pointer: fine) {
+  /* a wider column (DESKTOP_W), with more room at its sides and top */
+  #root, .app { max-width: 720px; }
+  .screen-scroll { padding-left: 32px; padding-right: 32px; padding-top: calc(var(--top-nav) + 16px); }
+  .screen-scroll.compact-top { padding-top: 40px; }
+  .navbar { padding-left: 20px; padding-right: 20px; }
+  .tile-grid { gap: 12px; }
+  /* no swiping back from the edge with a mouse: the back button does it */
+  .edge-swipe { display: none; }
+
+  /* a mouse shows what it's over */
+  button.cell:hover, .cell[role='button']:hover, .swipe-content:hover { background: var(--surface-2); }
+  .sheet button.cell:hover, .sheet .cell[role='button']:hover { background: var(--surface-3); }
+
+  /* swipe actions are buttons in the row, shown while the mouse is over it (SwipeRow, desktop) */
+  .swipe-row.desktop .swipe-content { position: relative; }
+  /* (over the row's right end — its chevron, its chip — on the row's hover colour, fading in from the left) */
+  .hover-actions { position: absolute; top: 0; bottom: 0; right: 0; padding: 0 10px 0 28px; background: linear-gradient(to right, transparent, var(--surface-2) 24px); z-index: 3; display: flex; align-items: center; gap: 6px; opacity: 0; transition: opacity 0.15s var(--ease-out); pointer-events: none; }
+  .swipe-row.desktop:hover .hover-actions:not(.off), .swipe-row.desktop:focus-within .hover-actions:not(.off) { opacity: 1; pointer-events: auto; }
+  .hover-action { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 99px; font-size: 13px; font-weight: 600; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45); transition: filter 0.12s var(--ease-out); }
+  .hover-action:hover { filter: brightness(1.1); }
+  .hover-action.danger { background: var(--danger); color: #fff; }
+  .hover-action.accent { background: var(--accent); color: var(--accent-ink); }
+  .hover-action.swap { background: var(--swap); color: #001826; }
+  .hover-action-text { text-box: trim-both cap alphabetic; }
+  /* in the workout drawer they're there all the while it's editing (it's what editing is for), fading in and out */
+  .sheet-swipe .hover-actions:not(.off) { opacity: 1; pointer-events: auto; }
+  /* (left of the row's grip, its last 52px) */
+  .sheet-swipe .hover-actions { right: 52px; padding-right: 0; background: linear-gradient(to right, transparent, var(--surface-2) 24px); }
+
+  /* drawers are modals in the middle of the window (SilkSheet, desktop): rounded all round, no grabber */
+  .silk-view.modal { height: 100%; }
+  .silk-view.modal .sheet.silk-content { width: calc(100% - 48px); max-width: 560px; }
+  .silk-view.modal .sheet.silk-content.silk-regular { max-height: min(760px, calc(100dvh - 96px)); padding-top: 24px; }
+  .silk-view.modal .sheet.silk-content.silk-regular.tall { height: min(760px, calc(100dvh - 96px)); }
+  /* 24px all round inside a modal (a phone's sheet has 16px at its sides) */
+  .silk-view.modal .sheet.silk-content.silk-page { max-width: 640px; height: auto; max-height: min(880px, calc(100dvh - 64px)); padding: 24px; }
+  .silk-view.modal .sheet-scroll { margin: 0 -24px; padding: 0 24px; }
+  /* (it fits what it holds: a workout with nothing in it yet still has room for its message) */
+  .silk-view.modal .workout-sheet-list { min-height: 240px; }
+  .silk-view.modal .silk-scroll-content { padding: 0 24px 24px; }
+  /* (Silk offsets its bleeding background by the panel's padding for a centred sheet: back over the panel exactly) */
+  .silk-view.modal .silk-bleed { inset: 0 !important; border-radius: 24px; box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.14), 0 24px 64px rgba(0, 0, 0, 0.6); }
+  .silk-view.modal .silk-fade { border-radius: 0 0 24px 24px; }
+}
