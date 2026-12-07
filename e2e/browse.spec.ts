@@ -488,10 +488,11 @@ test.describe('settings', () => {
     await expect(sheet.getByRole('button', { name: 'Pounds' })).toHaveAttribute('aria-pressed', 'true')
     let s = await saved(page)
     expect(s.unit).toBe('lb')
-    // nothing kept changes
+    // nothing kept changes: only the setting itself is stamped for sync
     expect(s.weights).toEqual({ 'BACK SQUAT': 100, 'LEG EXTENSION': 42.5 })
     expect(s.history[0].weight).toBe(100)
     expect(s.sessions[0].volume).toBe(5000)
+    expect(s._stamps).toEqual({ 'profile:unit': { at: expect.any(Number) } })
 
     // Progress shows pounds, to a tenth
     await page.keyboard.press('Escape')
@@ -550,6 +551,8 @@ test.describe('settings', () => {
     await sound.click()
     await expect(sound).toHaveAttribute('aria-checked', 'false')
     expect((await saved(page)).sound).toBe(false)
+    // this phone's setting: not synced, so not stamped
+    expect((await saved(page))._stamps).toEqual({})
   })
 
   test('the Keep screen on switch turns it on and off', async ({ page }) => {

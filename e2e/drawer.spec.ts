@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { appRecedes, cardOnGrey, centre, drag, expect, firstDone, type Json, liveSession, LOWER_1, noSheet, open, openWorkout, pinFor, ROUTINE, running, saved, savedSession, sessionLog, settingsButton, settled, sheetBox, sheets, shows, step, swipe, tapAbove, tapIn, test, topSheet, toAllWorkouts, user, workoutRow } from './fixtures'
+import { appRecedes, cardOnGrey, centre, drag, expect, firstDone, type Json, lift, liveSession, LOWER_1, noSheet, open, openWorkout, pinFor, ROUTINE, running, saved, savedSession, sessionLog, settingsButton, settled, sheetBox, sheets, shows, step, swipe, tapAbove, tapIn, test, topSheet, toAllWorkouts, user, workoutRow } from './fixtures'
 
 /*
  * The workout drawer (a page sheet): looking at a workout's exercises, editing a routine's workout from Home,
@@ -1314,6 +1314,53 @@ test.describe('an edit is a draft until Done', () => {
     await page.reload()
     expect(await savedSession(page)).toEqual(before)
     expect((await saved(page)).routines).toEqual({})
+  })
+})
+
+/* ------------------------------------------------------------------ change stamps (sync) */
+
+test.describe('what’s kept is stamped for sync', () => {
+  // (opening a drawer with a swipe also stamps a hint learned, `profile:swipeLearned`: these tests leave settings aside)
+  const stamps = async (page: Page) => Object.fromEntries(Object.entries((await saved(page))._stamps ?? {}).filter(([k]) => !k.startsWith('profile:')))
+
+  test('a drawer’s Done stamps just the records it changed — nothing mid-edit, nothing on Cancel', async ({ page }) => {
+    await open(page, user())
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await startEditing(sheet)
+    await moveRow(sheet, 'Back Squat', 'Romanian Deadlift')
+    await expect.poll(async () => (await rowNames(sheet))[0]).toBe('Romanian Deadlift')
+    expect(await stamps(page)).toEqual({})
+
+    const before = Date.now()
+    await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(editPill(sheet)).toBeVisible()
+    const kept = await stamps(page)
+    expect(Object.keys(kept)).toEqual([`routine:${ROUTINE}`])
+    expect(kept[`routine:${ROUTINE}`].at).toBeGreaterThanOrEqual(before)
+    expect(kept[`routine:${ROUTINE}`].gone).toBeUndefined()
+
+    // an edit that's cancelled leaves the stamps as they were
+    await startEditing(sheet)
+    await moveRow(sheet, 'Romanian Deadlift', 'Back Squat')
+    await cancelPill(sheet).click()
+    await expect(editPill(sheet)).toBeVisible()
+    expect(await stamps(page)).toEqual(kept)
+  })
+
+  test('deleting a logged workout stamps it and its lifts gone, and its week’s ticks changed', async ({ page }) => {
+    const t = Date.now() - 3_600_000
+    const lifts = [lift('BACK SQUAT', t, 100), lift('ROMANIAN DEADLIFT', t, 80, { t: t - 300_000 })]
+    await open(page, user({ completed: { upperlower: { 1: [0] } }, sessions: [sessionLog('upperlower', 1, 0, t)], history: lifts }))
+    const row = workoutRow(page, 'Lower Body #1')
+    await swipe(page, row, -130)
+    await swipeAction(row, 'trailing', 'Delete').click()
+    await sheetWith(page, 'Delete Lower Body #1?').getByRole('button', { name: 'Delete Workout' }).click()
+    await expect.poll(async () => (await saved(page)).sessions).toEqual([])
+
+    const s = await stamps(page)
+    expect(s[`workout:${t}`]).toMatchObject({ gone: true })
+    for (const l of lifts) expect(s[`lift:${l.t}|${l.ex}`]).toMatchObject({ gone: true })
+    expect(s['done:upperlower|1']).toEqual({ at: expect.any(Number) })
   })
 })
 

@@ -1,6 +1,6 @@
 # Plan: sync each user's data to Convex (offline-first)
 
-Branch: `claude/charming-brahmagupta-45e6fa`. **Status: steps 1 and 2a built; revalidated against main with Convex wired in (Dec 7). Open questions answered (see Decided).** Accounts are Clerk's (`src/lib/account.ts`); the data moves to Convex, per Clerk user. The app must keep working with no signal (a gym), and must say when it's offline, when it's syncing, and when a sync went through.
+Branch: `claude/charming-brahmagupta-45e6fa`. **Status: steps 1 and 2 built; revalidated against main with Convex wired in (Dec 7). Open questions answered (see Decided).** Accounts are Clerk's (`src/lib/account.ts`); the data moves to Convex, per Clerk user. The app must keep working with no signal (a gym), and must say when it's offline, when it's syncing, and when a sync went through.
 
 ## Decided
 
@@ -80,12 +80,13 @@ type DraftKey = 'weights' | 'routines' | 'pins' | 'tweaks' | 'custom' | 'session
 | Workouts you built | `custom` | per workout id | LWW, delete = tombstone (`deletedAt`), never removed |
 | Workouts done | `sessions` | per session (id = `startedAt`) | add-only, delete = tombstone |
 | Lifts done | `history` | per lift (id = `sid|exercise`) | add-only, delete = tombstone |
-| Ticked-off days | `completed` | **not synced**: derived from sessions since `cycleStart` (+ the old marks that have no session log, imported once) | — |
+| Ticked-off days | `completed` | per program week (`done:<program>\|<week>`) | LWW. (Not derived after all: a week's count already joins these marks with its logged workouts, `weekDoneCount`, so two phones ticking different days offline still count right; deriving would have changed every place that ticks.) |
 | Hints learned | `swipeLearned`, `wheelLearned`, `drawerSwipeLearned` | profile field | `true` wins |
 | Sound, keep screen on | `sound`, `keepAwake` | **not synced** (this device's) | — |
 | A workout in progress | `session` | **not synced** (this device's, Decided 4). Its lifts are held back and go up with its session when it's finished, so no other device sees half a workout | — |
 
-Ids: new records get their id where they're made; existing ones get **deterministic** ids from what already identifies them (a lift: `sid|ex`, a session: `startedAt ?? t`), so a first upload that's interrupted and retried can't duplicate anything, and re-completing an exercise in a workout updates its lift instead of adding one (which is what `completeExercise` does locally today).
+**Records and stamps (step 2b: built, `src/sync/records.ts`).** Each synced slice splits into records keyed by what already identifies them in the store — no new id fields, so the same data gives the same keys on every device and a retried first upload can't duplicate anything: `profile:<setting>`, `weight:<exercise>`, `routine:<routineKey>`, `pin:<pinKey>`, `tweak:<pinKey>`, `custom:<id>`, `cycle:<program>`, `freeze:<week>`, `done:<program>|<week>`, `workout:<t>`, `lift:<t>|<exercise>`. Not synced (this phone's): `sound`, `keepAwake`, the workout in progress, `dataVersion`.
+Whenever the saved data changes, the records that changed get a stamp — `{ at }`, or `{ at, gone: true }` for one deleted — saved as `_stamps` next to the data, in the same write. A draft's changes are stamped when it's committed; a cancelled one stamps nothing; the same data rebuilt (a migration) stamps nothing. Data from before stamps has none: older than any change. These are the `updatedAt` and tombstones sync settles versions by.
 
 ## History that survives renames and deletes
 
@@ -176,7 +177,7 @@ One element, `SyncPill`, **next to the logo** on Home's title row (Decided 6): l
 ## Steps (each one a PR that works on its own)
 
 1. **Draft layer** (built): `beginDraft` / `commit` / `discard`, the drawers moved onto it, the `restore*` actions removed.
-2. **Local model v2, no network**: (a, built) weights in kg, `dataVersion` and the migration; (b) ids, `updatedAt`, tombstones, `completed` derived. The app behaves as before.
+2. **Local model v2, no network** (built): (a) weights in kg, `dataVersion` and the migration; (b) records and their change stamps (`updatedAt`, deletions). The app behaves as before.
 3. **Per-user local data**: `last-user`, the v1 claim, sign-out clearing.
 4. **Convex backend**: schema, `requireUser`, `head` / `pull` / `push`, `convex/tsconfig.json`, convex-test. (The client wiring, Clerk auth config and deploy workflow are already on main.)
 5. **Sync engine**: base / diff / push / pull, a running workout's lifts held back, `SyncBridge`, fake transport for e2e (`VITE_FAKE_SYNC`, and `VITE_CONVEX_URL: ''` in the e2e dev server), merge tests.

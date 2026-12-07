@@ -1,5 +1,6 @@
 import { useRef, useSyncExternalStore } from 'react'
 import { toKg } from './lib/units'
+import { isSynced, stampSlice, type Stamps } from './sync/records'
 import { PROGRAMS, TOTAL_WEEKS, metaFor, prescriptionFor, type Exercise, type ProgramId, type RoutineId, type Workout } from './data'
 
 export type ExStatus = 'pending' | 'done' | 'skipped'
@@ -142,6 +143,8 @@ export interface RoutineEdit {
 }
 
 const KEY = 'ironhanna:v1'
+/** where the records' change stamps are saved, next to the data, in the same write (they're not part of State) */
+const STAMPS = '_stamps'
 
 /** the saved data's layout now (State.dataVersion) */
 const DATA_VERSION = 2
@@ -185,20 +188,23 @@ function weightsToKg(s: State): State {
   }
 }
 
-function load(): State {
+function load(): { data: State; stamps: Stamps } {
   try {
     const raw = localStorage.getItem(KEY)
-    if (!raw) return initial
-    const data = JSON.parse(raw)
+    if (!raw) return { data: initial, stamps: {} }
+    const { [STAMPS]: stamps = {}, ...data } = JSON.parse(raw)
     // (saved before it had a layout version: version 1)
-    return migrate({ ...initial, ...data, dataVersion: data.dataVersion ?? 1 })
+    return { data: migrate({ ...initial, ...data, dataVersion: data.dataVersion ?? 1 }), stamps }
   } catch {
-    return initial
+    return { data: initial, stamps: {} }
   }
 }
 
+const loaded = load()
 /** what's kept: saved to the phone (and, later, synced) */
-let saved: State = load()
+let saved: State = loaded.data
+/** when each synced record last changed, and whether it's gone (sync/records.ts): what sync settles versions by */
+let stamps: Stamps = loaded.stamps
 /**
  * Drafts (CLAUDE.md rule 2): a drawer's changes that aren't kept yet. Each is a layer over the saved state, for
  * the slices it was begun with; a write to one of those goes into the draft instead. Drafts live in memory only:
@@ -237,9 +243,13 @@ function route(patch: Partial<State>, depth: number) {
     else Object.assign(keep, { [k]: patch[k] })
   }
   if (!hasValues(keep)) return
-  saved = { ...saved, ...keep }
+  const next = { ...saved, ...keep }
+  // the records that change get this moment's stamp (a draft's, when it's committed: that's when they're kept)
+  const at = Date.now()
+  for (const k of Object.keys(keep)) if (isSynced(k)) stamps = stampSlice(stamps, k, saved[k], next[k], at)
+  saved = next
   try {
-    localStorage.setItem(KEY, JSON.stringify(saved))
+    localStorage.setItem(KEY, JSON.stringify({ ...saved, [STAMPS]: stamps }))
   } catch {
     /* storage full or blocked — keep in memory */
   }
