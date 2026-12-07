@@ -11,7 +11,7 @@ const stamps = map(stamp)
 /** a lift with a weight: when, and the weight (kg) */
 const point = v.object({ t: v.number(), weight: v.number() })
 
-/** how a history row changed: when, on its device; deleted (its data gone, the row kept so every device hears); its change number */
+/** how a history row changed: when, on its device; deleted (its data gone, the row kept a while so every device hears: prune.ts); its change number */
 const version = { updatedAt: v.number(), deleted: v.boolean(), seq: v.number() }
 
 export default defineSchema({
@@ -19,12 +19,15 @@ export default defineSchema({
    * One row per person, keyed by their Clerk token (account details stay in Clerk): who they are, and where their
    * changes are. Every query starts here, so it stays small. `seq` numbers their changes: each record written gets
    * the next, so a device asks "what's after N?". `stateSeq`: the number of the latest change to their state
-   * (`userContent`) — a pull reads it only if it's past what the device has. Made by their first push.
+   * (`userContent`) — a pull reads it only if it's past what the device has. `prunedSeq`: the latest number among
+   * their deletions cleaned up (prune.ts) — a device whose place is before it downloads afresh. Made by their first
+   * push.
    */
   users: defineTable({
     tokenIdentifier: v.string(),
     seq: v.number(),
     stateSeq: v.optional(v.number()),
+    prunedSeq: v.optional(v.number()),
   }).index('by_tokenIdentifier', ['tokenIdentifier']),
 
   /**
@@ -67,7 +70,8 @@ export default defineSchema({
     ...version,
   })
     .index('by_userId_and_t', ['userId', 't'])
-    .index('by_userId_and_seq', ['userId', 'seq']),
+    .index('by_userId_and_seq', ['userId', 'seq'])
+    .index('by_deleted_and_updatedAt', ['deleted', 'updatedAt']),
 
   /** One row per exercise logged: a data point of its progress — when, the weight, sets and reps. */
   lifts: defineTable({
@@ -80,7 +84,8 @@ export default defineSchema({
   })
     .index('by_userId_and_t_and_ex', ['userId', 't', 'ex'])
     .index('by_userId_and_ex_and_t', ['userId', 'ex', 't'])
-    .index('by_userId_and_seq', ['userId', 'seq']),
+    .index('by_userId_and_seq', ['userId', 'seq'])
+    .index('by_deleted_and_updatedAt', ['deleted', 'updatedAt']),
 
   /**
    * Each exercise's lifts summed up, kept as they're written (lib/totals.ts): how many, the first and last with a
@@ -105,7 +110,10 @@ export default defineSchema({
     days: v.array(v.number()),
   }).index('by_userId_and_year', ['userId', 'year']),
 
-  /** Protocol 1's single table of records. Not read any more: emptied by `legacy:clear`, then removed. */
+  /**
+   * Protocol 1's single table of records: not read any more (an updated app uploads afresh). Emptied by the cleanup
+   * (prune.ts, run after each deploy); once it's empty in every deployment, this table comes out.
+   */
   records: defineTable({
     userId: v.id('users'),
     key: v.string(),

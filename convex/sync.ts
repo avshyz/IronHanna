@@ -1,32 +1,15 @@
 import { v } from 'convex/values'
-import type { Doc, Id } from './_generated/dataModel'
-import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
+import { mutation, query } from './_generated/server'
 import { caller, userOf } from './lib/auth'
-import { liftOf, stateProblem, workoutOf } from './lib/logs'
-import { daysBook } from './lib/days'
-import { totalsBook } from './lib/totals'
-import {
-  fieldKey,
-  historyOf,
-  idOf,
-  KINDS,
-  LIFTS_KEPT,
-  MAX_AHEAD_MS,
-  MAX_CHANGES,
-  MAX_ENTRIES,
-  MAX_KEY,
-  MAX_VALUE,
-  PAGE,
-  refusal,
-  STATE_FIELDS,
-  type StateField,
-  type StateKind,
-} from './syncProtocol'
+import { liftChange, logsWriter, workoutChange } from './lib/logs'
+import { change, counter, cursor, numbered, problem, refused, type Numbered, type Written } from './lib/records'
+import { contentOf, stateChanges, stateWriter } from './lib/state'
+import { historyOf, LIFTS_KEPT, MAX_CHANGES, PAGE, refusal } from './syncProtocol'
 
 /*
  * Sync (plans/convex-sync.md): the app keeps its data on the phone and settles it with the server here. The app
- * speaks in records (`weight:BACK SQUAT`, `workout:<t>`, `lift:<t>|<exercise>`: src/sync/records.ts); here a record
- * is an entry of the person's `userContent` row (current state), a row of `workouts`, or a row of `lifts`.
+ * speaks in records (lib/records.ts); here a record is an entry of the person's state (`userContent`, lib/state.ts),
+ * a workout or a lift (lib/logs.ts).
  * - `head`: the person's latest change number. Reactive: when it moves past what a device has, the device pulls.
  * - `pullStart`: a device's first download (or after an update): the state, the workouts from a time on, and each
  *   exercise's last LIFTS_KEPT lifts — what the phone keeps — a page at a time.
@@ -36,54 +19,10 @@ import {
  * Every call is the signed-in person's own: who they are comes from Clerk's token, never from an argument.
  */
 
-const refused = v.object({ refused: v.union(v.literal('update-app'), v.literal('server-behind')) })
 /** where a first download's next page starts: among the workouts or the exercises, at Convex's page cursor (null: the first) */
 const place = v.object({ kind: v.union(v.literal('workout'), v.literal('lift')), cursor: v.union(v.null(), v.string()) })
 /** exercises per page of a first download (LIFTS_KEPT lifts each: well inside PAGE) */
 const EXERCISES_PAGE = Math.floor(PAGE / LIFTS_KEPT)
-
-/** one record's change, as it travels */
-const change = v.object({
-  key: v.string(),
-  /** none for a deleted record */
-  value: v.optional(v.any()),
-  /** when it changed on its device (epoch ms) */
-  updatedAt: v.number(),
-  deleted: v.boolean(),
-})
-/** …and, coming down, with its change number */
-const numbered = v.object({ key: v.string(), value: v.optional(v.any()), updatedAt: v.number(), deleted: v.boolean(), seq: v.number() })
-type Numbered = { key: string; value?: unknown; updatedAt: number; deleted: boolean; seq: number }
-type Stamp = { at: number; seq: number; gone?: boolean }
-
-/** (a bad number from a client counts as the start: pulling everything again is harmless) */
-const cursor = (n: number) => (Number.isSafeInteger(n) && n >= 0 ? n : 0)
-const LATEST = Number.MAX_SAFE_INTEGER
-const stateKinds = Object.entries(STATE_FIELDS) as [StateKind, StateField][]
-
-/** the person's current state (none until their first change to it) */
-const contentOf = (ctx: QueryCtx, userId: Id<'users'>) =>
-  ctx.db
-    .query('userContent')
-    .withIndex('by_userId', (q) => q.eq('userId', userId))
-    .unique()
-
-/** the person's current state as records, each with its stamp: those numbered after `since`, up to `upTo` */
-function stateChanges(content: Doc<'userContent'> | null, since = 0, upTo = LATEST): Numbered[] {
-  const out: Numbered[] = []
-  if (!content) return out
-  for (const [k, field] of stateKinds) {
-    const values = (content[field] ?? {}) as Record<string, unknown>
-    for (const [f, s] of Object.entries(content.stamps?.[field] ?? {})) {
-      if (s.seq <= since || s.seq > upTo) continue
-      out.push({ key: `${k}:${idOf(f)}`, ...(!s.gone && { value: values[f] }), updatedAt: s.at, deleted: s.gone === true, seq: s.seq })
-    }
-  }
-  return out.sort((a, b) => a.seq - b.seq)
-}
-/** a row of the history as its record (the app's SessionLog and LogEntry carry their time, and a lift its exercise) */
-const workoutChange = (r: Doc<'workouts'>): Numbered => ({ key: `workout:${r.t}`, ...(r.data && { value: { t: r.t, ...r.data } }), updatedAt: r.updatedAt, deleted: r.deleted, seq: r.seq })
-const liftChange = (r: Doc<'lifts'>): Numbered => ({ key: `lift:${r.t}|${r.ex}`, ...(r.data && { value: { t: r.t, ex: r.ex, ...r.data } }), updatedAt: r.updatedAt, deleted: r.deleted, seq: r.seq })
 
 export const head = query({
   args: { protocol: v.number() },
@@ -141,11 +80,16 @@ export const pullStart = query({
   },
 })
 
-/** The changes after `since`, in order — workouts before `workoutsFrom` left out (the device keeps no log of them). */
+/**
+ * The changes after `since`, in order — workouts before `workoutsFrom` left out (the device keeps no log of them).
+ * `resync`: deletions after `since` have been cleaned up (prune.ts), so the device can't hear of them — it
+ * downloads afresh (`pullStart`), and lets go of what the server no longer has.
+ */
 export const pull = query({
   args: { protocol: v.number(), since: v.number(), workoutsFrom: v.number() },
   returns: v.union(
     refused,
+    v.object({ resync: v.literal(true) }),
     v.object({
       changes: v.array(numbered),
       /** where the next pull starts */
@@ -160,6 +104,7 @@ export const pull = query({
     const user = await userOf(ctx, await caller(ctx))
     if (!user) return { changes: [], seq: 0, more: false }
     const from = cursor(since)
+    if (from < (user.prunedSeq ?? 0)) return { resync: true as const }
     const [workouts, lifts] = await Promise.all([
       ctx.db
         .query('workouts')
@@ -186,47 +131,6 @@ export const pull = query({
   },
 })
 
-const kinds = new Set<string>(KINDS)
-
-/** why a change can't be kept (a malformed one, from a broken app), or null */
-function problem(c: { key: string; value?: unknown; updatedAt: number; deleted: boolean }, now: number) {
-  const at = c.key.indexOf(':')
-  const k = c.key.slice(0, at)
-  if (!kinds.has(k) || c.key.length > MAX_KEY || at === c.key.length - 1) return 'key'
-  const h = historyOf(c.key)
-  if (h && (!Number.isFinite(h.t) || (h.kind === 'lift' && !h.ex))) return 'key'
-  if (!Number.isFinite(c.updatedAt) || c.updatedAt < 0 || c.updatedAt > now + MAX_AHEAD_MS) return 'time'
-  if (c.deleted !== (c.value === undefined)) return 'value'
-  if (c.deleted) return null
-  if (JSON.stringify(c.value).length > MAX_VALUE) return 'size'
-  if (h) return typeof c.value === 'object' && c.value !== null ? null : 'value'
-  return stateProblem(k, c.value)
-}
-
-/** A workout's deletion takes its lifts with it (the phone may keep none of them): each is marked deleted, numbered on. */
-async function dropLiftsOf(
-  ctx: MutationCtx,
-  userId: Id<'users'>,
-  totals: ReturnType<typeof totalsBook>,
-  workout: Doc<'workouts'> | null,
-  updatedAt: number,
-  seq: number,
-) {
-  const sid = workout?.data?.startedAt
-  if (sid == null) return seq
-  const lifts = await ctx.db
-    .query('lifts')
-    .withIndex('by_userId_and_t_and_ex', (q) => q.eq('userId', userId).gte('t', sid).lte('t', workout!.t))
-    .take(200)
-  for (const l of lifts) {
-    if (l.deleted || l.data?.sid !== sid || l.updatedAt >= updatedAt) continue
-    seq += 1
-    await ctx.db.replace(l._id, { userId, t: l.t, ex: l.ex, updatedAt, deleted: true, seq })
-    await totals.remove(l.ex, l.t, l.data.weight)
-  }
-  return seq
-}
-
 export const push = mutation({
   args: { protocol: v.number(), changes: v.array(change) },
   returns: v.union(
@@ -247,87 +151,21 @@ export const push = mutation({
     const tokenIdentifier = await caller(ctx)
     const user = await userOf(ctx, tokenIdentifier)
     const userId = user?._id ?? (await ctx.db.insert('users', { tokenIdentifier, seq: 0 }))
-    let seq = user?.seq ?? 0
-    // the state, read only for a change to it; its maps and their stamps, each copied once it changes
-    let content: Doc<'userContent'> | null | undefined
-    let stateSeq: number | undefined
-    const maps: Partial<Record<StateField, Record<string, unknown>>> = {}
-    const stamped: Partial<Record<StateField, Record<string, Stamp>>> = {}
-    // each exercise's totals, as its lifts change; the workouts' dates
-    const totals = totalsBook(ctx, userId)
-    const days = daysBook(ctx, userId)
+    const seq = counter(user?.seq ?? 0)
+    const state = stateWriter(ctx, userId, seq)
+    const logs = logsWriter(ctx, userId, seq)
     const now = Date.now()
     let written = 0
     const rejected: string[] = []
     for (const c of changes) {
-      if (problem(c, now)) {
-        rejected.push(c.key)
-        continue
-      }
       const h = historyOf(c.key)
-      // the later change wins; on a tie the server's stays (and every device takes it) — so a retry is a no-op
-      if (!h) {
-        const at = c.key.indexOf(':')
-        const field = STATE_FIELDS[c.key.slice(0, at) as StateKind]
-        const id = fieldKey(c.key.slice(at + 1))
-        if (content === undefined) content = await contentOf(ctx, userId)
-        const stamps = (stamped[field] ??= { ...content?.stamps?.[field] })
-        const was = stamps[id]
-        if (was && was.at >= c.updatedAt) continue
-        // (a Convex object holds at most MAX_ENTRIES)
-        if (!was && Object.keys(stamps).length >= MAX_ENTRIES) {
-          rejected.push(c.key)
-          continue
-        }
-        seq += 1
-        const values = (maps[field] ??= { ...(content?.[field] as Record<string, unknown> | undefined) })
-        if (c.deleted) delete values[id]
-        else values[id] = c.value
-        stamps[id] = { at: c.updatedAt, seq, ...(c.deleted && { gone: true }) }
-        stateSeq = seq
-        written += 1
-        continue
-      }
-      if (h.kind === 'workout') {
-        const row = await ctx.db
-          .query('workouts')
-          .withIndex('by_userId_and_t', (q) => q.eq('userId', userId).eq('t', h.t))
-          .unique()
-        if (row && row.updatedAt >= c.updatedAt) continue
-        seq += 1
-        const doc = { userId, t: h.t, ...(!c.deleted && { data: workoutOf(c.value) }), updatedAt: c.updatedAt, deleted: c.deleted, seq }
-        if (row) await ctx.db.replace(row._id, doc)
-        else await ctx.db.insert('workouts', doc)
-        if (c.deleted) await days.remove(h.t)
-        else await days.add(h.t)
-        written += 1
-        if (c.deleted) seq = await dropLiftsOf(ctx, userId, totals, row, c.updatedAt, seq)
-        continue
-      }
-      const ex = h.ex!
-      const row = await ctx.db
-        .query('lifts')
-        .withIndex('by_userId_and_t_and_ex', (q) => q.eq('userId', userId).eq('t', h.t).eq('ex', ex))
-        .unique()
-      if (row && row.updatedAt >= c.updatedAt) continue
-      seq += 1
-      const data = c.deleted ? undefined : liftOf(c.value)
-      const doc = { userId, t: h.t, ex, ...(data && { data }), updatedAt: c.updatedAt, deleted: c.deleted, seq }
-      if (row) await ctx.db.replace(row._id, doc)
-      else await ctx.db.insert('lifts', doc)
-      if (row?.data && !row.deleted) await totals.remove(ex, row.t, row.data.weight)
-      if (data) await totals.add(ex, h.t, data.weight)
-      written += 1
+      const outcome: Written | 'malformed' = problem(c, now) ? 'malformed' : h ? await logs.write(h, c) : await state.write(c)
+      if (outcome === 'written') written += 1
+      else if (outcome !== 'older') rejected.push(c.key)
     }
-    await totals.save()
-    await days.save()
-    if (stateSeq !== undefined) {
-      // (each value was checked against its map's type: `problem`)
-      const state = { ...(maps as Partial<Doc<'userContent'>>), stamps: { ...content?.stamps, ...stamped } }
-      if (content) await ctx.db.patch(content._id, state)
-      else await ctx.db.insert('userContent', { userId, ...state })
-    }
-    if (written) await ctx.db.patch(userId, { seq, ...(stateSeq !== undefined && { stateSeq }) })
-    return { seq, written, rejected }
+    const stateSeq = await state.save()
+    await logs.save()
+    if (written) await ctx.db.patch(userId, { seq: seq.last, ...(stateSeq !== undefined && { stateSeq }) })
+    return { seq: seq.last, written, rejected }
   },
 })

@@ -110,7 +110,7 @@ test.describe('what comes down', () => {
 function server() {
   let seq = 0
   const rows = new Map<string, Omit<ServerChange, 'key'>>()
-  const s = { down: false, pushes: 0 }
+  const s = { down: false, pushes: 0, prunedSeq: 0 }
   const reach = async () => {
     await Promise.resolve()
     if (s.down) throw new Error('offline')
@@ -138,6 +138,7 @@ function server() {
     },
     async pull(since, from) {
       await reach()
+      if (since < s.prunedSeq) return { resync: true }
       const all = [...rows]
         .map(([key, r]) => ({ key, ...r }))
         .filter((r) => r.seq > since && !(historyOf(r.key)?.kind === 'workout' && historyOf(r.key)!.t < from))
@@ -174,7 +175,15 @@ function server() {
       return { seq, written, rejected: [] }
     },
   }
-  return Object.assign(s, { transport, rows })
+  /** the deletions cleaned up (convex/prune.ts) */
+  const prune = () => {
+    for (const [key, r] of rows)
+      if (r.deleted) {
+        rows.delete(key)
+        s.prunedSeq = Math.max(s.prunedSeq, r.seq)
+      }
+  }
+  return Object.assign(s, { transport, rows, prune })
 }
 
 /** a phone: its store as the engine sees it (store.ts's `kept`, `setSync`, `applyFromServer`), and a way to change it */
@@ -349,6 +358,40 @@ test.describe('whole runs', () => {
     expect(srv.rows.get('weight:BACK SQUAT')).toMatchObject({ value: 100 })
     expect(a.sync()).toMatchObject({ protocol: PROTOCOL, started: true })
     ea.stop()
+  })
+})
+
+test.describe('away while deletions were cleaned up', () => {
+  test('a phone whose place is before them downloads afresh, and lets go of what was deleted — keeping its own changes', async () => {
+    const srv = server()
+    const recent = Date.now() - 86_400_000
+    const log = { t: recent, startedAt: recent - 3_000_000, program: 'upperlower' as const, week: 1, day: 0, done: 7, skipped: 0, sets: 21, volume: 1, durationSec: 1 }
+    const a = phone({ ...empty, weights: { 'BACK SQUAT': 100 }, pins: { 'upperlower|0|BACK SQUAT': 'HACK SQUAT' }, sessions: [log] })
+    const ea = new SyncEngine(srv.transport, a.local)
+    await synced(ea, () => ea.start())
+    ea.stop()
+    // another phone deletes the pin and the workout; months later, the deletions are cleaned up
+    const b = phone({ ...empty, program: null, week: null })
+    const eb = new SyncEngine(srv.transport, b.local)
+    await synced(eb, () => eb.start())
+    b.setClock(Date.now())
+    b.change({ pins: {}, sessions: [] })
+    await synced(eb)
+    eb.stop()
+    srv.prune()
+    expect(srv.rows.has(`workout:${recent}`)).toBe(false)
+
+    // the first phone comes back, with a change of its own meanwhile
+    a.setClock(Date.now() + 1000)
+    a.change({ weights: { 'BACK SQUAT': 105 } })
+    const back = new SyncEngine(srv.transport, a.local)
+    await synced(back, () => back.start())
+    expect(a.get().pins).toEqual({})
+    expect(a.get().sessions).toEqual([])
+    expect(a.get().weights).toEqual({ 'BACK SQUAT': 105 })
+    expect(srv.rows.get('weight:BACK SQUAT')).toMatchObject({ value: 105 })
+    expect(a.sync().cursor).toBeGreaterThanOrEqual(srv.prunedSeq)
+    back.stop()
   })
 })
 

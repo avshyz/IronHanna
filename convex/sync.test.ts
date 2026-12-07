@@ -16,10 +16,11 @@ const ANNA = { tokenIdentifier: 'https://clerk.example|user_anna', subject: 'use
 const BEN = { tokenIdentifier: 'https://clerk.example|user_ben', subject: 'user_ben' }
 
 const weight = (exercise: string, kg: number, updatedAt = AT) => ({ key: `weight:${exercise}`, value: kg, updatedAt, deleted: false })
-/** the answer, which must not be a refusal */
-const ok = <R extends object>(r: R): Exclude<R, { refused: unknown }> => {
+/** the answer, which must not be a refusal (or a call to download afresh) */
+const ok = <R extends object>(r: R): Exclude<R, { refused: unknown } | { resync: true }> => {
   if ('refused' in r) throw new Error(`refused: ${String(r.refused)}`)
-  return r as Exclude<R, { refused: unknown }>
+  if ('resync' in r) throw new Error('resync')
+  return r as Exclude<R, { refused: unknown } | { resync: true }>
 }
 
 function setup() {
@@ -29,6 +30,7 @@ function setup() {
     return {
       head: async () => ok(await u.query(api.sync.head, { protocol: PROTOCOL })).seq,
       pull: async (since = 0, workoutsFrom = 0) => ok(await u.query(api.sync.pull, { protocol: PROTOCOL, since, workoutsFrom })),
+      pullRaw: (since: number) => u.query(api.sync.pull, { protocol: PROTOCOL, since, workoutsFrom: 0 }),
       start: async (workoutsFrom: number, after: { kind: 'workout' | 'lift'; cursor: string | null } | null = null, seq: number | null = null) =>
         ok(await u.query(api.sync.pullStart, { protocol: PROTOCOL, workoutsFrom, after, seq })),
       days: (from: number) => u.query(api.history.workoutDays, { from }),
@@ -446,18 +448,49 @@ describe('older lifts (an exercise’s progress)', () => {
   })
 })
 
-describe('protocol 1’s rows', () => {
-  test('legacy:clear empties the old records table', async () => {
+describe('cleaning up old deletions (prune.ts)', () => {
+  /** the whole cleanup, batch by batch, of deletions from before `before` */
+  async function prune(t: ReturnType<typeof setup>['t'], before: number) {
+    let at: { stage: 'workouts' | 'lifts' | 'content' | 'legacy'; cursor: string | null } | null = { stage: 'workouts', cursor: null }
+    while (at) at = await t.mutation(internal.prune.batch, { before, ...at })
+  }
+
+  test('deleted rows and stamps from before the cutoff go, later ones stay; a device whose place is before them downloads afresh', async () => {
+    const { t, anna } = setup()
+    const sid = AT - 3_000_000
+    await anna.push([workout(AT, sid), lift(sid + 1000, 'BACK SQUAT', 100, sid), { key: 'pin:upperlower|0|BACK SQUAT', value: 'HACK SQUAT', updatedAt: AT, deleted: false }, weight('LEG PRESS', 140)])
+    // deleted long ago: the workout (its lift with it) and the pin; just now: the weight
+    await anna.push([
+      { key: `workout:${AT}`, updatedAt: AT + 1, deleted: true },
+      { key: 'pin:upperlower|0|BACK SQUAT', updatedAt: AT + 2, deleted: true },
+    ])
+    await anna.push([{ key: 'weight:LEG PRESS', updatedAt: AT + 100 * DAY, deleted: true }])
+    const head = await anna.head()
+    await prune(t, AT + 10 * DAY)
+    await t.run(async (ctx) => {
+      expect(await ctx.db.query('workouts').collect()).toEqual([])
+      expect(await ctx.db.query('lifts').collect()).toEqual([])
+      const content = (await ctx.db.query('userContent').first())!
+      expect(content.stamps?.pins).toEqual({})
+      expect(content.stamps?.weights).toMatchObject({ 'LEG PRESS': { gone: true } })
+      expect((await ctx.db.query('users').first())!.prunedSeq).toBe(head - 1)
+    })
+    // a device from before them: download afresh; one that had heard of them: as usual
+    expect(await anna.pullRaw(0)).toEqual({ resync: true })
+    expect(await anna.pullRaw(head - 2)).toEqual({ resync: true })
+    expect(await anna.pullRaw(head - 1)).toMatchObject({ changes: [{ key: 'weight:LEG PRESS', deleted: true }] })
+  })
+
+  test('protocol 1’s rows are emptied', async () => {
     const { t } = setup()
     await t.run(async (ctx) => {
       const userId = await ctx.db.insert('users', { tokenIdentifier: ANNA.tokenIdentifier, seq: 2 })
       await ctx.db.insert('records', { userId, key: 'weight:A', value: 1, updatedAt: AT, deleted: false, seq: 1 })
       await ctx.db.insert('records', { userId, key: 'weight:B', value: 2, updatedAt: AT, deleted: false, seq: 2 })
     })
-    expect(await t.mutation(internal.legacy.clear, {})).toEqual({ deleted: 2, more: false })
+    await prune(t, AT)
     await t.run(async (ctx) => {
       expect(await ctx.db.query('records').collect()).toEqual([])
     })
   })
 })
-

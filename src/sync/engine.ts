@@ -69,7 +69,8 @@ export interface ServerChange extends Change {
   seq: number
 }
 
-export type PullAnswer = Refusal | { changes: ServerChange[]; seq: number; more: boolean }
+/** `resync`: deletions after `since` were cleaned up on the server (convex/prune.ts): download afresh */
+export type PullAnswer = Refusal | { resync: true } | { changes: ServerChange[]; seq: number; more: boolean }
 export type PushAnswer = Refusal | { seq: number; written: number; rejected: string[] }
 
 /** the server, however it's reached (Convex; a fake one in the e2e suite) */
@@ -200,6 +201,29 @@ export function trim(s: State, stamps: Stamps, sync: SyncMeta, now = Date.now())
     ...(logs.size && { sessions: s.sessions.filter((w) => !logs.has(w)) }),
   }
   return { patch, stamps: nextStamps, sync: { ...sync, base, bests, ...(logs.size && { days: [...days].sort((a, b) => a - b) }) } }
+}
+
+/**
+ * After a whole download: what the phone holds as the server's (on it, not waiting) that the download didn't bring
+ * though it would have — deleted there, the deletion since cleaned up (convex/prune.ts). A workout older than the
+ * phone keeps a log of, or a lift older than its exercise's last ones that came, simply wasn't sent. Their keys.
+ */
+export function unheard(s: State, stamps: Stamps, base: SyncMeta['base'], seen: Set<RecordKey>, logsFrom: number): RecordKey[] {
+  const sent = new Map<string, number[]>()
+  for (const key of seen) {
+    const h = historyOf(key)
+    if (h?.kind === 'lift') sent.set(h.ex!, [...(sent.get(h.ex!) ?? []), h.t])
+  }
+  const out: RecordKey[] = []
+  for (const key of allRecords(s).keys()) {
+    if (seen.has(key) || base[key] === undefined || (stamps[key]?.at ?? 0) > base[key]) continue
+    const h = historyOf(key)
+    if (h?.kind === 'workout' && h.t < logsFrom) continue
+    const came = h?.kind === 'lift' ? (sent.get(h.ex!) ?? []) : []
+    if (h?.kind === 'lift' && came.length >= LIFTS_KEPT && h.t < Math.min(...came)) continue
+    out.push(key)
+  }
+  return out
 }
 
 /* ---------------------------------------------------------------- running it */
@@ -420,6 +444,13 @@ export class SyncEngine {
       const answer = await this.transport.pull(this.local.kept().sync.cursor, from)
       this.heard()
       if ('refused' in answer) return this.refuse(answer), 'refused'
+      if ('resync' in answer) {
+        // (away so long that deletions it never heard of were cleaned up: download afresh)
+        this.local.setSync({ ...this.local.kept().sync, started: false, cursor: 0 })
+        const again = await this.pullFirst(from)
+        if (again !== 'done') return again
+        continue
+      }
       const k = this.local.kept()
       // (a draft opened while the pull was on its way: it's applied once the draft has closed)
       if (k.draftsOpen) return 'draft'
@@ -467,10 +498,14 @@ export class SyncEngine {
     }
   }
 
-  /** a first download, page by page; its place (the server's number when it began) is kept only once it's whole */
+  /**
+   * A first download, page by page; its place (the server's number when it began) is kept only once it's whole.
+   * Then what the phone held as the server's but didn't come — deleted there long ago — goes (`unheard`).
+   */
   private async pullFirst(from: number): Promise<'done' | 'refused' | 'draft'> {
     let after: Place | null = null
     let seq: number | null = null
+    const seen = new Set<RecordKey>()
     for (;;) {
       if (this.local.kept().draftsOpen) return 'draft'
       const answer = await this.transport.pullStart(from, after, seq)
@@ -480,10 +515,22 @@ export class SyncEngine {
       if (k.draftsOpen) return 'draft'
       seq = answer.seq
       this.workoutsMoved = true
-      const m = merge(k.saved, k.stamps, k.sync.base, [...answer.state, ...answer.rows], from)
+      const changes = [...answer.state, ...answer.rows]
+      changes.forEach((c) => seen.add(c.key))
+      const m = merge(k.saved, k.stamps, k.sync.base, changes, from)
       const done = !answer.next
       this.local.applyFromServer(m.patch, m.stamped, { ...k.sync, base: m.base, ...(done && { cursor: answer.seq, started: true }) })
-      if (done) return 'done'
+      if (done) {
+        const w = this.local.kept()
+        const gone = unheard(w.saved, w.stamps, w.sync.base, seen, from)
+        if (gone.length) {
+          const stamps = { ...w.stamps }
+          const base = { ...w.sync.base }
+          gone.forEach((key) => (delete stamps[key], delete base[key]))
+          this.local.applyTrim(applyRecords(w.saved, gone.map((key) => ({ key, gone: true }))), stamps, { ...w.sync, base })
+        }
+        return 'done'
+      }
       after = answer.next
     }
   }

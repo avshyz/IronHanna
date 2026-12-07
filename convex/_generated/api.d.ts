@@ -8,12 +8,15 @@
  * @module
  */
 
+import type * as crons from "../crons.js";
 import type * as history from "../history.js";
-import type * as legacy from "../legacy.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_days from "../lib/days.js";
 import type * as lib_logs from "../lib/logs.js";
+import type * as lib_records from "../lib/records.js";
+import type * as lib_state from "../lib/state.js";
 import type * as lib_totals from "../lib/totals.js";
+import type * as prune from "../prune.js";
 import type * as sync from "../sync.js";
 import type * as syncProtocol from "../syncProtocol.js";
 
@@ -24,12 +27,15 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  crons: typeof crons;
   history: typeof history;
-  legacy: typeof legacy;
   "lib/auth": typeof lib_auth;
   "lib/days": typeof lib_days;
   "lib/logs": typeof lib_logs;
+  "lib/records": typeof lib_records;
+  "lib/state": typeof lib_state;
   "lib/totals": typeof lib_totals;
+  prune: typeof prune;
   sync: typeof sync;
   syncProtocol: typeof syncProtocol;
 }>;

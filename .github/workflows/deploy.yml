@@ -30,6 +30,10 @@ jobs:
       # deploys the backend to production, then builds the app against it (it hands VITE_CONVEX_URL to the build)
       - if: env.CONVEX_DEPLOY_KEY != ''
         run: npx convex deploy --cmd 'npm run build'
+      # then the cleanup, once (it also runs daily): old deletions, protocol 1's rows (convex/prune.ts)
+      - if: env.CONVEX_DEPLOY_KEY != ''
+        run: npx convex run prune:run
+        continue-on-error: true
       # no key yet: the app alone, without a backend
       - if: env.CONVEX_DEPLOY_KEY == ''
         run: npm run build
