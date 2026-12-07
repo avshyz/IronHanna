@@ -69,6 +69,7 @@ type Drafted = Pick<State, 'weights' | 'routines' | 'pins' | 'tweaks' | 'custom'
 |---|---|---|---|
 | Routine and current week | `program`, `week` | profile field | LWW per field |
 | Unit | `unit` | profile field | LWW (display only, see Units) |
+| Weekly goal (not on main yet: branch `claude/inspiring-noyce-c273f9`) | `weeklyGoal` | profile field | LWW; unset = the path's days, as that branch's `weeklyGoal()` |
 | When each routine's 8 weeks (re)started | `cycleStart` | per routine | LWW |
 | Streak freezes | `freezes` | per week | add-only set |
 | Working weights | `weights` | per exercise, in kg | LWW |
