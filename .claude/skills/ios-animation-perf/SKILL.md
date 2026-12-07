@@ -172,6 +172,10 @@ Rules this repo follows as a result (tokens and reasons in `src/lib/motion.ts`):
 - An animated `filter: blur()` is composited, so it is fine on small elements (the kg ⇄ lb label). Keep it
   off large or many elements at once: that cost is GPU fill, which the freeze test does not measure.
 - Animated shapes are HTML boxes, not SVG. Motion animates SVG shapes in JS on the main thread.
+- Passing the acceleration test isn't always enough. The weight's pencil (an SVG icon) turned and shrank by a CSS
+  transition inside a fading `overflow: hidden; clip-path` box. Its row moves during the freeze, yet the card lagged
+  on an iPhone and only there. Letting the pencil fade with its box fixed it. If the lag happens only in one state,
+  remove the animation that only that state plays before looking anywhere else.
 - Long continuous animations (rest bar, swipe settle) are a single native `element.animate()` call.
 - Staggers go in the keyframes, not in `delay`: each item's animation starts at once and holds still for its
   turn (`offset`), then moves. A delayed start waits for the main thread, and right after a tap it's busy, so the

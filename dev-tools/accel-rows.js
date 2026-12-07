@@ -238,6 +238,20 @@ export const rows = [
     },
   },
   {
+    id: 'css-transition-rotate-in-clip-path-fading',
+    label: 'CSS transition rotate + scale inside a fading overflow:hidden + clip-path parent (the weight’s pencil’s old turn: GPU, yet it lagged on a phone)',
+    expect: 'gpu',
+    run: (box) => {
+      const p = box.parentElement
+      p.style.cssText += `overflow: hidden; clip-path: inset(0); transition: opacity ${D}ms ${cubic}`
+      box.innerHTML = '<svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>'
+      box.style.transition = `transform ${D}ms ${cubic}`
+      box.getBoundingClientRect()
+      p.style.opacity = '0.6'
+      box.style.transform = at(DIST, ' rotate(90deg) scale(0.6)')
+    },
+  },
+  {
     id: 'waapi-playback-rate',
     label: 'WAAPI with playbackRate changed after it starts (so ?debug=slow stretches durations instead)',
     expect: 'main',

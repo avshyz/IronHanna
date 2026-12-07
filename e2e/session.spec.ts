@@ -527,6 +527,8 @@ test.describe('exercise screen', () => {
     await expect(doneTab(page)).toBeVisible()
     await expect(drum).toHaveCSS('opacity', '1')
     await expect(pencil).toHaveCSS('opacity', '0')
+    // (it only fades, as a weight's figure does: turning it as well made the card lag on an iPhone)
+    await expect(pencil.locator('.wheel-pencil')).toHaveCSS('transform', 'none')
     await expect(page.locator('.wheel-col.weight .wheel-row.on')).toHaveText('–')
     // a tap on the open weight doesn't ask for a number
     await tapWheel(page, 'Weight', 'value')

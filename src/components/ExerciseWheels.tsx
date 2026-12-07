@@ -316,8 +316,8 @@ export function StatWheels({
  * The weight. It's stored in your base unit (Settings) and steps by that unit's plate (2.5 kg, 5 lb).
  * Reading, it's a figure laid over its (hidden) wheel, and its label switches it to the other unit: the number
  * rolls, the unit morphs and an ≈ comes in. Open, it's the wheel, in your unit.
- * With no weight yet the figure is a pencil, and the wheel's first value a dash, to swipe up from: the pencil turns
- * away as the card opens and the dash comes in.
+ * With no weight yet the figure is a pencil, and the wheel's first value a dash, to swipe up from: the pencil fades
+ * as the card opens and the dash comes in.
  * `perSide`: the weight is what one side lifts (one of two dumbbells, the arm that works): its label says "/ side".
  */
 export function WeightWheel({
@@ -388,7 +388,7 @@ export function WeightWheel({
           onSpin={onSpin}
           onNearEnd={() => setGrown(end + 20 * step)}
         />
-        {/* Reading, what's laid over the (hidden) wheel: the weight — or, with none yet, a pencil, which turns away
+        {/* Reading, what's laid over the (hidden) wheel: the weight — or, with none yet, a pencil, which fades
             as the card opens and the wheel's dash comes in under it. (Over the wheel, not a row in it: a row
             that turns inside a snapping scroller makes an iPhone drop frames as the card opens and closes.) */}
         <div className={`wheel-figure ${open ? 'out' : ''}`} aria-hidden>
