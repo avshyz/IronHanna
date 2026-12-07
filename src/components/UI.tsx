@@ -14,6 +14,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, 
 import { createPortal } from 'react-dom'
 import { around, Particles, type Particle } from './Particles'
 import { debug } from '../lib/debug'
+import { DESKTOP_W, isDesktop } from '../lib/desktop'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
 import { easeDrawer, easeOut, easeOutCSS, glideX, rowSettle, tf, translateX, press as pressT, push as iosPush, dragSnap, springGesture, moveUI } from '../lib/motion'
@@ -79,8 +80,8 @@ export function Btn({
 const T = (x: string, y: string, scale = 1) => `translate3d(${x}, ${y}, 0) scale(${scale})`
 const AT_REST = T('0px', '0px')
 // px, not %: percentage transforms aren't reliably hardware-accelerated (Motion perf guide). Screens are
-// as wide as the app column (≤ 520px).
-const appW = () => (typeof window === 'undefined' ? 390 : Math.min(window.innerWidth, 520))
+// as wide as the app column (≤ 520px; wider on desktop).
+const appW = () => (typeof window === 'undefined' ? 390 : Math.min(window.innerWidth, isDesktop() ? DESKTOP_W : 520))
 const px = (frac: number) => `${Math.round(appW() * frac)}px`
 
 function screenVariants(isModal: boolean, still: boolean): Variants {

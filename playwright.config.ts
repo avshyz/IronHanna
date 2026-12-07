@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
 /**
- * End-to-end tests: every user flow, in WebKit on an iPhone-sized touch screen (the engine the app ships to).
+ * End-to-end tests: every user flow, in WebKit on an iPhone-sized touch screen (the engine the app ships to);
+ * e2e/desktop.spec.ts runs in a desktop-sized WebKit window with a mouse instead.
  * Run with `npm run test:e2e`. A Vite dev server on PORT is started for the run (or reused if one is up).
  * Reduced motion is on (it skips the app's Motion springs and the swipe hint), but sheets and screens still
  * slide — they animate transform strings, which Motion plays either way — so specs wait for what they need
@@ -24,7 +25,11 @@ export default defineConfig({
     contextOptions: { reducedMotion: 'reduce' },
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'iphone-webkit', use: devices['iPhone 14'] }],
+  projects: [
+    { name: 'iphone-webkit', use: devices['iPhone 14'], testIgnore: /desktop\.spec/ },
+    // the desktop layout (src/lib/desktop.ts): a wide window with a mouse — only its own spec
+    { name: 'desktop-webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 800 } }, testMatch: /desktop\.spec/ },
+  ],
   webServer: {
     // --bypass-lock: a dev server you already have open for this project may be running alongside
     command: `npx vite --port ${PORT} --strictPort --bypass-lock`,
