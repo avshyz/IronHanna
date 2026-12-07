@@ -1,6 +1,7 @@
 import type { ConvexReactClient } from 'convex/react'
 import { api } from '../../convex/_generated/api'
 import { PROTOCOL } from '../../convex/syncProtocol'
+import type { LogEntry } from '../store'
 import type { Transport } from './engine'
 
 /** how long a call may take before it counts as failed (the engine tries again later) */
@@ -43,7 +44,8 @@ export function convexTransport(client: ConvexReactClient): Transport {
     pullStart: (liftsFrom, after, seq) => call(() => client.query(api.sync.pullStart, { protocol: PROTOCOL, liftsFrom, after, seq })),
     pull: (since, liftsFrom) => call(() => client.query(api.sync.pull, { protocol: PROTOCOL, since, liftsFrom })),
     push: (changes) => call(() => client.mutation(api.sync.push, { protocol: PROTOCOL, changes })),
-    liftsOf: (ex, before, limit) => call(() => client.query(api.history.liftsOf, { ex, before, limit })),
+    // (the server keeps a lift's routine as any string: it's the app's own)
+    liftsOf: (ex, before, limit) => call(() => client.query(api.history.liftsOf, { ex, before, limit }) as Promise<{ lifts: LogEntry[]; more: boolean }>),
     exerciseStats: (ex, before) => call(() => client.query(api.history.exerciseStats, { ex, before })),
   }
 }

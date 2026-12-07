@@ -2,7 +2,7 @@ import { v } from 'convex/values'
 import { internalMutation } from './_generated/server'
 
 /**
- * Protocol 1 kept every record in `records`; protocol 2's apps re-upload into `users.state` and `history`, so its
+ * Protocol 1 kept every record in `records`; protocol 2's apps re-upload into `users`, `workouts` and `lifts`, so its
  * rows can go: `npx convex run legacy:clear` (and `--prod`), repeated until it says there are no more. Then the
  * table can come out of the schema.
  */

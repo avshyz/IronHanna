@@ -958,6 +958,10 @@ test.describe('finishing', () => {
     const s = await saved(page)
     expect(s.session).toBeNull()
     expect(s.sessions).toEqual([expect.objectContaining({ program: 'upperlower', week: 1, day: 0, done: 7, skipped: 0, prs: [{ ex: 'BACK SQUAT', weight: 70, prev: 60 }] })])
+    // each exercise, in order, as done
+    expect(s.sessions[0].exercises).toHaveLength(7)
+    expect(s.sessions[0].exercises![0]).toEqual({ ex: 'BACK SQUAT', done: true, sets: expect.any(Number) })
+    expect(s.sessions[0].exercises!.every((e) => e.done)).toBe(true)
     expect(s.completed).toEqual({ upperlower: { 1: [0] } })
 
     await page.getByRole('button', { name: 'Done', exact: true }).click()
@@ -1004,6 +1008,8 @@ test.describe('finishing', () => {
     const s = await saved(page)
     expect(s.session).toBeNull()
     expect(s.sessions).toEqual([expect.objectContaining({ day: 0, done: 1, skipped: 6 })])
+    // which were done and which weren't
+    expect(s.sessions[0].exercises!.map((e) => e.done)).toEqual([true, false, false, false, false, false, false])
   })
 
   test('through everything with one skipped: Done for today? offers to go to the skipped one', async ({ page }) => {

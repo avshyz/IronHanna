@@ -50,6 +50,7 @@ type SessionLog = {
   volume: number
   durationSec: number
   prs: { ex: string; weight: number; prev: number }[]
+  exercises?: { ex: string; done: boolean; as?: string; added?: boolean; sets?: number }[]
 }
 /** everything the app saves */
 type Saved = {

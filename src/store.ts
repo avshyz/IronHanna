@@ -64,6 +64,21 @@ export interface SessionLog {
   durationSec: number
   /** new heaviest weights hit this session */
   prs?: PR[]
+  /** each exercise, in the order done: done or skipped, any swap, what was added (missing on workouts logged before it was kept) */
+  exercises?: WorkoutExercise[]
+}
+
+/** one exercise of a finished workout */
+export interface WorkoutExercise {
+  /** the planned exercise */
+  ex: string
+  done: boolean
+  /** the substitute done in its place */
+  as?: string
+  /** added on top of the program (to the workout, or that day) */
+  added?: boolean
+  /** sets done */
+  sets?: number
 }
 
 /** kg */
@@ -796,6 +811,13 @@ export const actions = {
       sets: logged.reduce((a, h) => a + h.sets, 0),
       volume: Math.round(logged.reduce((a, h) => a + (h.unit === 'reps' && h.weight ? h.weight * h.reps * h.sets : 0), 0)),
       durationSec: Math.round((Date.now() - ses.startedAt) / 1000),
+      exercises: sessionExercises(ses).map((e, i) => ({
+        ex: e.name,
+        done: ses.status[i] === 'done',
+        ...(ses.swaps?.[i] && { as: ses.swaps[i]! }),
+        ...(ses.added?.[i] && { added: true }),
+        sets: ses.setsDone[i] ?? 0,
+      })),
     }
     // a workout you built is logged (history, streak) but isn't ticked off in a program week
     if (ses.program === 'custom') {

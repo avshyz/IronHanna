@@ -3,9 +3,9 @@ import type { LogEntry } from '../store'
 import type { ExerciseStats, ServerChange, Transport } from './engine'
 
 /*
- * e2e: a stand-in for the Convex functions (convex/sync.ts, convex/history.ts), in the page — same rules: per
- * person, every write numbered, the later change wins and a tie keeps what it has; state as entries, workouts and
- * lifts as history; a deleted workout takes its lifts; lifts older than a device keeps left out of its pulls.
+ * e2e: a stand-in for the Convex functions (convex/sync.ts, convex/history.ts), in the page — same rules (not the
+ * same layout: records by key): per person, every write numbered, the later change wins and a tie keeps what it
+ * has; a deleted workout takes its lifts; lifts older than a device keeps left out of its pulls.
  * Kept in localStorage, so a spec can seed it, read it, and reload. Unreachable while the browser is offline
  * (Playwright's setOffline) or while a spec says so. On only when a spec switches it on: the rest of the suite
  * runs without sync, as before.
