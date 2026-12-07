@@ -46,7 +46,7 @@ export function convexTransport(client: ConvexReactClient): Transport {
     push: (changes) => call(() => client.mutation(api.sync.push, { protocol: PROTOCOL, changes })),
     // (the server keeps a lift's routine as any string: it's the app's own)
     liftsOf: (ex, before, limit) => call(() => client.query(api.history.liftsOf, { ex, before, limit }) as Promise<{ lifts: LogEntry[]; more: boolean }>),
-    exerciseStats: (ex, before) => call(() => client.query(api.history.exerciseStats, { ex, before })),
+    exerciseStats: (items) => call(() => client.query(api.history.exerciseStats, { items })),
     workoutDays: (from) => call(() => client.query(api.history.workoutDays, { from })),
     workoutsOn: (from, to) => call(() => client.query(api.history.workoutsOn, { from, to }) as Promise<SessionLog[]>),
   }

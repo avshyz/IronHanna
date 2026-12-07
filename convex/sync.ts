@@ -1,6 +1,6 @@
 import { v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
-import { mutation, query, type MutationCtx } from './_generated/server'
+import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { caller, userOf } from './lib/auth'
 import { liftOf, stateProblem, workoutOf } from './lib/logs'
 import { daysBook } from './lib/days'
@@ -26,7 +26,7 @@ import {
 /*
  * Sync (plans/convex-sync.md): the app keeps its data on the phone and settles it with the server here. The app
  * speaks in records (`weight:BACK SQUAT`, `workout:<t>`, `lift:<t>|<exercise>`: src/sync/records.ts); here a record
- * is an entry of the person's `users` row (current state), a row of `workouts`, or a row of `lifts`.
+ * is an entry of the person's `userContent` row (current state), a row of `workouts`, or a row of `lifts`.
  * - `head`: the person's latest change number. Reactive: when it moves past what a device has, the device pulls.
  * - `pullStart`: a device's first download (or after an update): the state, the workouts from a time on, and each
  *   exercise's last LIFTS_KEPT lifts — what the phone keeps — a page at a time.
@@ -37,8 +37,8 @@ import {
  */
 
 const refused = v.object({ refused: v.union(v.literal('update-app'), v.literal('server-behind')) })
-/** where a first download's next page starts: after a workout's time, or after an exercise (`''`: the first) */
-const place = v.union(v.object({ kind: v.literal('workout'), t: v.number() }), v.object({ kind: v.literal('lift'), ex: v.string() }))
+/** where a first download's next page starts: among the workouts or the exercises, at Convex's page cursor (null: the first) */
+const place = v.object({ kind: v.union(v.literal('workout'), v.literal('lift')), cursor: v.union(v.null(), v.string()) })
 /** exercises per page of a first download (LIFTS_KEPT lifts each: well inside PAGE) */
 const EXERCISES_PAGE = Math.floor(PAGE / LIFTS_KEPT)
 
@@ -61,12 +61,20 @@ const cursor = (n: number) => (Number.isSafeInteger(n) && n >= 0 ? n : 0)
 const LATEST = Number.MAX_SAFE_INTEGER
 const stateKinds = Object.entries(STATE_FIELDS) as [StateKind, StateField][]
 
+/** the person's current state (none until their first change to it) */
+const contentOf = (ctx: QueryCtx, userId: Id<'users'>) =>
+  ctx.db
+    .query('userContent')
+    .withIndex('by_userId', (q) => q.eq('userId', userId))
+    .unique()
+
 /** the person's current state as records, each with its stamp: those numbered after `since`, up to `upTo` */
-function stateChanges(user: Doc<'users'>, since = 0, upTo = LATEST): Numbered[] {
+function stateChanges(content: Doc<'userContent'> | null, since = 0, upTo = LATEST): Numbered[] {
   const out: Numbered[] = []
+  if (!content) return out
   for (const [k, field] of stateKinds) {
-    const values = (user[field] ?? {}) as Record<string, unknown>
-    for (const [f, s] of Object.entries(user.stamps?.[field] ?? {})) {
+    const values = (content[field] ?? {}) as Record<string, unknown>
+    for (const [f, s] of Object.entries(content.stamps?.[field] ?? {})) {
       if (s.seq <= since || s.seq > upTo) continue
       out.push({ key: `${k}:${idOf(f)}`, ...(!s.gone && { value: values[f] }), updatedAt: s.at, deleted: s.gone === true, seq: s.seq })
     }
@@ -102,23 +110,22 @@ export const pullStart = query({
     if (no) return no
     const user = await userOf(ctx, await caller(ctx))
     if (!user) return { state: [], rows: [], next: null, seq: 0 }
-    const state = after ? [] : stateChanges(user)
+    const state = after ? [] : stateChanges(await contentOf(ctx, user._id))
     const at = seq ?? user.seq
     if (!after || after.kind === 'workout') {
-      const rows = await ctx.db
+      const page = await ctx.db
         .query('workouts')
-        .withIndex('by_userId_and_t', (q) => q.eq('userId', user._id).gt('t', after?.t ?? workoutsFrom - 1).lte('t', LATEST))
-        .take(PAGE + 1)
-      const page = rows.slice(0, PAGE)
-      const next = rows.length > PAGE ? { kind: 'workout' as const, t: page[page.length - 1].t } : { kind: 'lift' as const, ex: '' }
-      return { state, rows: page.map(workoutChange), next, seq: at }
+        .withIndex('by_userId_and_t', (q) => q.eq('userId', user._id).gte('t', workoutsFrom))
+        .paginate({ cursor: after?.cursor ?? null, numItems: PAGE })
+      const next = page.isDone ? { kind: 'lift' as const, cursor: null } : { kind: 'workout' as const, cursor: page.continueCursor }
+      return { state, rows: page.page.map(workoutChange), next, seq: at }
     }
     const exercises = await ctx.db
       .query('exerciseTotals')
-      .withIndex('by_userId_and_ex', (q) => q.eq('userId', user._id).gt('ex', after.ex))
-      .take(EXERCISES_PAGE + 1)
+      .withIndex('by_userId_and_ex', (q) => q.eq('userId', user._id))
+      .paginate({ cursor: after.cursor, numItems: EXERCISES_PAGE })
     const rows: Numbered[] = []
-    for (const { ex } of exercises.slice(0, EXERCISES_PAGE)) {
+    for (const { ex } of exercises.page) {
       // its newest lifts (a deleted one, already gone from every phone, is passed over)
       let n = 0
       for await (const r of ctx.db
@@ -130,8 +137,7 @@ export const pullStart = query({
         if (++n === LIFTS_KEPT) break
       }
     }
-    const more = exercises.length > EXERCISES_PAGE
-    return { state, rows, next: more ? { kind: 'lift' as const, ex: exercises[EXERCISES_PAGE - 1].ex } : null, seq: at }
+    return { state, rows, next: exercises.isDone ? null : { kind: 'lift' as const, cursor: exercises.continueCursor }, seq: at }
   },
 })
 
@@ -173,7 +179,9 @@ export const pull = query({
     const page = rows.slice(0, PAGE)
     // everything up to this number has been looked at (the state's entries are all in hand)
     const upTo = more ? page[page.length - 1].change.seq : user.seq
-    const changes = [...stateChanges(user, from, upTo), ...page.filter((r) => !r.old).map((r) => r.change)].sort((a, b) => a.seq - b.seq)
+    // (the state only if it changed since: most pulls bring workouts and lifts alone)
+    const content = (user.stateSeq ?? 0) > from ? await contentOf(ctx, user._id) : null
+    const changes = [...stateChanges(content, from, upTo), ...page.filter((r) => !r.old).map((r) => r.change)].sort((a, b) => a.seq - b.seq)
     return { changes, seq: upTo, more }
   },
 })
@@ -240,7 +248,9 @@ export const push = mutation({
     const user = await userOf(ctx, tokenIdentifier)
     const userId = user?._id ?? (await ctx.db.insert('users', { tokenIdentifier, seq: 0 }))
     let seq = user?.seq ?? 0
-    // the state's maps and their stamps, each copied once it changes
+    // the state, read only for a change to it; its maps and their stamps, each copied once it changes
+    let content: Doc<'userContent'> | null | undefined
+    let stateSeq: number | undefined
     const maps: Partial<Record<StateField, Record<string, unknown>>> = {}
     const stamped: Partial<Record<StateField, Record<string, Stamp>>> = {}
     // each exercise's totals, as its lifts change; the workouts' dates
@@ -260,7 +270,8 @@ export const push = mutation({
         const at = c.key.indexOf(':')
         const field = STATE_FIELDS[c.key.slice(0, at) as StateKind]
         const id = fieldKey(c.key.slice(at + 1))
-        const stamps = (stamped[field] ??= { ...user?.stamps?.[field] })
+        if (content === undefined) content = await contentOf(ctx, userId)
+        const stamps = (stamped[field] ??= { ...content?.stamps?.[field] })
         const was = stamps[id]
         if (was && was.at >= c.updatedAt) continue
         // (a Convex object holds at most MAX_ENTRIES)
@@ -269,10 +280,11 @@ export const push = mutation({
           continue
         }
         seq += 1
-        const values = (maps[field] ??= { ...(user?.[field] as Record<string, unknown> | undefined) })
+        const values = (maps[field] ??= { ...(content?.[field] as Record<string, unknown> | undefined) })
         if (c.deleted) delete values[id]
         else values[id] = c.value
         stamps[id] = { at: c.updatedAt, seq, ...(c.deleted && { gone: true }) }
+        stateSeq = seq
         written += 1
         continue
       }
@@ -309,11 +321,13 @@ export const push = mutation({
     }
     await totals.save()
     await days.save()
-    if (written) {
-      const stamps = Object.keys(stamped).length ? { stamps: { ...user?.stamps, ...stamped } } : {}
+    if (stateSeq !== undefined) {
       // (each value was checked against its map's type: `problem`)
-      await ctx.db.patch(userId, { seq, ...(maps as Partial<Doc<'users'>>), ...stamps })
+      const state = { ...(maps as Partial<Doc<'userContent'>>), stamps: { ...content?.stamps, ...stamped } }
+      if (content) await ctx.db.patch(content._id, state)
+      else await ctx.db.insert('userContent', { userId, ...state })
     }
+    if (written) await ctx.db.patch(userId, { seq, ...(stateSeq !== undefined && { stateSeq }) })
     return { seq, written, rejected }
   },
 })

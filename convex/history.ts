@@ -2,7 +2,7 @@ import { v } from 'convex/values'
 import { query } from './_generated/server'
 import { caller, userOf } from './lib/auth'
 import { liftData, workoutData } from './lib/logs'
-import { PAGE } from './syncProtocol'
+import { MAX_STATS, PAGE } from './syncProtocol'
 
 /*
  * What the phone doesn't keep (syncProtocol.ts LIFTS_KEPT, WORKOUT_LOG_WEEKS), asked for when a screen needs it: an
@@ -32,48 +32,57 @@ export const liftsOf = query({
 })
 
 /**
- * An exercise's lifts before `before` (the phone's window), summed up: how many, the first and last with a weight —
- * and the heaviest ever, which records are measured against. From the exercise's running totals (lib/totals.ts) and
- * the few lifts from `before` on, so it reads a handful of rows however long the person has trained.
+ * Exercises' lifts before a time each (`before`: the oldest the phone holds of it), summed up: how many, the first
+ * and last with a weight — and the heaviest ever, which records are measured against. In one call for a screen's
+ * exercises: each from its running totals (lib/totals.ts) and its few lifts from `before` on, so it reads a handful
+ * of rows per exercise however long the person has trained.
  */
 export const exerciseStats = query({
-  args: { ex: v.string(), before: v.number() },
-  returns: v.object({
-    count: v.number(),
-    first: v.union(v.null(), v.object({ t: v.number(), weight: v.number() })),
-    last: v.union(v.null(), v.object({ t: v.number(), weight: v.number() })),
-    best: v.union(v.null(), v.number()),
-  }),
-  handler: async (ctx, { ex, before }) => {
-    const none = { count: 0, first: null, last: null, best: null }
+  args: { items: v.array(v.object({ ex: v.string(), before: v.number() })) },
+  returns: v.array(
+    v.object({
+      ex: v.string(),
+      count: v.number(),
+      first: v.union(v.null(), v.object({ t: v.number(), weight: v.number() })),
+      last: v.union(v.null(), v.object({ t: v.number(), weight: v.number() })),
+      best: v.union(v.null(), v.number()),
+    }),
+  ),
+  handler: async (ctx, { items }) => {
+    if (items.length > MAX_STATS) throw new Error(`at most ${MAX_STATS} exercises at a time`)
     const user = await userOf(ctx, await caller(ctx))
-    if (!user) return none
-    const totals = await ctx.db
-      .query('exerciseTotals')
-      .withIndex('by_userId_and_ex', (q) => q.eq('userId', user._id).eq('ex', ex))
-      .unique()
-    if (!totals) return none
-    // the window's lifts (the phone has them): left out of the count
-    const recent = await ctx.db
-      .query('lifts')
-      .withIndex('by_userId_and_ex_and_t', (q) => q.eq('userId', user._id).eq('ex', ex).gte('t', before))
-      .collect()
-    const count = totals.count - recent.filter((r) => !r.deleted && r.data).length
-    const first = totals.first && totals.first.t < before ? totals.first : null
-    let last = totals.last && totals.last.t < before ? totals.last : null
-    if (first && !last) {
-      // the last with a weight is in the window: the one before it, newest first (usually the first row read)
-      for await (const r of ctx.db
-        .query('lifts')
-        .withIndex('by_userId_and_ex_and_t', (q) => q.eq('userId', user._id).eq('ex', ex).lt('t', before))
-        .order('desc')) {
-        if (!r.deleted && r.data?.weight != null) {
-          last = { t: r.t, weight: r.data.weight }
-          break
+    return Promise.all(
+      items.map(async ({ ex, before }) => {
+        const none = { ex, count: 0, first: null, last: null, best: null }
+        if (!user) return none
+        const totals = await ctx.db
+          .query('exerciseTotals')
+          .withIndex('by_userId_and_ex', (q) => q.eq('userId', user._id).eq('ex', ex))
+          .unique()
+        if (!totals) return none
+        // the lifts from `before` on (the phone has them): left out of the count
+        const recent = await ctx.db
+          .query('lifts')
+          .withIndex('by_userId_and_ex_and_t', (q) => q.eq('userId', user._id).eq('ex', ex).gte('t', before))
+          .collect()
+        const count = totals.count - recent.filter((r) => !r.deleted && r.data).length
+        const first = totals.first && totals.first.t < before ? totals.first : null
+        let last = totals.last && totals.last.t < before ? totals.last : null
+        if (first && !last) {
+          // the last with a weight is among the phone's: the one before them, newest first (usually the first row read)
+          for await (const r of ctx.db
+            .query('lifts')
+            .withIndex('by_userId_and_ex_and_t', (q) => q.eq('userId', user._id).eq('ex', ex).lt('t', before))
+            .order('desc')) {
+            if (!r.deleted && r.data?.weight != null) {
+              last = { t: r.t, weight: r.data.weight }
+              break
+            }
+          }
         }
-      }
-    }
-    return { count, first, last, best: totals.best?.weight ?? null }
+        return { ex, count, first, last, best: totals.best?.weight ?? null }
+      }),
+    )
   },
 })
 

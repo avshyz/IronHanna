@@ -1,5 +1,5 @@
 import type { LogEntry, SessionLog, State } from '../store'
-import { historyOf, LIFTS_KEPT, MAX_CHANGES, PROTOCOL, WORKOUT_LOG_WEEKS, type ExerciseStats, type Refusal } from '../../convex/syncProtocol'
+import { historyOf, LIFTS_KEPT, MAX_CHANGES, MAX_STATS, PROTOCOL, WORKOUT_LOG_WEEKS, type ExerciseStats, type Refusal } from '../../convex/syncProtocol'
 import { weekStart, yearFrom } from '../lib/streak'
 import { applyRecords, sliceRecords, SYNCED, type RecordChange, type RecordKey, type Stamps } from './records'
 
@@ -51,8 +51,8 @@ export function workoutsFrom(now = Date.now()) {
   return d.getTime()
 }
 
-/** where a first download's next page starts: after a workout's time, or after an exercise */
-export type Place = { kind: 'workout'; t: number } | { kind: 'lift'; ex: string }
+/** where a first download's next page starts: among the workouts or the exercises, at the server's page cursor */
+export type Place = { kind: 'workout' | 'lift'; cursor: string | null }
 export type StartAnswer = Refusal | { state: ServerChange[]; rows: ServerChange[]; next: Place | null; seq: number }
 /** an exercise's older lifts summed up (convex/history.ts `exerciseStats`) */
 export type { ExerciseStats }
@@ -83,8 +83,8 @@ export interface Transport {
   push(changes: Change[]): Promise<PushAnswer>
   /** an exercise's lifts before `before`, newest first (an exercise's progress) */
   liftsOf(ex: string, before: number, limit: number): Promise<{ lifts: LogEntry[]; more: boolean }>
-  /** an exercise's lifts before `before`, summed up (and its heaviest ever) */
-  exerciseStats(ex: string, before: number): Promise<ExerciseStats>
+  /** exercises' lifts before a time each, summed up (and each one's heaviest ever): at most MAX_STATS at a time */
+  exerciseStats(items: { ex: string; before: number }[]): Promise<(ExerciseStats & { ex: string })[]>
   /** the dates of the workouts from `from` on, and how many there have been in all */
   workoutDays(from: number): Promise<{ days: number[]; total: number }>
   /** the workouts that finished between `from` and `to` (a day the phone keeps no log of) */
@@ -439,10 +439,10 @@ export class SyncEngine {
     const exes = [...new Set([...Object.keys(k.saved.weights), ...k.saved.history.map((h) => h.ex)])]
     try {
       // (`best` is the heaviest ever, whatever the time asked about)
-      const all = await Promise.all(exes.map(async (ex) => [ex, (await this.transport.exerciseStats(ex, Date.now())).best] as const))
+      const all = await statsOf(this.transport, exes.map((ex) => ({ ex, before: Date.now() })))
       const now = this.local.kept().sync
       const bests = { ...now.bests }
-      for (const [ex, best] of all) if (best != null && !(bests[ex] >= best)) bests[ex] = best
+      for (const { ex, best } of all) if (best != null && !(bests[ex] >= best)) bests[ex] = best
       this.local.setSync({ ...now, bests, olderBests: true })
     } catch {
       /* (not now: the next run asks again) */
@@ -487,6 +487,13 @@ export class SyncEngine {
       after = answer.next
     }
   }
+}
+
+/** exercises' stats, MAX_STATS to a call */
+export async function statsOf(transport: Transport, items: { ex: string; before: number }[]) {
+  const out: (ExerciseStats & { ex: string })[] = []
+  for (let i = 0; i < items.length; i += MAX_STATS) out.push(...(await transport.exerciseStats(items.slice(i, i + MAX_STATS))))
+  return out
 }
 
 /** the protocol this app speaks (sent with every call) */

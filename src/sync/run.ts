@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useAccount } from '../lib/account'
 import { applyFromServer, applyTrim, forgetOwner, getOwner, kept, markGone, onKept, setSync, useOwner, useStore, useSyncMeta, type LogEntry, type SessionLog } from '../store'
 import { PAGE, summed } from '../../convex/syncProtocol'
-import { SyncEngine, type ExerciseStats, type Local, type SyncStatus, type Transport } from './engine'
+import { statsOf, SyncEngine, type ExerciseStats, type Local, type SyncStatus, type Transport } from './engine'
 import { fakeSyncOn, fakeTransport } from './fakeServer'
 
 /*
@@ -333,14 +333,14 @@ export function useOlderStats(exes: string[]): { stats: Record<string, ExerciseS
   const offline = useAsk(
     want
       ? async (transport) => {
-          const all = await Promise.all(
-            want.split('\n').map(async (line) => {
-              const [ex, before] = line.split('\t')
-              return [ex, Number(before), await transport.exerciseStats(ex, Number(before))] as const
-            }),
-          )
-          keep((c) => all.forEach(([ex, before, stats]) => (c.stats[ex] = { before, stats })))
-          learnBests(all.map(([ex, , st]) => [ex, st]))
+          // (all of them in one call)
+          const items = want.split('\n').map((line) => {
+            const [ex, before] = line.split('\t')
+            return { ex, before: Number(before) }
+          })
+          const all = await statsOf(transport, items)
+          keep((c) => all.forEach(({ ex, ...stats }, i) => (c.stats[ex] = { before: items[i].before, stats })))
+          learnBests(all.map(({ ex, ...st }) => [ex, st]))
         }
       : null,
     [want],

@@ -16,15 +16,25 @@ const version = { updatedAt: v.number(), deleted: v.boolean(), seq: v.number() }
 
 export default defineSchema({
   /**
-   * One row per person, keyed by their Clerk token (account details stay in Clerk): their current state, laid out
-   * like the app's store (syncProtocol.ts `STATE_FIELDS`). `seq` numbers their changes: each record written gets the
-   * next, so a device asks "what's after N?". `stamps` holds, kind by kind, when each entry changed and its number —
-   * a deleted one stays there as `gone`, so the deletion reaches every device. Merged entry by entry: two phones
-   * changing different things both keep their change. Made by their first push.
+   * One row per person, keyed by their Clerk token (account details stay in Clerk): who they are, and where their
+   * changes are. Every query starts here, so it stays small. `seq` numbers their changes: each record written gets
+   * the next, so a device asks "what's after N?". `stateSeq`: the number of the latest change to their state
+   * (`userContent`) — a pull reads it only if it's past what the device has. Made by their first push.
    */
   users: defineTable({
     tokenIdentifier: v.string(),
     seq: v.number(),
+    stateSeq: v.optional(v.number()),
+  }).index('by_tokenIdentifier', ['tokenIdentifier']),
+
+  /**
+   * One row per person: their current state, laid out like the app's store (syncProtocol.ts `STATE_FIELDS`).
+   * `stamps` holds, kind by kind, when each entry changed and its number — a deleted one stays there as `gone`, so
+   * the deletion reaches every device. Merged entry by entry: two phones changing different things both keep their
+   * change. Made by their first change to it.
+   */
+  userContent: defineTable({
+    userId: v.id('users'),
     /** settings: program, week, unit, weeklyGoal, onboarded… */
     profile: map(v.any()),
     /** each exercise's working weight, kg */
@@ -46,7 +56,7 @@ export default defineSchema({
     stamps: v.optional(
       v.object({ profile: stamps, weights: stamps, routines: stamps, pins: stamps, tweaks: stamps, custom: stamps, cycles: stamps, freezes: stamps, done: stamps }),
     ),
-  }).index('by_tokenIdentifier', ['tokenIdentifier']),
+  }).index('by_userId', ['userId']),
 
   /** One row per finished workout, by when it finished: what was done, skipped and swapped, how long it took. */
   workouts: defineTable({

@@ -148,8 +148,8 @@ function server() {
     async liftsOf() {
       return { lifts: [], more: false }
     },
-    async exerciseStats() {
-      return { count: 0, first: null, last: null, best: null }
+    async exerciseStats(items) {
+      return items.map(({ ex }) => ({ ex, count: 0, first: null, last: null, best: null }))
     },
     async workoutDays(from) {
       await reach()

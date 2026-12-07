@@ -15,6 +15,8 @@ export const MIN_PROTOCOL = 2
 export const MAX_CHANGES = 500
 /** the most changes one pull hands back */
 export const PAGE = 500
+/** the most exercises one `exerciseStats` sums up */
+export const MAX_STATS = 200
 
 /** the kinds of record (src/sync/records.ts): a record's key is `<kind>:<what it is>` */
 export const KINDS = ['profile', 'weight', 'routine', 'pin', 'tweak', 'custom', 'cycle', 'freeze', 'done', 'workout', 'lift'] as const

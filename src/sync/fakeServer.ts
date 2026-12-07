@@ -126,11 +126,15 @@ export function fakeTransport(user: string): Transport {
         const all = p ? lifts(p, ex, before).reverse() : []
         return { lifts: all.slice(0, limit), more: all.length > limit }
       }),
-    exerciseStats: (ex, before) =>
-      call((): ExerciseStats => {
+    exerciseStats: (items) =>
+      call(() => {
         const p = read()[user]
         // (the heaviest ever, like the server's)
-        return { ...summed(p ? lifts(p, ex, before) : []), best: summed(p ? lifts(p, ex, Infinity) : []).best }
+        return items.map(({ ex, before }): ExerciseStats & { ex: string } => ({
+          ex,
+          ...summed(p ? lifts(p, ex, before) : []),
+          best: summed(p ? lifts(p, ex, Infinity) : []).best,
+        }))
       }),
     workoutDays: (from) =>
       call(() => {

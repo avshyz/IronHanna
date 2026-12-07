@@ -29,12 +29,16 @@ function setup() {
     return {
       head: async () => ok(await u.query(api.sync.head, { protocol: PROTOCOL })).seq,
       pull: async (since = 0, workoutsFrom = 0) => ok(await u.query(api.sync.pull, { protocol: PROTOCOL, since, workoutsFrom })),
-      start: async (workoutsFrom: number, after: { kind: 'workout'; t: number } | { kind: 'lift'; ex: string } | null = null, seq: number | null = null) =>
+      start: async (workoutsFrom: number, after: { kind: 'workout' | 'lift'; cursor: string | null } | null = null, seq: number | null = null) =>
         ok(await u.query(api.sync.pullStart, { protocol: PROTOCOL, workoutsFrom, after, seq })),
       days: (from: number) => u.query(api.history.workoutDays, { from }),
       on: (from: number, to: number) => u.query(api.history.workoutsOn, { from, to }),
       liftsOf: (ex: string, before: number, limit: number) => u.query(api.history.liftsOf, { ex, before, limit }),
-      stats: (ex: string, before: number) => u.query(api.history.exerciseStats, { ex, before }),
+      stats: async (ex: string, before: number) => {
+        const [{ ex: _, ...stats }] = await u.query(api.history.exerciseStats, { items: [{ ex, before }] })
+        return stats
+      },
+      statsOf: (items: { ex: string; before: number }[]) => u.query(api.history.exerciseStats, { items }),
       push: async (changes: { key: string; value?: unknown; updatedAt: number; deleted: boolean }[]) => ok(await u.mutation(api.sync.push, { protocol: PROTOCOL, changes })),
     }
   }
@@ -114,9 +118,9 @@ describe('push and pull', () => {
     await anna.push([{ key: 'pin:upperlower|0|BACK SQUAT', updatedAt: AT + 1, deleted: true }])
     expect((await anna.pull()).changes).toEqual([{ key: 'pin:upperlower|0|BACK SQUAT', updatedAt: AT + 1, deleted: true, seq: 2 }])
     await t.run(async (ctx) => {
-      const user = (await ctx.db.query('users').first())!
-      expect(user.pins).toEqual({})
-      expect(user.stamps?.pins).toEqual({ 'upperlower|0|BACK SQUAT': { at: AT + 1, seq: 2, gone: true } })
+      const content = (await ctx.db.query('userContent').first())!
+      expect(content.pins).toEqual({})
+      expect(content.stamps?.pins).toEqual({ 'upperlower|0|BACK SQUAT': { at: AT + 1, seq: 2, gone: true } })
     })
   })
 
@@ -195,9 +199,13 @@ describe('where records live', () => {
     const { t, anna } = setup()
     await anna.push([weight('BACK SQUAT', 100), { key: 'profile:unit', value: 'lb', updatedAt: AT, deleted: false }, workout(AT), lift(AT - 600_000, 'BACK SQUAT', 100)])
     await t.run(async (ctx) => {
+      // who they are and where their changes are: small; their state beside it
       const user = (await ctx.db.query('users').first())!
-      expect(user).toMatchObject({ weights: { 'BACK SQUAT': 100 }, profile: { unit: 'lb' }, seq: 4 })
-      expect(user.stamps).toEqual({ weights: { 'BACK SQUAT': { at: AT, seq: 1 } }, profile: { unit: { at: AT, seq: 2 } } })
+      expect(Object.keys(user).sort()).toEqual(['_creationTime', '_id', 'seq', 'stateSeq', 'tokenIdentifier'])
+      expect(user).toMatchObject({ seq: 4, stateSeq: 2 })
+      const content = (await ctx.db.query('userContent').first())!
+      expect(content).toMatchObject({ userId: user._id, weights: { 'BACK SQUAT': 100 }, profile: { unit: 'lb' } })
+      expect(content.stamps).toEqual({ weights: { 'BACK SQUAT': { at: AT, seq: 1 } }, profile: { unit: { at: AT, seq: 2 } } })
       const [w] = await ctx.db.query('workouts').collect()
       expect(w).toMatchObject({ t: AT, data: { program: 'upperlower', done: 2, skipped: 1, exercises: [{ ex: 'BACK SQUAT' }, { ex: 'LEG PRESS', as: 'HACK SQUAT' }, { ex: 'LEG CURL', done: false, added: true }] } })
       const [l] = await ctx.db.query('lifts').collect()
@@ -217,8 +225,8 @@ describe('where records live', () => {
     const names = ['KNIEBEUGE MIT GEWICHTSWESTE ÜBER KOPF', '_UNDERSCORE', '$DOLLAR', '100% EFFORT', 'מתח']
     await anna.push(names.map((n, i) => weight(n, i + 1)))
     await t.run(async (ctx) => {
-      const user = (await ctx.db.query('users').first())!
-      expect(Object.keys(user.weights!).sort()).toEqual(['KNIEBEUGE MIT GEWICHTSWESTE %C3%9CBER KOPF', '%5FUNDERSCORE', '%24DOLLAR', '100%25 EFFORT', '%D7%9E%D7%AA%D7%97'].sort())
+      const content = (await ctx.db.query('userContent').first())!
+      expect(Object.keys(content.weights!).sort()).toEqual(['KNIEBEUGE MIT GEWICHTSWESTE %C3%9CBER KOPF', '%5FUNDERSCORE', '%24DOLLAR', '100%25 EFFORT', '%D7%9E%D7%AA%D7%97'].sort())
     })
     expect((await anna.pull()).changes.map((c) => c.key)).toEqual(names.map((n) => `weight:${n}`))
   })
@@ -293,6 +301,23 @@ describe('downloading', () => {
     const page = await anna.pull(0, from)
     expect(page.changes.map((c) => c.key)).toEqual([`lift:${AT - 400 * DAY}|BACK SQUAT`, 'weight:BACK SQUAT', `workout:${AT}`])
     expect(page).toMatchObject({ seq: 4, more: false })
+  })
+})
+
+describe('the state, read only when it changed', () => {
+  test('a push of workouts and lifts leaves the state as it is; a pull brings the state only if it changed since', async () => {
+    const { t, anna } = setup()
+    await anna.push([weight('BACK SQUAT', 100)])
+    const before = await t.run(async (ctx) => (await ctx.db.query('userContent').first())!._creationTime)
+    await anna.push([workout(AT), lift(AT - 1000, 'BACK SQUAT', 100)])
+    await t.run(async (ctx) => {
+      expect(await ctx.db.query('userContent').collect()).toHaveLength(1)
+      expect((await ctx.db.query('users').first())!).toMatchObject({ seq: 3, stateSeq: 1 })
+      expect((await ctx.db.query('userContent').first())!._creationTime).toBe(before)
+    })
+    // after the state's last change: workouts and lifts only
+    expect((await anna.pull(1)).changes.map((c) => c.key)).toEqual([`workout:${AT}`, `lift:${AT - 1000}|BACK SQUAT`])
+    expect((await anna.pull(0)).changes.map((c) => c.key)).toEqual(['weight:BACK SQUAT', `workout:${AT}`, `lift:${AT - 1000}|BACK SQUAT`])
   })
 })
 
@@ -376,6 +401,16 @@ describe('older lifts (an exercise’s progress)', () => {
     expect(await anna.stats('BACK SQUAT', AT)).toEqual({ count: 3, first: { t: AT - 3 * DAY, weight: 90 }, last: { t: AT - DAY, weight: 100 }, best: 120 })
     expect(await anna.stats('BACK SQUAT', AT - 3 * DAY)).toEqual({ count: 0, first: null, last: null, best: 120 })
     expect(await anna.stats('PLANK', AT)).toEqual({ count: 0, first: null, last: null, best: null })
+  })
+
+  test('many exercises’ totals in one call, each before its own time', async () => {
+    const { anna } = setup()
+    await anna.push([lift(AT - 3 * DAY, 'BACK SQUAT', 90), lift(AT - DAY, 'BACK SQUAT', 100), lift(AT - 2 * DAY, 'LEG PRESS', 140), lift(AT, 'LEG PRESS', 150)])
+    expect(await anna.statsOf([{ ex: 'BACK SQUAT', before: AT - DAY }, { ex: 'LEG PRESS', before: AT + 1 }, { ex: 'PLANK', before: AT }])).toEqual([
+      { ex: 'BACK SQUAT', count: 1, first: { t: AT - 3 * DAY, weight: 90 }, last: { t: AT - 3 * DAY, weight: 90 }, best: 100 },
+      { ex: 'LEG PRESS', count: 2, first: { t: AT - 2 * DAY, weight: 140 }, last: { t: AT, weight: 150 }, best: 150 },
+      { ex: 'PLANK', count: 0, first: null, last: null, best: null },
+    ])
   })
 
   test('each exercise’s totals are kept as its lifts are written — added, changed, deleted, a workout’s taken with it', async () => {
