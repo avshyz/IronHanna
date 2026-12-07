@@ -37,12 +37,38 @@ export function refusal(protocol: number): Refusal | null {
 /* ---------------------------------------------------------------- where a record lives (protocol 2) */
 
 /**
- * The history — finished workouts and the lifts in them — has a table of its own (`history`), queried by date and
- * by exercise; every other record is current state, kept as entries in the person's `users` row.
+ * Current state lives in the person's `users` row, a map per kind, like the app's store: `weights: { 'BACK SQUAT': 100 }`,
+ * `pins: { 'upperlower|0|BACK SQUAT': 'HACK SQUAT' }`… with each entry's stamp (when it changed, its change number,
+ * or that it was deleted) in `stamps`, kind by kind. The history has two tables: `workouts` (one row per finished
+ * workout) and `lifts` (one row per exercise logged: its date, weight, sets and reps).
  * The phone keeps every workout (they're small) but only the last LIFT_WINDOW_WEEKS weeks of lifts: older lifts are
  * the server's, and the app queries them when it needs them (an exercise's progress).
  */
 export const LIFT_WINDOW_WEEKS = 12
+
+/** each kind of current-state record: the field of the `users` row that holds them, by what identifies each */
+export const STATE_FIELDS = {
+  profile: 'profile',
+  weight: 'weights',
+  routine: 'routines',
+  pin: 'pins',
+  tweak: 'tweaks',
+  custom: 'custom',
+  cycle: 'cycles',
+  freeze: 'freezes',
+  done: 'done',
+} as const
+export type StateKind = keyof typeof STATE_FIELDS
+export type StateField = (typeof STATE_FIELDS)[StateKind]
+/** the most entries one of them holds (a Convex object's limit) */
+export const MAX_ENTRIES = 1024
+
+/**
+ * What identifies a record, as a key of one of those maps. Convex takes printable ASCII that doesn't start with `$`
+ * or `_`: anything else is %-escaped (and `%` itself), so `BACK SQUAT` stays as it is. `idOf` turns it back.
+ */
+export const fieldKey = (id: string) => id.replace(/[^\x20-\x7e]|%|^[$_]/gu, (c) => (c === '_' ? '%5F' : encodeURIComponent(c)))
+export const idOf = (field: string) => decodeURIComponent(field)
 
 export type HistoryKind = 'workout' | 'lift'
 /** a history record's kind, time and exercise, from its key — or null for a state record */

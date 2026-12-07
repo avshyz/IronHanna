@@ -99,11 +99,23 @@ describe('push and pull', () => {
 
   test('a deletion is kept, without its value, so it reaches every device; the record can come back later', async () => {
     const { anna } = setup()
-    await anna.push([{ key: `workout:${AT}`, value: { t: AT, program: 'upperlower', week: 1, day: 0 }, updatedAt: AT, deleted: false }])
+    await anna.push([workout(AT)])
     await anna.push([{ key: `workout:${AT}`, updatedAt: AT + 5, deleted: true }])
     expect((await anna.pull()).changes).toEqual([{ key: `workout:${AT}`, updatedAt: AT + 5, deleted: true, seq: 2 }])
-    await anna.push([{ key: `workout:${AT}`, value: { t: AT }, updatedAt: AT + 9, deleted: false }])
-    expect((await anna.pull()).changes).toEqual([{ key: `workout:${AT}`, value: { t: AT }, updatedAt: AT + 9, deleted: false, seq: 3 }])
+    await anna.push([{ ...workout(AT), updatedAt: AT + 9 }])
+    expect((await anna.pull()).changes).toEqual([{ key: `workout:${AT}`, value: workout(AT).value, updatedAt: AT + 9, deleted: false, seq: 3 }])
+  })
+
+  test('a deleted setting leaves its map, and stays in the stamps as gone, so the deletion reaches every device', async () => {
+    const { t, anna } = setup()
+    await anna.push([{ key: 'pin:upperlower|0|BACK SQUAT', value: 'HACK SQUAT', updatedAt: AT, deleted: false }])
+    await anna.push([{ key: 'pin:upperlower|0|BACK SQUAT', updatedAt: AT + 1, deleted: true }])
+    expect((await anna.pull()).changes).toEqual([{ key: 'pin:upperlower|0|BACK SQUAT', updatedAt: AT + 1, deleted: true, seq: 2 }])
+    await t.run(async (ctx) => {
+      const user = (await ctx.db.query('users').first())!
+      expect(user.pins).toEqual({})
+      expect(user.stamps?.pins).toEqual({ 'upperlower|0|BACK SQUAT': { at: AT + 1, seq: 2, gone: true } })
+    })
   })
 
   test('a long history goes up in pushes of at most MAX_CHANGES, and comes down a page at a time', async () => {
@@ -127,9 +139,18 @@ describe('push and pull', () => {
       { key: 'weight:NO VALUE', updatedAt: AT, deleted: false },
       { key: 'weight:FAR FUTURE', value: 1, updatedAt: Date.now() + 2 * 365 * 24 * 3_600_000, deleted: false },
       { key: 'custom:7', value: { title: 'x'.repeat(70_000), exercises: [] }, updatedAt: AT, deleted: false },
+      { key: 'weight:HEAVY', value: 'heavy', updatedAt: AT, deleted: false },
+      { key: 'done:upperlower|1', value: [0, 'one'], updatedAt: AT, deleted: false },
+      { key: 'weight:', value: 1, updatedAt: AT, deleted: false },
+      { key: `lift:${AT}|`, value: {}, updatedAt: AT, deleted: false },
+      { key: `workout:${AT}`, value: 7, updatedAt: AT, deleted: false },
       weight('BACK SQUAT', 100),
     ])
-    expect(r).toEqual({ seq: 1, written: 1, rejected: ['nonsense:x', 'weight:NO VALUE', 'weight:FAR FUTURE', 'custom:7'] })
+    expect(r).toEqual({
+      seq: 1,
+      written: 1,
+      rejected: ['nonsense:x', 'weight:NO VALUE', 'weight:FAR FUTURE', 'custom:7', 'weight:HEAVY', 'done:upperlower|1', 'weight:', `lift:${AT}|`, `workout:${AT}`],
+    })
   })
 })
 
@@ -148,22 +169,67 @@ describe('protocol', () => {
 /* ---------------------------------------------------------------- protocol 2: state in the user's row, history on its own */
 
 const DAY = 86_400_000
-const lift = (t: number, ex: string, weight: number, sid = t - 1000) => ({ key: `lift:${t}|${ex}`, value: { t, sid, ex, weight, sets: 3, reps: 8 }, updatedAt: t, deleted: false })
-const workout = (t: number, startedAt = t - 3_000_000) => ({ key: `workout:${t}`, value: { t, startedAt, program: 'upperlower', week: 1, day: 0 }, updatedAt: t, deleted: false })
+/** a lift as the app logs it (src/store.ts LogEntry) */
+const lift = (t: number, ex: string, weight: number, sid = t - 1000) => ({
+  key: `lift:${t}|${ex}`,
+  value: { t, sid, program: 'upperlower', week: 1, day: 0, ex, weight, sets: 3, reps: 8, unit: 'reps' },
+  updatedAt: t,
+  deleted: false,
+})
+/** a finished workout as the app logs it (src/store.ts SessionLog) */
+const workout = (t: number, startedAt = t - 3_000_000) => ({
+  key: `workout:${t}`,
+  value: { t, startedAt, program: 'upperlower', week: 1, day: 0, done: 2, skipped: 1, sets: 6, volume: 4800, durationSec: 2400, prs: [], exercises: [
+    { ex: 'BACK SQUAT', done: true, sets: 3 },
+    { ex: 'LEG PRESS', done: true, as: 'HACK SQUAT', sets: 3 },
+    { ex: 'LEG CURL', done: false, added: true, sets: 0 },
+  ] },
+  updatedAt: t,
+  deleted: false,
+})
 
 describe('where records live', () => {
-  test('current state is entries in the person’s row; workouts and lifts are rows of the history, by kind, time and exercise', async () => {
+  test('current state is the person’s row, a map per kind, with each entry’s stamp; workouts and lifts are rows of their own', async () => {
     const { t, anna } = setup()
-    await anna.push([weight('BACK SQUAT', 100), workout(AT), lift(AT - 600_000, 'BACK SQUAT', 100)])
+    await anna.push([weight('BACK SQUAT', 100), { key: 'profile:unit', value: 'lb', updatedAt: AT, deleted: false }, workout(AT), lift(AT - 600_000, 'BACK SQUAT', 100)])
     await t.run(async (ctx) => {
       const user = (await ctx.db.query('users').first())!
-      expect(user.state).toEqual([{ key: 'weight:BACK SQUAT', value: 100, updatedAt: AT, deleted: false, seq: 1 }])
-      const rows = await ctx.db.query('history').collect()
-      expect(rows.map((r) => [r.key, r.kind, r.t, r.ex ?? null])).toEqual([
-        [`workout:${AT}`, 'workout', AT, null],
-        [`lift:${AT - 600_000}|BACK SQUAT`, 'lift', AT - 600_000, 'BACK SQUAT'],
-      ])
+      expect(user).toMatchObject({ weights: { 'BACK SQUAT': 100 }, profile: { unit: 'lb' }, seq: 4 })
+      expect(user.stamps).toEqual({ weights: { 'BACK SQUAT': { at: AT, seq: 1 } }, profile: { unit: { at: AT, seq: 2 } } })
+      const [w] = await ctx.db.query('workouts').collect()
+      expect(w).toMatchObject({ t: AT, data: { program: 'upperlower', done: 2, skipped: 1, exercises: [{ ex: 'BACK SQUAT' }, { ex: 'LEG PRESS', as: 'HACK SQUAT' }, { ex: 'LEG CURL', done: false, added: true }] } })
+      const [l] = await ctx.db.query('lifts').collect()
+      expect(l).toMatchObject({ t: AT - 600_000, ex: 'BACK SQUAT', data: { weight: 100, sets: 3, reps: 8, unit: 'reps' } })
     })
+    // and come back down as the app sent them
+    expect(Object.fromEntries((await anna.pull()).changes.map((c) => [c.key, c.value]))).toEqual({
+      'weight:BACK SQUAT': 100,
+      'profile:unit': 'lb',
+      [`workout:${AT}`]: workout(AT).value,
+      [`lift:${AT - 600_000}|BACK SQUAT`]: lift(AT - 600_000, 'BACK SQUAT', 100).value,
+    })
+  })
+
+  test('what Convex can’t take as a key (not ASCII, a leading $ or _, a %) is escaped, and comes back as it was', async () => {
+    const { t, anna } = setup()
+    const names = ['KNIEBEUGE MIT GEWICHTSWESTE ÜBER KOPF', '_UNDERSCORE', '$DOLLAR', '100% EFFORT', 'מתח']
+    await anna.push(names.map((n, i) => weight(n, i + 1)))
+    await t.run(async (ctx) => {
+      const user = (await ctx.db.query('users').first())!
+      expect(Object.keys(user.weights!).sort()).toEqual(['KNIEBEUGE MIT GEWICHTSWESTE %C3%9CBER KOPF', '%5FUNDERSCORE', '%24DOLLAR', '100%25 EFFORT', '%D7%9E%D7%AA%D7%97'].sort())
+    })
+    expect((await anna.pull()).changes.map((c) => c.key)).toEqual(names.map((n) => `weight:${n}`))
+  })
+
+  test('a log is taken field by field: a missing one gets its empty value, a newer app’s extra one is left out', async () => {
+    const { anna } = setup()
+    await anna.push([
+      { key: `lift:${AT}|PLANK`, value: { t: AT, ex: 'PLANK', unit: 'sec', sets: 3, reps: 45, weight: null, glow: 'new' }, updatedAt: AT, deleted: false },
+      { key: `workout:${AT}`, value: { t: AT, program: 'custom', week: 2, day: 7, future: true }, updatedAt: AT, deleted: false },
+    ])
+    const values = Object.fromEntries((await anna.pull()).changes.map((c) => [c.key, c.value]))
+    expect(values[`lift:${AT}|PLANK`]).toEqual({ t: AT, ex: 'PLANK', program: '', week: 0, day: 0, weight: null, sets: 3, reps: 45, unit: 'sec' })
+    expect(values[`workout:${AT}`]).toEqual({ t: AT, program: 'custom', week: 2, day: 7, done: 0, skipped: 0, sets: 0, volume: 0, durationSec: 0 })
   })
 
   test('two phones changing different state both keep their change; the same entry: the later one', async () => {
@@ -221,6 +287,24 @@ describe('downloading', () => {
   })
 })
 
+describe('pulling', () => {
+  test('workouts and lifts changed in between come down in order, a page at a time, none missed', async () => {
+    const { anna } = setup()
+    const all = Array.from({ length: PAGE + 100 }, (_, i) => (i % 3 ? lift(AT + i, 'BACK SQUAT', 100) : workout(AT + i)))
+    await anna.push(all.slice(0, MAX_CHANGES))
+    await anna.push(all.slice(MAX_CHANGES))
+    const seen: number[] = []
+    let since = 0
+    for (;;) {
+      const page = await anna.pull(since)
+      seen.push(...page.changes.map((c) => c.seq))
+      since = page.seq
+      if (!page.more) break
+    }
+    expect(seen).toEqual(Array.from({ length: PAGE + 100 }, (_, i) => i + 1))
+  })
+})
+
 describe('deleting', () => {
   test('a deleted workout takes its lifts with it — the phone may not hold them any more', async () => {
     const { anna } = setup()
@@ -245,7 +329,7 @@ describe('older lifts (an exercise’s progress)', () => {
     await anna.push([lift(AT - 3 * DAY, 'BACK SQUAT', 90), lift(AT - 2 * DAY, 'BACK SQUAT', 95), lift(AT - DAY, 'BACK SQUAT', 97.5), lift(AT - DAY, 'LEG PRESS', 140), lift(AT, 'BACK SQUAT', 100)])
     await ben.push([lift(AT - DAY, 'BACK SQUAT', 60)])
     const first = await anna.liftsOf('BACK SQUAT', AT, 2)
-    expect(first.lifts.map((l: { weight: number }) => l.weight)).toEqual([97.5, 95])
+    expect(first.lifts.map((l) => l.weight)).toEqual([97.5, 95])
     expect(first.more).toBe(true)
     const rest = await anna.liftsOf('BACK SQUAT', AT - 2 * DAY, 2)
     expect(rest).toEqual({ lifts: [expect.objectContaining({ weight: 90 })], more: false })

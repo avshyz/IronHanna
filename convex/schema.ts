@@ -1,46 +1,73 @@
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
+import { liftData, workoutData } from './lib/logs'
 
-/** one record's version, as kept: the app's value (none once deleted), when it changed on the device, and its change number */
-const version = {
-  value: v.optional(v.any()),
-  updatedAt: v.number(),
-  deleted: v.boolean(),
-  seq: v.number(),
-}
+/** when a record last changed on its device, its change number, and whether that change deleted it */
+const stamp = v.object({ at: v.number(), seq: v.number(), gone: v.optional(v.boolean()) })
+/** a kind's entries, by what identifies each (syncProtocol.ts `fieldKey`) */
+const map = <V extends Parameters<typeof v.record>[1]>(value: V) => v.optional(v.record(v.string(), value))
+const stamps = map(stamp)
+
+/** how a history row changed: when, on its device; deleted (its data gone, the row kept so every device hears); its change number */
+const version = { updatedAt: v.number(), deleted: v.boolean(), seq: v.number() }
 
 export default defineSchema({
   /**
-   * One row per person, keyed by their Clerk token (account details stay in Clerk). `seq` numbers their changes:
-   * each record written gets the next, so a device asks "what's after N?". `state` is their current state, one entry
-   * per record (sync/records.ts): settings, working weights, the changes to built-in workouts, their own workouts,
-   * ticked days, cycle starts, freezes — small (tens of KB), and merged entry by entry, so two phones changing
-   * different things both keep their change. Made by their first push.
+   * One row per person, keyed by their Clerk token (account details stay in Clerk): their current state, laid out
+   * like the app's store (syncProtocol.ts `STATE_FIELDS`). `seq` numbers their changes: each record written gets the
+   * next, so a device asks "what's after N?". `stamps` holds, kind by kind, when each entry changed and its number —
+   * a deleted one stays there as `gone`, so the deletion reaches every device. Merged entry by entry: two phones
+   * changing different things both keep their change. Made by their first push.
    */
   users: defineTable({
     tokenIdentifier: v.string(),
     seq: v.number(),
-    state: v.optional(v.array(v.object({ key: v.string(), ...version }))),
+    /** settings: program, week, unit, weeklyGoal, onboarded… */
+    profile: map(v.any()),
+    /** each exercise's working weight, kg */
+    weights: map(v.number()),
+    /** your changes to each workout (added exercises, order), by routine and day */
+    routines: map(v.any()),
+    /** "always swap": routine | day | planned exercise → the substitute */
+    pins: map(v.string()),
+    /** sets, reps and rest you changed, by routine | day | exercise */
+    tweaks: map(v.any()),
+    /** workouts you built, by id */
+    custom: map(v.any()),
+    /** when you (re)started each routine's weeks */
+    cycles: map(v.number()),
+    /** calendar weeks covered by a streak freeze, by the week's Monday */
+    freezes: map(v.boolean()),
+    /** the days ticked off, by program | week */
+    done: map(v.array(v.number())),
+    stamps: v.optional(
+      v.object({ profile: stamps, weights: stamps, routines: stamps, pins: stamps, tweaks: stamps, custom: stamps, cycles: stamps, freezes: stamps, done: stamps }),
+    ),
   }).index('by_tokenIdentifier', ['tokenIdentifier']),
 
-  /**
-   * The history: one row per finished workout (`workout:<t>`) and per lift (`lift:<t>|<exercise>`). `value` is the
-   * app's own data, stored and handed back without reading it (its shape is the app's: src/store.ts); `kind`, `t`
-   * and `ex` are copied out of the key, for the indexes that queries use — a person's workouts by date, an
-   * exercise's lifts by date. A deleted one stays, without its value, so the deletion reaches every device.
-   */
-  history: defineTable({
+  /** One row per finished workout, by when it finished: what was done, skipped and swapped, how long it took. */
+  workouts: defineTable({
     userId: v.id('users'),
-    key: v.string(),
-    kind: v.union(v.literal('workout'), v.literal('lift')),
     t: v.number(),
-    ex: v.optional(v.string()),
+    /** none once deleted */
+    data: v.optional(workoutData),
     ...version,
   })
-    .index('by_userId_and_key', ['userId', 'key'])
-    .index('by_userId_and_seq', ['userId', 'seq'])
-    .index('by_userId_and_kind_and_t', ['userId', 'kind', 't'])
-    .index('by_userId_and_ex_and_t', ['userId', 'ex', 't']),
+    .index('by_userId_and_t', ['userId', 't'])
+    .index('by_userId_and_seq', ['userId', 'seq']),
+
+  /** One row per exercise logged: a data point of its progress — when, the weight, sets and reps. */
+  lifts: defineTable({
+    userId: v.id('users'),
+    t: v.number(),
+    ex: v.string(),
+    /** none once deleted */
+    data: v.optional(liftData),
+    ...version,
+  })
+    .index('by_userId_and_t_and_ex', ['userId', 't', 'ex'])
+    .index('by_userId_and_ex_and_t', ['userId', 'ex', 't'])
+    .index('by_userId_and_seq', ['userId', 'seq']),
 
   /** Protocol 1's single table of records. Not read any more: emptied by `legacy:clear`, then removed. */
   records: defineTable({
