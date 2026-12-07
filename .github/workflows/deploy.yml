@@ -17,6 +17,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # a repo secret: Convex dashboard → production deployment → Settings → Deploy keys
+      CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,7 +27,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
+      # deploys the backend to production, then builds the app against it (it hands VITE_CONVEX_URL to the build)
+      - if: env.CONVEX_DEPLOY_KEY != ''
+        run: npx convex deploy --cmd 'npm run build'
+      # no key yet: the app alone, without a backend
+      - if: env.CONVEX_DEPLOY_KEY == ''
+        run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

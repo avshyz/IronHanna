@@ -7,6 +7,7 @@ import App from './App'
 import { debug } from './lib/debug'
 import { ClerkProvider } from '@clerk/react'
 import { addressChanged, APP_PATH, fakeAuth, SIGN_IN_URL, SIGN_UP_URL, useAuthMode } from './lib/account'
+import { ConvexRoot } from './lib/convex'
 
 // iOS Safari only applies :active styles when a touch listener exists — needed for native-feeling press highlights
 // (?debug=notouch drops it, to rule it out when hunting per-tap jank)
@@ -41,7 +42,9 @@ function ClerkRoot() {
       routerReplace={stay}
       localization={mode === 'sign-up' ? SIGN_UP_TEXT : SIGN_IN_TEXT}
     >
-      <App />
+      <ConvexRoot>
+        <App />
+      </ConvexRoot>
     </ClerkProvider>
   )
 }
