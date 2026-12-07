@@ -461,6 +461,42 @@ test.describe('what the phone keeps', () => {
     await expect(tile(page, 'Progress')).toContainText('12 workouts logged')
   })
 
+  test('a workout the phone holds, deleted, goes up only once Undo is no longer offered — Undo puts it back, count and all', async ({ page }) => {
+    const { records } = serverSquats()
+    await withSync(page, records)
+    await open(page, recentSquat())
+    await caughtUp(page)
+    const t = (await saved(page)).sessions[0].t
+    await expect.poll(async () => (await onServer(page))[`workout:${t}`]?.deleted).toBe(false)
+    await expect(tile(page, 'Progress')).toContainText('13 workouts logged')
+    await toProgress(page)
+    const day = page.getByRole('group', { name: 'Workout history' }).getByRole('button', { name: await dayLabel(page, t) })
+    const deleteIt = async () => {
+      await day.click()
+      await page.locator('.swipe-row').click()
+      await topSheet(page).getByRole('button', { name: 'Delete Workout' }).click()
+      await expect(day).toHaveCount(0)
+    }
+
+    await deleteIt()
+    const undo = page.locator('.toast-card').getByRole('button', { name: 'Undo' })
+    await expect(undo).toBeInViewport({ ratio: 1 })
+    // (a draft: nothing goes up while Undo is offered)
+    expect((await onServer(page))[`workout:${t}`]?.deleted).toBe(false)
+    await undo.click()
+    await expect(day).toHaveCount(1)
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(tile(page, 'Progress')).toContainText('13 workouts logged')
+    expect((await onServer(page))[`workout:${t}`]?.deleted).toBe(false)
+
+    // deleted again, and kept by leaving the screen: it goes up
+    await toProgress(page)
+    await deleteIt()
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(tile(page, 'Progress')).toContainText('12 workouts logged')
+    await expect.poll(async () => (await onServer(page))[`workout:${t}`]?.deleted).toBe(true)
+  })
+
   test('a new phone downloads each exercise’s last 10 lifts, the recent workouts, the year’s dates — and each exercise’s best, for records', async ({ page }) => {
     const { records } = serverSquats()
     await signedOutFresh(page)

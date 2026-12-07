@@ -274,13 +274,16 @@ test.describe('progress', () => {
     await expect(cell(page, 'Wed, Nov 25: 1 workout')).toHaveCount(0)
     await expect(page.getByRole('group', { name: 'Workout history' }).getByRole('button')).toHaveCount(2)
 
+    await expect(page.locator('.toast-card').getByRole('button', { name: 'Undo' })).toBeVisible()
+
+    // going to another screen keeps it (no Undo any more)
+    await headerBack(page, 'Back').click()
+    await atHome(page)
+    await expect(page.locator('.toast-card')).toBeHidden()
     const s = await saved(page)
     expect(s.sessions).toHaveLength(2)
     expect(s.completed.upperlower).toEqual({ 1: [0, 1] })
     expect(s.history.map((h) => h.ex)).toEqual(['BACK SQUAT', 'ROMANIAN DEADLIFT', 'BARBELL BENCH PRESS'])
-
-    await headerBack(page, 'Back').click()
-    await atHome(page)
     await expect(page.getByText('2/4')).toBeVisible()
     await expect(page.getByText('Wed, Nov 25 · 55 min')).toHaveCount(0)
     // still on the list, no longer done

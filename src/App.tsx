@@ -6,6 +6,8 @@ import { debug } from './lib/debug'
 import { FpsMeter } from './components/FpsMeter'
 import { SilkDepth } from './components/SilkSheet'
 import { UpdateToast } from './components/UpdateToast'
+import { UndoToast } from './components/UndoToast'
+import { settleUndo } from './lib/undo'
 import { setOwner, useStore, type SessionLog } from './store'
 import { NavCtx, type NavTransition } from './components/UI'
 import { Setup, type SetupMode } from './screens/Setup'
@@ -136,6 +138,8 @@ export default function App() {
       : arriving
         ? { name: 'setup', mode: 'welcome' }
         : stack[stack.length - 1]
+  // a deletion that can still be taken back is kept once you go to another screen (lib/undo.ts)
+  useEffect(() => settleUndo(), [route.name, stack.length])
 
   return (
     <MotionConfig reducedMotion={debug.noMotion ? 'always' : 'user'}>
@@ -158,6 +162,7 @@ export default function App() {
         {ssoPending && <SsoCallback />}
         {/* (outside the app's frame: it doesn't recede with it behind a page sheet) */}
         <UpdateToast />
+        <UndoToast />
       </NavCtx.Provider>
     </MotionConfig>
   )

@@ -458,7 +458,7 @@ if (import.meta.env.DEV && typeof window !== 'undefined') {
 }
 
 /** the slices of the state a draft can hold */
-export type DraftKey = 'weights' | 'routines' | 'pins' | 'tweaks' | 'custom' | 'session'
+export type DraftKey = 'weights' | 'routines' | 'pins' | 'tweaks' | 'custom' | 'session' | 'sessions' | 'history' | 'completed'
 export interface Draft {
   /** keep what the draft holds (into the draft under it, if any, or the saved state) */
   commit(): void

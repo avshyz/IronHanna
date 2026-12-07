@@ -1247,16 +1247,18 @@ button.heatmap-cell:active { opacity: 0.7; }
 .silk-status-tint { position: fixed; left: 0; right: 0; top: 0; z-index: 32; max-width: 520px; height: 6px; margin: 0 auto; background: color-mix(in srgb, var(--behind-app) var(--grey, 0%), #000); pointer-events: none; }
 .silk-toolbar-tint { position: fixed; left: 0; right: 0; bottom: 0; z-index: 32; max-width: 520px; height: 16px; margin: 0 auto; background: var(--bg-2); pointer-events: none; }
 
-/* The "New version" toast (UpdateToast), on Silk's sheet as in its toast example: comes in from the top, centred,
-   the page behind stays usable */
+/* Toasts (Toast: the "New version" one from the top, the undo snackbar from the bottom), on Silk's sheet as in its
+   toast example: centred, the page behind stays usable */
 .toast-container { position: fixed; z-index: 60; }
 /* (the content is as tall as the card plus its margins: Silk's view would otherwise stretch it to the screen) */
 .toast-view { --toast-pad: 10px; --toast-card: 58px; }
 .toast-content { box-sizing: border-box; width: 100%; max-width: 480px; height: calc(max(var(--safe-t), var(--toast-pad)) + var(--toast-card) + 28px); display: grid; align-items: start; background: transparent; padding: max(var(--safe-t), var(--toast-pad)) 12px 28px; }
+.toast-bottom .toast-content { height: calc(max(var(--safe-b), var(--toast-pad)) + var(--toast-card) + 28px); align-items: end; padding: 28px 12px max(var(--safe-b), var(--toast-pad)); }
 .toast-card { box-sizing: border-box; height: var(--toast-card); display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; border-radius: 22px; background: var(--surface-2); box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 12px 32px rgba(0, 0, 0, 0.55); color: var(--text); }
 .toast-icon { flex: none; width: 34px; height: 34px; border-radius: 99px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.toast-icon-danger { background: var(--danger-soft); color: var(--danger); }
 .toast-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.toast-title { font-size: 15px; font-weight: 600; }
+.toast-title { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .toast-sub { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .toast-action { flex: none; min-height: 36px; height: 36px; padding: 0 16px; border-radius: 99px; font-size: 15px; }
 

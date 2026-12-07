@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { appRecedes, cardOnGrey, centre, drag, expect, firstDone, type Json, lift, liveSession, LOWER_1, noSheet, open, openWorkout, pinFor, ROUTINE, running, saved, savedSession, sessionLog, settingsButton, settled, sheetBox, sheets, shows, step, swipe, tapAbove, tapIn, test, topSheet, toAllWorkouts, user, workoutRow } from './fixtures'
+import { appRecedes, cardOnGrey, centre, drag, expect, firstDone, type Json, lift, live, liveSession, LOWER_1, noSheet, open, openWorkout, pinFor, ROUTINE, running, saved, savedSession, sessionLog, settingsButton, settled, sheetBox, sheets, shows, step, swipe, tapAbove, tapIn, test, topSheet, toAllWorkouts, user, workoutRow } from './fixtures'
 
 /*
  * The workout drawer (a page sheet): looking at a workout's exercises, editing a routine's workout from Home,
@@ -742,11 +742,40 @@ test.describe('Home: swipe actions', () => {
     const ask = sheetWith(page, 'Delete Lower Body #1?')
     await expect(ask.getByText('Delete Lower Body #1?')).toBeVisible()
     await ask.getByRole('button', { name: 'Delete Workout' }).click()
-    await expect.poll(async () => (await saved(page)).sessions).toEqual([])
-    expect((await saved(page)).completed).toEqual({ upperlower: { 1: [] } })
     await expect(page.getByText('0/4')).toBeVisible()
     // the row is a workout to do again
     await expect(workoutRow(page, 'Lower Body #1')).toContainText('7 exercises')
+    // a snackbar offers to take it back: until it goes, the deletion is a draft — shown, not kept
+    const snack = page.locator('.toast-card').filter({ hasText: 'Lower Body #1 deleted' })
+    await expect(snack.getByRole('button', { name: 'Undo' })).toBeVisible()
+    expect((await live(page)).sessions).toEqual([])
+    expect((await saved(page)).sessions).toHaveLength(1)
+    // left alone, it goes, and the deletion is kept
+    await expect(snack).toBeHidden({ timeout: 10_000 })
+    await expect.poll(async () => (await saved(page)).sessions).toEqual([])
+    expect((await saved(page)).completed).toEqual({ upperlower: { 1: [] } })
+  })
+
+  test('a deleted workout comes back with Undo', async ({ page }) => {
+    await open(page, user({ completed: { upperlower: { 1: [0] } }, sessions: [sessionLog('upperlower', 1, 0)] }))
+    const row = workoutRow(page, 'Lower Body #1')
+    await swipe(page, row, -130)
+    await swipeAction(row, 'trailing', 'Delete').click()
+    await sheetWith(page, 'Delete Lower Body #1?').getByRole('button', { name: 'Delete Workout' }).click()
+    await expect(page.getByText('0/4')).toBeVisible()
+
+    const undo = page.locator('.toast-card').getByRole('button', { name: 'Undo' })
+    // (once it's come in)
+    await expect(undo).toBeInViewport({ ratio: 1 })
+    await undo.click()
+    await expect(page.getByText('1/4')).toBeVisible()
+    await expect(page.locator('.toast-card')).toBeHidden()
+    expect((await live(page)).sessions).toHaveLength(1)
+    expect((await live(page)).completed).toEqual({ upperlower: { 1: [0] } })
+    // nothing was kept, nothing to keep
+    const s = await saved(page)
+    expect(s.sessions).toHaveLength(1)
+    expect(s.completed).toEqual({ upperlower: { 1: [0] } })
   })
 
   test('the in-progress row: Exercises on both sides, Discard asks and then drops the workout', async ({ page }) => {

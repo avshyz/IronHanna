@@ -2,7 +2,8 @@ import type { ReactNode } from 'react'
 import { fmtDate } from '../lib/format'
 import type { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
-import { actions, programWorkout, type CustomWorkout, type SessionLog } from '../store'
+import { offerUndo } from '../lib/undo'
+import { actions, beginDraft, getState, kept, programWorkout, setSync, useStore, type CustomWorkout, type SessionLog } from '../store'
 import { AppSheet } from './SilkSheet'
 import { workoutGone } from '../sync/run'
 import { Btn } from './UI'
@@ -68,22 +69,52 @@ export function ConfirmSheet({
   )
 }
 
+/**
+ * Delete a logged workout. One the phone holds can be taken back for a moment (the undo snackbar): it's gone from
+ * everywhere at once, in a draft, and kept once the snackbar goes. An older day's the phone holds no log of (from
+ * the server) goes for good.
+ */
+export function deleteWorkout(log: SessionLog) {
+  if (!getState().sessions.some((x) => x.t === log.t)) {
+    actions.deleteSession(log)
+    workoutGone(log)
+    return
+  }
+  const before = kept().sync
+  const draft = beginDraft(['sessions', 'history', 'completed'])
+  actions.deleteSession(log)
+  // (its date leaves the heatmap and the total drops at once: that's sync's, not the draft's — put back on Undo)
+  const after = kept().sync
+  offerUndo({
+    title: `${programWorkout(log).title} deleted`,
+    keep: () => {
+      draft.commit()
+      workoutGone(log)
+    },
+    undo: () => {
+      draft.discard()
+      if (after === before) return
+      // (sync waits while a draft is open: what's moved since is the deletion's)
+      const now = kept().sync
+      setSync({ ...now, days: now.days === after.days ? before.days : now.days, total: now.total === after.total ? before.total : now.total })
+    },
+  })
+}
+
 /** "Delete this workout?" — the same question wherever you delete a logged workout (Home, Progress). */
 export function DeleteWorkoutSheet({ log, onClose }: { log: SessionLog | null; onClose: () => void }) {
   // (while it slides away, the sheet keeps showing the text it had)
+  const held = useStore((s) => log != null && s.sessions.some((x) => x.t === log.t))
   return (
     <ConfirmSheet
       open={log != null}
       onClose={onClose}
       title={`Delete ${log ? programWorkout(log).title : ''}?`}
-      message={`${log ? `${fmtDate(log.t)} · Week ${log.week}. ` : ''}Its lifts are removed from your graphs and it’s no longer marked done. This can’t be undone.`}
+      message={`${log ? `${fmtDate(log.t)} · Week ${log.week}. ` : ''}Its lifts are removed from your graphs and it’s no longer marked done.${held ? '' : ' This can’t be undone.'}`}
       confirmLabel="Delete Workout"
       onConfirm={() => {
         sfx.skip()
-        if (log) {
-          actions.deleteSession(log)
-          workoutGone(log)
-        }
+        if (log) deleteWorkout(log)
         onClose()
       }}
     />
