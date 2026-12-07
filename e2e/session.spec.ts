@@ -22,8 +22,8 @@ const allDoneBut = (left: number) => ({
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
 const segment = (page: Page, i: number, status: Status) => page.getByRole('listitem', { name: `Exercise ${i}: ${status}` })
 const progress = (page: Page) => page.getByRole('list', { name: 'Workout progress' })
-/** Home's lime resume card (on top of the list, where the workout's row is): it says how far you are and what you're on */
-const resumeCard = (page: Page) => page.getByRole('button', { name: /Lower Body #1.*\d+\/\d+ done/ })
+/** Home's lime resume card (on top of the list, where the workout's row is): it shows what you're on; its name says how far you are */
+const resumeCard = (page: Page) => page.getByRole('button', { name: /^Resume Lower Body #1, \d+\/\d+ done/ })
 const nextBtn = (page: Page) => page.getByRole('button', { name: 'Next', exact: true })
 const finishBtn = (page: Page) => page.getByRole('button', { name: 'Finish', exact: true })
 const restBtn = (page: Page) => page.getByRole('button', { name: /^(Start rest|End rest early|Rest over)/ })
@@ -1129,7 +1129,8 @@ test.describe('leaving a workout', () => {
 
     await page.getByRole('button', { name: 'Close workout' }).click()
     await expect(workoutRow(page, 'In progress')).toBeVisible()
-    await expect(resumeCard(page)).toContainText('1/7 done · Romanian Deadlift')
+    await expect(resumeCard(page)).toHaveAccessibleName(/1\/7 done, on Romanian Deadlift/)
+    await expect(resumeCard(page)).toContainText('Romanian Deadlift')
     expect(await savedSession(page)).not.toBeNull()
 
     await page.getByRole('button', { name: 'Discard this workout' }).click()
@@ -1149,7 +1150,13 @@ test.describe('leaving a workout', () => {
 
   test('Home’s resume card names the exercise you’re on as you’re doing it (the swap)', async ({ page }) => {
     await open(page, user({ session: running({ swaps: ['HACK SQUAT', null, null, null, null, null, null] }) }))
-    await expect(resumeCard(page)).toContainText('0/7 done · Hack Squat')
+    await expect(resumeCard(page)).toHaveAccessibleName(/0\/7 done, on Hack Squat/)
+    await expect(resumeCard(page)).toContainText('Hack Squat')
+    // its sets × reps under it, and the workout's clock ticking beside it
+    await expect(resumeCard(page)).toContainText(/\d+ × \d+/)
+    const clock = resumeCard(page).locator('.resume-clock')
+    const first = await clock.textContent()
+    await expect(clock).not.toHaveText(first!, { timeout: 3000 })
   })
 
   test('Cancel on the discard question keeps the workout', async ({ page }) => {
@@ -1174,7 +1181,8 @@ test.describe('leaving a workout', () => {
     await expect(restBtn(page)).toHaveAccessibleName(/^End rest early/)
 
     await page.reload()
-    await expect(resumeCard(page)).toContainText('1/7 done · Romanian Deadlift')
+    await expect(resumeCard(page)).toHaveAccessibleName(/1\/7 done, on Romanian Deadlift/)
+    await expect(resumeCard(page)).toContainText('Romanian Deadlift')
     await workoutRow(page, 'In progress').click()
 
     await expect(heading(page, 'Romanian Deadlift')).toBeVisible()

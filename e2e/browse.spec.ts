@@ -138,7 +138,8 @@ test.describe('all workouts', () => {
 
     await page.getByRole('button', { name: 'Close workout' }).click()
     await atHome(page)
-    await expect(page.getByText('Just started')).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Resume Upper Body #1, 0\/\d+ done/ })).toBeVisible()
+    await expect(page.locator('.resume-clock')).toHaveText(/^0:0\d$/)
   })
 
   test('swiping a workout shows Copy, and nothing to look at its exercises (a tap does that)', async ({ page }) => {
