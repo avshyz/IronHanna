@@ -1,58 +1,47 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import type { Nav } from '../App'
-import { metaFor, prettyName, PROGRAM_IDS, PROGRAMS, routineName, TOTAL_WEEKS, type ProgramId, type RoutineId } from '../data'
-import { BarChart, Sparkline } from '../components/Charts'
+import { metaFor, prettyName, PROGRAMS, routineName, type ProgramId, type RoutineId } from '../data'
+import { Sparkline } from '../components/Charts'
+import { dayStart, Heatmap } from '../components/Heatmap'
 import { EquipIcon, IconChevron } from '../components/Icons'
-import { Collapse, Screen } from '../components/UI'
+import { Collapse, MorphHeight, Screen } from '../components/UI'
 import { DeleteWorkoutSheet } from '../components/ConfirmSheet'
 import { ChipTabs } from '../components/ChipTabs'
 import { SwipeRow } from '../components/SwipeRow'
-import { Segmented } from './Home'
-import { getState, lastProgram, pathDays, pinKey, plannedWorkout, programWorkout, useStore, weekDoneCount, type SessionLog } from '../store'
+import { getState, lastProgram, pinKey, plannedWorkout, programWorkout, routineKey, useStore, weeklyGoal, type SessionLog } from '../store'
 import { easeOut, moveUI, tf } from '../lib/motion'
-import { fmtDate, fmtDuration, fmtWeight } from '../lib/format'
+import { fmtDay, fmtDuration, fmtWeight } from '../lib/format'
 import { liftWeight } from '../lib/units'
 import { haptic } from '../lib/haptics'
 import { sfx } from '../lib/sound'
 
-export type ProgressTab = 'workouts' | 'exercises'
-
-export function Progress({ nav, program: initial, tab: tabProp = 'workouts', group: groupProp }: { nav: Nav; program: ProgramId; tab?: ProgressTab; group?: string }) {
+export function Progress({ nav, program: initial, group: groupProp }: { nav: Nav; program: ProgramId; group?: string }) {
   // local state for instant switching; mirrored into the route so it survives drilling into an exercise and back
-  const [tab, setTabState] = useState<ProgressTab>(tabProp)
   const [group, setGroupState] = useState<string | undefined>(groupProp)
-  const setTab = (t: ProgressTab) => {
-    setTabState(t)
-    nav.replace({ name: 'progress', program: initial, tab: t, group })
-  }
   const setGroup = (g: string) => {
     setGroupState(g)
-    nav.replace({ name: 'progress', program: initial, tab, group: g })
+    nav.replace({ name: 'progress', program: initial, group: g })
   }
   const [showUnlogged, setShowUnlogged] = useState(false)
   const pins = useStore((s) => s.pins ?? {})
   const history = useStore((s) => s.history)
   const sessions = useStore((s) => s.sessions)
-  const completedAll = useStore((s) => s.completed)
+  const goal = useStore(weeklyGoal)
   const unit = useStore((s) => s.unit)
   const currentWeek = useStore((s) => s.week)
-  // the path you're on — none: your own workouts
+  // the path you're on — none: just your own workouts
   const path = useStore(lastProgram)
   const custom = useStore((s) => s.custom)
   const [pendingDelete, setPendingDelete] = useState<SessionLog | null>(null)
 
-  // every workout logged that week counts, doing one twice included (like the week ring)
-  const cycleStart = useStore((s) => s.cycleStart ?? {})
-  const perWeek = Array.from({ length: TOTAL_WEEKS }, (_, i) =>
-    PROGRAM_IDS.reduce((n, p) => n + weekDoneCount({ completed: completedAll, sessions, cycleStart }, p, i + 1), 0),
-  )
-  // one view across routines: the target per week is the routine you're on now (none: the chart's own top)
-  const perWeekMax = path ? pathDays(path) : Math.max(1, ...perWeek)
-  const allSessions = useMemo(() => sessions.slice().sort((a, b) => b.t - a.t), [sessions])
+  // the day picked on the heatmap: its workouts show under it (gone once the last of them is deleted)
+  const [day, setDay] = useState<number | null>(null)
+  const daySessions = useMemo(() => (day == null ? [] : sessions.filter((s) => dayStart(s.t) === day).sort((a, b) => b.t - a.t)), [sessions, day])
+  const showDay = daySessions.length > 0
 
-  // exercises grouped by this week's workouts on your path (pinned swaps shown as what you actually do);
-  // anything logged that isn't in one of them lands in Misc
+  // exercises grouped by workout: this week's on your path, then the ones you built (pinned swaps shown as what
+  // you actually do); anything logged that isn't in one of them lands in Misc
   const routines = useStore((st) => st.routines)
   const groups = useMemo(() => {
     const row = (name: string) => {
@@ -61,78 +50,49 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
       const ws = entries.filter((e) => e.weight != null).map((e) => liftWeight(e.weight!, unit))
       return { name, entries, ws, last: ws[ws.length - 1], first: ws[0] }
     }
-    // this week's workouts on your path — with none, the workouts you built
-    const workouts: { routine: RoutineId; day: number; title: string }[] = path
-      ? PROGRAMS[path].weeks[(currentWeek ?? 1) - 1].map((d, day) => ({ routine: path, day, title: d.title }))
-      : (custom ?? []).filter((c) => c.exercises.length).map((c) => ({ routine: 'custom' as const, day: c.id, title: c.title }))
+    const workouts: { routine: RoutineId; day: number; title: string }[] = [
+      ...(path ? PROGRAMS[path].weeks[(currentWeek ?? 1) - 1].map((d, day) => ({ routine: path as RoutineId, day, title: d.title })) : []),
+      ...(custom ?? []).filter((c) => c.exercises.length).map((c) => ({ routine: 'custom' as const, day: c.id, title: c.title })),
+    ]
     const inWorkouts = new Set<string>()
     const list = workouts.map(({ routine, day, title }) => {
       // as you do it: your additions and order, then pinned swaps
       const names = plannedWorkout(routine, currentWeek ?? 1, day, getState()).exercises.map((e) => pins[pinKey(routine, day, e.name)] ?? e.name)
       names.forEach((n) => inWorkouts.add(n))
-      return { id: title, rows: names.map(row) }
+      return { id: routineKey(routine, day), title, rows: names.map(row) }
     })
     const misc: string[] = []
     history.forEach((h) => !inWorkouts.has(h.ex) && !misc.includes(h.ex) && misc.push(h.ex))
-    if (misc.length) list.push({ id: 'Misc', rows: misc.map(row) })
+    if (misc.length) list.push({ id: 'misc', title: 'Misc', rows: misc.map(row) })
     return list
   }, [history, path, currentWeek, pins, routines, custom, unit])
+  const titles = useMemo(() => Object.fromEntries(groups.map((g) => [g.id, g.title])), [groups])
   const active = groups.find((g) => g.id === group) ?? groups[0]
   const logged = active ? active.rows.filter((r) => r.entries.length) : []
   const unlogged = active ? active.rows.filter((r) => !r.entries.length) : []
 
   return (
     <Screen title="Progress" large back={{ label: 'Back', onClick: nav.back }}>
-      <Segmented
-        options={[
-          ['workouts', 'Workouts'],
-          ['exercises', 'Exercises'],
-        ]}
-        value={tab}
-        onChange={(v) => setTab(v as ProgressTab)}
-      />
+      <Heatmap sessions={sessions} goal={goal} selected={showDay ? day : null} onPick={setDay} />
 
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={tab}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1, transition: { duration: 0.18, ease: easeOut } }}
-          exit={{ opacity: 0, transition: { duration: 0.1 } }}
-        >
-          {tab === 'workouts' ? (
-            <>
-              <div style={{ marginTop: 16 }}>
-                <PathTimeline sessions={sessions} path={path} />
-              </div>
-
-              <div className="list-header">Workouts per week</div>
-              <div className="card" style={{ padding: '16px 14px 10px' }}>
-                <BarChart
-                  max={perWeekMax}
-                  highlight={path && currentWeek ? currentWeek - 1 : undefined}
-                  bars={perWeek.map((v, i) => ({
-                    label: `W${i + 1}`,
-                    value: Math.min(v, perWeekMax),
-                    tip: (
-                      <>
-                        <b>{v}</b> workout{v === 1 ? '' : 's'} in week {i + 1}
-                      </>
-                    ),
-                  }))}
-                />
-              </div>
-              {path && <div className="list-footer">Target: {perWeekMax} a week ({PROGRAMS[path].name}).</div>}
-
-              <div className="list-header">Past workouts</div>
-              {allSessions.length === 0 ? (
-                <div className="footnote" style={{ margin: '0 16px' }}>
-                  No workouts finished yet.
-                </div>
-              ) : (
-                <>
+      {/* the day picked: its workouts (swipe or tap one to delete a faulty log) */}
+      <AnimatePresence initial={false}>
+        {showDay && (
+          <Collapse key="day">
+            <MorphHeight>
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.div
+                  key={day}
+                  // (flow-root: the header's and footer's margins stay inside, where MorphHeight measures)
+                  style={{ display: 'flow-root' }}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1, transition: { duration: 0.16, ease: easeOut } }}
+                  exit={{ opacity: 0, transition: { duration: 0.08 } }}
+                >
+                  <div className="list-header">{fmtDay(day!)}</div>
                   <div className="list">
                     <AnimatePresence initial={false}>
-                      {allSessions.map((log) => {
+                      {daySessions.map((log) => {
                         const w = programWorkout(log)
                         return (
                           <SwipeRow key={`${log.t}-${log.day}`} onDelete={() => setPendingDelete(log)} onTap={() => setPendingDelete(log)}>
@@ -143,7 +103,7 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
                                   {log.program !== path && <span className="footnote"> · {routineName(log.program)}</span>}
                                 </div>
                                 <div className="cell-sub">
-                                  {fmtDate(log.t)} · Week {log.week}
+                                  Week {log.week}
                                   {log.skipped > 0 && <span style={{ color: 'var(--skip)' }}> · {log.skipped} skipped</span>}
                                 </div>
                               </div>
@@ -157,77 +117,79 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
                     </AnimatePresence>
                   </div>
                   <div className="list-footer">Swipe left (or tap) to delete a faulty log. Its lifts are removed from the graphs too.</div>
-                </>
-              )}
-            </>
+                </motion.div>
+              </AnimatePresence>
+            </MorphHeight>
+          </Collapse>
+        )}
+      </AnimatePresence>
+
+      <div className="list-header">Exercises</div>
+      {/* one chip per workout: this week's on your path, then the ones you built, plus Misc for lifts outside them */}
+      <ChipTabs
+        ids={groups.map((g) => g.id)}
+        labelOf={(id) => titles[id] ?? id}
+        active={active?.id}
+        style={{ marginTop: 0 }}
+        label="Workout"
+        onPick={(id) => {
+          haptic('select')
+          sfx.select()
+          setGroup(id)
+          setShowUnlogged(false)
+        }}
+      />
+
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={active?.id ?? 'none'} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.16 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
+          {logged.length === 0 ? (
+            <div className="card center" style={{ padding: '24px 20px', marginTop: 12 }}>
+              <div style={{ fontWeight: 600 }}>Nothing logged yet</div>
+              <div className="footnote" style={{ marginTop: 6 }}>
+                Finish an exercise with a weight set and it shows up here with a graph.
+              </div>
+            </div>
           ) : (
+            <div className="list" style={{ ['--sep-inset' as string]: '58px', marginTop: 12 }}>
+              {logged.map((r) => (
+                <ExerciseCell key={r.name} r={r} unit={unit} onClick={() => nav.go({ name: 'exercise', program: path ?? initial, exercise: r.name })} />
+              ))}
+            </div>
+          )}
+
+          {unlogged.length > 0 && (
             <>
-              {/* one tab per workout this week, plus Misc for lifts outside them */}
-              <ChipTabs
-                ids={groups.map((g) => g.id)}
-                active={active?.id}
-                onPick={(id) => {
+              <button
+                className="disclosure"
+                aria-expanded={showUnlogged}
+                onClick={() => {
                   haptic('select')
                   sfx.select()
-                  setGroup(id)
-                  setShowUnlogged(false)
+                  setShowUnlogged((v) => !v)
                 }}
-              />
-
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div key={active?.id ?? 'none'} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.16 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
-                  {logged.length === 0 ? (
-                    <div className="card center" style={{ padding: '24px 20px', marginTop: 12 }}>
-                      <div style={{ fontWeight: 600 }}>Nothing logged yet</div>
-                      <div className="footnote" style={{ marginTop: 6 }}>
-                        Finish an exercise with a weight set and it shows up here with a graph.
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="list" style={{ ['--sep-inset' as string]: '58px', marginTop: 12 }}>
-                      {logged.map((r) => (
-                        <ExerciseCell key={r.name} r={r} unit={unit} onClick={() => nav.go({ name: 'exercise', program: path ?? initial, exercise: r.name })} />
+              >
+                <span>Not logged yet · {unlogged.length}</span>
+                <motion.span animate={{ transform: tf(0, 0, 1, showUnlogged ? 90 : 0) }} transition={moveUI} style={{ display: 'grid' }}>
+                  <IconChevron size={16} />
+                </motion.span>
+              </button>
+              <AnimatePresence initial={false}>
+                {showUnlogged && (
+                  <Collapse key="unlogged">
+                    <div className="list" style={{ ['--sep-inset' as string]: '58px', marginTop: 8 }}>
+                      {unlogged.map((r) => (
+                        <div key={r.name} className="cell" style={{ opacity: 0.55 }}>
+                          <span className="cell-icon">
+                            <EquipIcon type={metaFor(r.name).equip} size={22} />
+                          </span>
+                          <div className="grow cell-title" style={{ fontSize: 16 }}>
+                            {prettyName(r.name)}
+                          </div>
+                        </div>
                       ))}
                     </div>
-                  )}
-
-                  {unlogged.length > 0 && (
-                    <>
-                      <button
-                        className="disclosure"
-                        aria-expanded={showUnlogged}
-                        onClick={() => {
-                          haptic('select')
-                          sfx.select()
-                          setShowUnlogged((v) => !v)
-                        }}
-                      >
-                        <span>Not logged yet · {unlogged.length}</span>
-                        <motion.span animate={{ transform: tf(0, 0, 1, showUnlogged ? 90 : 0) }} transition={moveUI} style={{ display: 'grid' }}>
-                          <IconChevron size={16} />
-                        </motion.span>
-                      </button>
-                      <AnimatePresence initial={false}>
-                        {showUnlogged && (
-                          <Collapse key="unlogged">
-                            <div className="list" style={{ ['--sep-inset' as string]: '58px', marginTop: 8 }}>
-                              {unlogged.map((r) => (
-                                <div key={r.name} className="cell" style={{ opacity: 0.55 }}>
-                                  <span className="cell-icon">
-                                    <EquipIcon type={metaFor(r.name).equip} size={22} />
-                                  </span>
-                                  <div className="grow cell-title" style={{ fontSize: 16 }}>
-                                    {prettyName(r.name)}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </Collapse>
-                        )}
-                      </AnimatePresence>
-                    </>
-                  )}
-                </motion.div>
+                  </Collapse>
+                )}
               </AnimatePresence>
             </>
           )}
@@ -235,57 +197,6 @@ export function Progress({ nav, program: initial, tab: tabProp = 'workouts', gro
       </AnimatePresence>
       <DeleteWorkoutSheet log={pendingDelete} onClose={() => setPendingDelete(null)} />
     </Screen>
-  )
-}
-
-/** Consecutive runs of workouts in the same routine — shows when (and at which week) you switched paths. */
-function PathTimeline({ sessions, path }: { sessions: SessionLog[]; path: ProgramId | null }) {
-  const stints: { program: ProgramId; from: number; to: number; count: number; start: number; end: number }[] = []
-  // (workouts you built aren't a path)
-  for (const s of [...sessions].sort((a, b) => a.t - b.t)) {
-    if (s.program === 'custom') continue
-    const last = stints[stints.length - 1]
-    if (last && last.program === s.program) {
-      last.from = Math.min(last.from, s.week)
-      last.to = Math.max(last.to, s.week)
-      last.count++
-      last.end = s.t
-    } else stints.push({ program: s.program, from: s.week, to: s.week, count: 1, start: s.t, end: s.t })
-  }
-  // the current path, even before its first workout
-  if (path && stints[stints.length - 1]?.program !== path) stints.push({ program: path, from: 0, to: 0, count: 0, start: 0, end: 0 })
-  if (!stints.length) return null
-  return (
-    <div className="card" style={{ marginBottom: 16, padding: '14px 16px' }}>
-      <div className="footnote" style={{ textTransform: 'uppercase', marginBottom: 10 }}>
-        Your path{stints.length > 1 ? ` · switched ${stints.length - 1}×` : ''}
-      </div>
-      <div className="stack">
-        {stints.map((st, i) => {
-          // (with no path, none is current)
-          const current = !!path && i === stints.length - 1
-          return (
-            <div key={i} style={{ display: 'flex', gap: 12 }}>
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 12 }}>
-                <span style={{ width: 10, height: 10, borderRadius: 99, marginTop: 5, background: current ? 'var(--accent)' : 'var(--surface-3)', boxShadow: current ? '0 0 0 4px var(--accent-soft)' : undefined }} />
-                {!current && <span style={{ flex: 1, width: 2, background: 'var(--surface-3)', margin: '4px 0' }} />}
-              </div>
-              <div style={{ paddingBottom: current ? 0 : 12, minWidth: 0 }}>
-                <div style={{ fontWeight: 600, fontSize: 16 }}>
-                  {PROGRAMS[st.program].name}
-                  {current && <span className="footnote accent"> · current</span>}
-                </div>
-                <div className="footnote">
-                  {st.count === 0
-                    ? 'No workouts yet'
-                    : `${st.from === st.to ? `Week ${st.from}` : `Weeks ${st.from}–${st.to}`} · ${st.count} workout${st.count === 1 ? '' : 's'} · ${fmtDate(st.start)}${st.end !== st.start ? `–${fmtDate(st.end)}` : ''}`}
-                </div>
-              </div>
-            </div>
-          )
-        })}
-      </div>
-    </div>
   )
 }
 

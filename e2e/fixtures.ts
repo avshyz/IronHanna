@@ -267,7 +267,7 @@ export async function toAllWorkouts(page: Page) {
 /** Home → Progress */
 export async function toProgress(page: Page) {
   await tile(page, 'Progress').click()
-  await expect(page.getByRole('button', { name: 'Workouts', exact: true })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Workout history' })).toBeVisible()
   await screenSettled(page)
 }
 

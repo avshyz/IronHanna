@@ -13,7 +13,7 @@ import { Home } from './screens/Home'
 import { Picker } from './screens/Picker'
 import { SessionScreen } from './screens/Session'
 import { Finish } from './screens/Finish'
-import { Progress, type ProgressTab } from './screens/Progress'
+import { Progress } from './screens/Progress'
 import { ExerciseProgress } from './screens/ExerciseProgress'
 import { SignInScreen, SsoCallback } from './screens/SignIn'
 import { ssoAtBoot, useAccount, useNeedsSignIn, useSsoPending } from './lib/account'
@@ -26,7 +26,7 @@ export type Route =
   | { name: 'picker' }
   | { name: 'session' }
   | { name: 'finish'; log: SessionLog; weekDone: boolean }
-  | { name: 'progress'; program: ProgramId; tab?: ProgressTab; group?: string }
+  | { name: 'progress'; program: ProgramId; group?: string }
   | { name: 'exercise'; program: ProgramId; exercise: string }
 
 export type Nav = {
@@ -151,7 +151,7 @@ export default function App() {
             {route.name === 'picker' && <Picker key="picker" nav={nav} />}
             {route.name === 'session' && <SessionScreen key="session" nav={nav} />}
             {route.name === 'finish' && <Finish key="finish" nav={nav} log={route.log} weekDone={route.weekDone} />}
-            {route.name === 'progress' && <Progress key={keyOf(route)} nav={nav} program={route.program} tab={route.tab} group={route.group} />}
+            {route.name === 'progress' && <Progress key={keyOf(route)} nav={nav} program={route.program} group={route.group} />}
             {route.name === 'exercise' && <ExerciseProgress key={keyOf(route)} nav={nav} program={route.program} exercise={route.exercise} />}
           </AnimatePresence>
         </SilkDepth>

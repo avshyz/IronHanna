@@ -202,37 +202,50 @@ test.describe('progress', () => {
     await toProgress(page)
   }
 
-  test('opens from Home on the workouts logged, newest first', async ({ page }) => {
+  const cell = (page: Page, label: string) => page.getByRole('group', { name: 'Workout history' }).getByRole('button', { name: label })
+
+  test('opens from Home on a year of workouts: each day you trained lights up, and tapping one shows its workouts', async ({ page }) => {
     await openAt(page, WED, logged())
     await expect(tile(page, 'Progress')).toContainText('3 workouts logged')
     await toProgress(page)
 
-    await expect(page.getByRole('button', { name: 'Workouts', exact: true })).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByText('Your path', { exact: true })).toBeVisible()
-    await expect(page.getByText('Week 1 · 3 workouts · Nov 18–Nov 25')).toBeVisible()
-    await expect(page.getByText('Workouts per week')).toBeVisible()
-    await expect(page.getByText('Target: 4 a week (Upper / Lower).')).toBeVisible()
-    await expect(page.getByText('Past workouts')).toBeVisible()
+    const map = page.getByRole('group', { name: 'Workout history' })
+    // only the days with a workout can be tapped
+    await expect(map.getByRole('button')).toHaveCount(3)
+    await expect(cell(page, 'Wed, Nov 18: 1 workout')).toHaveClass(/done/)
+    await expect(cell(page, 'Mon, Nov 23: 1 workout')).toBeVisible()
+    await expect(cell(page, 'Wed, Nov 25: 1 workout')).toHaveClass(/today/)
+    // no week reached the goal of 4
+    await expect(map.locator('.heatmap-cell.goal')).toHaveCount(0)
+    await expect(page.getByText('3 workouts · 0 weeks on goal')).toBeVisible()
 
-    const rows = page.locator('.swipe-row')
-    await expect(rows).toHaveCount(3)
-    await expect(rows.nth(0)).toContainText('Lower Body #2')
-    await expect(rows.nth(0)).toContainText('Nov 25 · Week 1')
-    await expect(rows.nth(0)).toContainText('55 min')
-    await expect(rows.nth(1)).toContainText('Upper Body #1')
-    await expect(rows.nth(1)).toContainText('Nov 23 · Week 1')
-    await expect(rows.nth(1)).toContainText('45 min')
-    await expect(rows.nth(2)).toContainText('Lower Body #1')
-    await expect(rows.nth(2)).toContainText('Nov 18 · Week 1')
-    await expect(rows.nth(2)).toContainText('50 min')
+    // a day's workouts show under the map; another day swaps them, tapping it again hides them
+    await cell(page, 'Wed, Nov 25: 1 workout').click()
+    await expect(cell(page, 'Wed, Nov 25: 1 workout')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.swipe-row')).toHaveCount(1)
+    await expect(workoutRow(page, 'Lower Body #2')).toContainText('55 min')
+    await cell(page, 'Mon, Nov 23: 1 workout').click()
+    await expect(page.locator('.swipe-row')).toHaveCount(1)
+    await expect(workoutRow(page, 'Upper Body #1')).toContainText('45 min')
+    await cell(page, 'Mon, Nov 23: 1 workout').click()
+    await expect(page.locator('.swipe-row')).toHaveCount(0)
+  })
+
+  test('a week that reached the goal tints its other days', async ({ page }) => {
+    await openAt(page, WED, user({ completed: { upperlower: { 1: [0, 1, 2, 3] } }, sessions: fullWeek(LAST_MON, 1) }))
+    await toProgress(page)
+    const map = page.getByRole('group', { name: 'Workout history' })
+    // last week: Mon–Thu trained, Fri–Sun on goal
+    await expect(map.locator('.heatmap-cell.done')).toHaveCount(4)
+    await expect(map.locator('.heatmap-cell.goal')).toHaveCount(3)
+    await expect(page.getByText('4 workouts · 1 week on goal')).toBeVisible()
   })
 
   test('with nothing logged it says so', async ({ page }) => {
     await openAt(page, WED, user())
     await expect(tile(page, 'Progress')).toContainText('0 workouts logged')
     await toProgress(page)
-    await expect(page.getByText('No workouts finished yet.')).toBeVisible()
-    await page.getByRole('button', { name: 'Exercises', exact: true }).click()
+    await expect(page.getByText('No workouts yet')).toBeVisible()
     await expect(page.getByText('Nothing logged yet')).toBeVisible()
   })
 
@@ -242,6 +255,7 @@ test.describe('progress', () => {
     await expect(page.getByText('3/4')).toBeVisible()
     await expect(page.getByText('Wed, Nov 25 · 55 min')).toBeVisible()
     await toProgress(page)
+    await cell(page, 'Wed, Nov 25: 1 workout').click()
 
     const row = workoutRow(page, 'Lower Body #2')
     // Cancel keeps it
@@ -256,7 +270,9 @@ test.describe('progress', () => {
     await expect(sheet.getByText('Nov 25 · Week 1.', { exact: false })).toBeVisible()
     await sheet.getByRole('button', { name: 'Delete Workout' }).click()
     await expect(row).toHaveCount(0)
-    await expect(page.locator('.swipe-row')).toHaveCount(2)
+    // its day goes dark (and nothing is left to show under the map)
+    await expect(cell(page, 'Wed, Nov 25: 1 workout')).toHaveCount(0)
+    await expect(page.getByRole('group', { name: 'Workout history' }).getByRole('button')).toHaveCount(2)
 
     const s = await saved(page)
     expect(s.sessions).toHaveLength(2)
@@ -273,9 +289,8 @@ test.describe('progress', () => {
     await expect(tile(page, 'Progress')).toContainText('2 workouts logged')
   })
 
-  test('the Exercises tab groups lifts by this week’s workouts, with Misc for the rest', async ({ page }) => {
+  test('exercises are grouped by this week’s workouts, with Misc for the rest', async ({ page }) => {
     await openProgress(page, logged())
-    await page.getByRole('button', { name: 'Exercises', exact: true }).click()
 
     const tabs = page.getByRole('tab')
     await expect(tabs).toHaveText([...UL, 'Misc'])
@@ -297,11 +312,18 @@ test.describe('progress', () => {
     await expect(page.getByRole('button', { name: /^Dumbbell Skull Crusher/ })).toContainText('12 kg · 1 session')
   })
 
-  test('“Workouts per week” counts each of the week’s workouts once, a redo not again (like the week ring)', async ({ page }) => {
-    await openProgress(page, user({ completed: { upperlower: { 1: [0, 1] } }, sessions: [sessionLog('upperlower', 1, 0, MON + 9 * HOUR), sessionLog('upperlower', 1, 1, MON + DAY + 9 * HOUR), sessionLog('upperlower', 1, 0, WED - HOUR)] }))
-    // tap week 1's bar (the label's column)
-    await page.getByText('W1', { exact: true }).locator('..').click()
-    await expect(page.getByText(/workouts? in week 1/)).toHaveText('2 workouts in week 1')
+  test('the exercise chips are the path’s workouts, then the ones you built', async ({ page }) => {
+    await openProgress(
+      page,
+      user({
+        custom: [{ id: 1, title: 'Arms', exercises: ['BARBELL CURL'] }],
+        sessions: [sessionLog('custom', 1, 1, MON + 10 * HOUR)],
+        history: [lift('BARBELL CURL', MON + 10 * HOUR, 30, { program: 'custom', day: 1 })],
+      }),
+    )
+    await expect(page.getByRole('tab')).toHaveText([...UL, 'Arms'])
+    await page.getByRole('tab', { name: 'Arms' }).click()
+    await expect(page.getByRole('button', { name: /^Barbell Curl/ })).toContainText('30 kg · 1 session')
   })
 
   // Back Squat over three weeks: 80 → 90 → 100 kg
@@ -317,7 +339,6 @@ test.describe('progress', () => {
 
   test('an exercise opens its progress — weight, best, chart and history — and an entry can be deleted', async ({ page }) => {
     await openProgress(page, squats())
-    await page.getByRole('button', { name: 'Exercises', exact: true }).click()
     await expect(page.getByRole('button', { name: /^Back Squat/ })).toContainText('100 kg · 3 sessions · +20')
     await page.getByRole('button', { name: /^Back Squat/ }).click()
     await screenSettled(page)
@@ -355,26 +376,24 @@ test.describe('progress', () => {
 
   test('back from an exercise returns to Progress on the Exercises tab, then Home', async ({ page }) => {
     await openProgress(page, squats())
-    await page.getByRole('button', { name: 'Exercises', exact: true }).click()
     await page.getByRole('button', { name: /^Back Squat/ }).click()
     await screenSettled(page)
     await expect(page.getByRole('heading', { name: 'Back Squat' })).toBeVisible()
 
     await headerBack(page, 'Progress').click()
     await screenSettled(page)
-    await expect(page.getByRole('button', { name: 'Exercises', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('button', { name: /^Back Squat/ })).toBeVisible()
     await headerBack(page, 'Back').click()
     await atHome(page)
 
     // the same with the browser's back
     await toProgress(page)
-    await page.getByRole('button', { name: 'Exercises', exact: true }).click()
     await page.getByRole('button', { name: /^Back Squat/ }).click()
     await screenSettled(page)
     await expect(page.getByRole('heading', { name: 'Back Squat' })).toBeVisible()
     await page.goBack()
     await screenSettled(page)
-    await expect(page.getByRole('button', { name: 'Exercises', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('button', { name: /^Back Squat/ })).toBeVisible()
     await page.goBack()
     await atHome(page)
   })
@@ -498,7 +517,6 @@ test.describe('settings', () => {
     await page.keyboard.press('Escape')
     await noSheet(page)
     await toProgress(page)
-    await page.getByRole('button', { name: 'Exercises', exact: true }).click()
     await expect(page.getByRole('button', { name: /^Back Squat/ })).toContainText('220.5 lb')
     await headerBack(page, 'Back').click()
     await atHome(page)
@@ -538,7 +556,6 @@ test.describe('settings', () => {
     await page.reload()
     expect((await saved(page)).weights['BACK SQUAT']).toBeCloseTo(102.0583, 4)
     await toProgress(page)
-    await page.getByRole('button', { name: 'Exercises', exact: true }).click()
     await expect(page.getByRole('button', { name: /^Back Squat/ })).toContainText('225 lb')
   })
 
