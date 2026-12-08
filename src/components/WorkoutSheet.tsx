@@ -614,10 +614,12 @@ function Row({
   return (
     <>
       <span ref={flash} className="row-flash" style={{ background: tint ?? 'var(--text)' }} />
+      {/* where you are (during a workout): the row is tinted lime, and the tint fades over to the next one as you go */}
+      <span className={`row-current ${r.current ? 'on' : ''}`} aria-hidden />
       {/* (the reorder list animates a row's leaving itself) */}
       <SwipeRow className="sheet-swipe" trailing={behind} disabled={!editing} wave={wave} collapseOnExit={false}>
         <span className="sheet-swipe-body">
-          <div className="cell" style={{ flex: 1, minWidth: 0, background: 'transparent', paddingRight: 4 }} {...asButton}>
+          <div className="cell" style={{ flex: 1, minWidth: 0, background: 'transparent', paddingRight: 4 }} aria-current={r.current ? 'step' : undefined} {...asButton}>
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.span
                 key={r.name}
@@ -638,16 +640,6 @@ function Row({
               </motion.span>
             </AnimatePresence>
           </div>
-          {/* where you are (during a workout) — folds away while editing to make room */}
-          {r.current && (
-            <span className="row-chip fold">
-              <span>
-                <span className="chip" style={{ height: 22, fontSize: 11, background: 'var(--accent-soft)', color: 'var(--accent)' }}>
-                  Current
-                </span>
-              </span>
-            </span>
-          )}
           {/* the video button and the drag grip share one slot and morph into each other (the grip slides with
               the row: its actions come in from the row's edge, past it) */}
           <span className="row-swap-slot">

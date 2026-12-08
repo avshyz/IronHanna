@@ -840,8 +840,12 @@ test.describe('workout overview', () => {
     await expect(sheet).toContainText('1 of 7 done · Week 1')
     const rows = sheet.locator('.reorder-row')
     await expect(rows).toHaveCount(N)
-    await expect(rows.filter({ hasText: 'Romanian Deadlift' })).toContainText('Current')
-    await expect(rows.filter({ hasText: 'Back Squat' })).not.toContainText('Current')
+    // where you are: that row is tinted (no badge, so the name keeps its room), and says so to assistive tech
+    const current = rows.filter({ hasText: 'Romanian Deadlift' })
+    await expect(current.locator('.row-current')).toHaveClass(/\bon\b/)
+    await expect(current.locator('[aria-current="step"]')).toHaveCount(1)
+    await expect(rows.filter({ hasText: 'Back Squat' }).locator('.row-current')).not.toHaveClass(/\bon\b/)
+    await expect(sheet.getByText('Current', { exact: true })).toHaveCount(0)
     await expect(sheet.getByRole('button', { name: /^Leg Extension/ })).toContainText('3 × 12 reps · 1 min rest')
 
     await sheet.getByRole('button', { name: /^Leg Extension/ }).click()

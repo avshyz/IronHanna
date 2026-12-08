@@ -1002,7 +1002,7 @@ test.describe('during a workout: the overview drawer', () => {
     expect((await saved(page)).routines).toEqual({})
     // today's workout is kept as it now is
     expect((await savedSession(page))!.exercises[(await savedSession(page))!.current].name).toBe('ROMANIAN DEADLIFT')
-    await expect(sheetRow(sheet, 'Romanian Deadlift').getByText('Current')).toBeVisible()
+    await expect(sheetRow(sheet, 'Romanian Deadlift').locator('.row-current')).toHaveClass(/\bon\b/)
   })
 
   test('swap, add and reorder, then Done → Every Time keeps them for every Lower Body #1', async ({ page }) => {
@@ -1074,7 +1074,7 @@ test.describe('during a workout: the overview drawer', () => {
     expect(s.routines).toEqual({})
     expect(s.pins).toEqual({})
     await expect.poll(() => rowNames(sheet)).toEqual(PLAN.map(pretty))
-    await expect(sheetRow(sheet, 'Romanian Deadlift').getByText('Current')).toBeVisible()
+    await expect(sheetRow(sheet, 'Romanian Deadlift').locator('.row-current')).toHaveClass(/\bon\b/)
   })
 
   test('reading, the list is quiet: a done exercise is greyed with a check, icons have no colour, no swap or addition marks; editing brings them in', async ({ page }) => {
