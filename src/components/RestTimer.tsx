@@ -52,7 +52,9 @@ export function useRestClock(endsAt: number | null, total: number, onExpire: () 
   }, [endsAt, pausedLeft])
 
   const active = endsAt != null
-  const finished = active && !paused && sec <= 0
+  // (by the end time itself: the render that starts a countdown still has the last one's seconds, 0, until the
+  // effect above catches up — and that render mustn't read as finished, chime and all)
+  const finished = active && !paused && sec <= 0 && endsAt <= Date.now()
 
   useEffect(() => {
     if (!active) return

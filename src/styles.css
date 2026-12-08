@@ -807,6 +807,21 @@ button.heatmap-cell:active { opacity: 0.7; }
 }
 .rest-track-fill { position: absolute; inset: 0; background: var(--accent); transform-origin: left; }
 
+/* An exercise held for time (a plank): its timer in the middle of the free space (HoldButton). One round button:
+   play → the seconds left → a check → play, each face turning into the next (transform + opacity), the disc's
+   colour crossfading (lime, tinted while holding), and the week ring's fill around it as the time goes by. */
+.hold-space { flex: 1; min-height: 184px; display: grid; place-items: center; }
+.hold { position: relative; display: grid; place-items: center; flex: none; border-radius: 50%; color: var(--accent-ink); }
+.hold-ring { position: absolute; inset: 0; pointer-events: none; }
+.hold-disc { position: relative; width: 108px; height: 108px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); transition: background-color 0.25s var(--ease-out), color 0.25s var(--ease-out); }
+.hold.holding .hold-disc { background: var(--accent-soft); color: var(--accent); }
+.hold-face { grid-area: 1 / 1; display: grid; place-items: center; opacity: 0; transform: rotate(-90deg) scale(0.3); transition: opacity 0.22s var(--ease-out), transform 0.42s cubic-bezier(0.34, 1.4, 0.64, 1); }
+.hold-face.on { opacity: 1; transform: rotate(0deg) scale(1); }
+/* (a play triangle's weight sits left of its box: nudged to look centred) */
+.hold-play svg { margin-left: 5px; }
+.hold-sec { display: flex; align-items: baseline; font-family: var(--rounded); font-weight: 700; font-size: 40px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.hold-unit { font-size: 18px; margin-left: 2px; }
+
 .yt-btn {
   flex: none;
   width: 44px;

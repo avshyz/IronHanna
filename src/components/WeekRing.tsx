@@ -13,6 +13,9 @@ import { RollingNumber } from './UI'
  * half's the rest — with a round cap at each end (the start one fixed, the end one spinning with the fill).
  * Each spin is one WAAPI animation of sampled keyframes with a linear easing, the wait before it held at the
  * start of its keyframes (a WAAPI `delay` that runs out while the main thread is busy never starts).
+ *
+ * With `fillMs` it's a timer (a hold's, on the exercise screen): it fills at an even pace over that long, and
+ * does so with reduced motion too (it's the time going by, not decoration). Emptying is the usual quick sweep.
  */
 
 /** in the 64-unit viewBox (drawn at any size) */
@@ -49,13 +52,13 @@ const pose = (deg: number) => {
   }
 }
 
-type Run = { anim?: Animation; d: number; T: number; a: number; b: number }
+type Run = { anim?: Animation; d: number; T: number; a: number; b: number; ease: (p: number) => number }
 
 /** where a running fill has got to (degrees), by its animation's own clock */
 const degNow = (run: Run) => {
   const t = Number(run.anim?.currentTime ?? 0) / debug.slow - run.d
   if (t <= 0) return run.a
-  return run.a + (run.b - run.a) * fillEase(Math.min(1, t / run.T))
+  return run.a + (run.b - run.a) * run.ease(Math.min(1, t / run.T))
 }
 
 /** an arc of the ring from `from`° to `to`° (clockwise from the top) */
@@ -94,6 +97,7 @@ export function WeekRing({
   size = 68,
   color = 'var(--accent)',
   track = 'var(--accent-soft)',
+  fillMs,
   label = `${done} of ${total} workouts done this week`,
   center = (n) => (
     <span className="num ring-num" style={{ fontSize: 17 }}>
@@ -116,6 +120,8 @@ export function WeekRing({
   delay?: number
   /** the fill has arrived */
   onLanded?: () => void
+  /** a timer: filling takes this long (ms), at an even pace — read when the count changes */
+  fillMs?: number
 }) {
   const SIZE = size
   const abs = { position: 'absolute', top: 0, left: 0, width: SIZE, height: SIZE } as const
@@ -130,6 +136,9 @@ export function WeekRing({
   const [shown, setShown] = useState(from ?? done)
   const landed = useRef(onLanded)
   landed.current = onLanded
+  // (read when a fill starts: a timer's length doesn't restart a fill that's running)
+  const timed = useRef(fillMs)
+  timed.current = fillMs
 
   const ring = useRef<HTMLDivElement>(null)
   const fill = useRef<HTMLDivElement>(null)
@@ -142,15 +151,17 @@ export function WeekRing({
     const now = performance.now()
     const a = deg.current
     deg.current = target
-    if (a === target || reducedMotion()) {
+    const timer = timed.current != null && target > a
+    if (a === target || (reducedMotion() && !timer)) {
       run.current = null
       setShown(done)
       landed.current?.()
       return
     }
     const d = Math.max(0, (startAt - now) / debug.slow)
-    const T = 450 + (500 * Math.abs(target - a)) / 360
-    const thisRun: Run = { d, T, a, b: target }
+    const T = timer ? Math.max(1, timed.current!) : 450 + (500 * Math.abs(target - a)) / 360
+    const ease = timer ? (p: number) => p : fillEase
+    const thisRun: Run = { d, T, a, b: target, ease }
     run.current = thisRun
     const hold = d / (d + T)
     const frames = (f: (deg: number) => Keyframe) => {
@@ -158,7 +169,7 @@ export function WeekRing({
       if (d > 0) k.push({ ...f(a), offset: hold })
       for (let i = 1; i <= SAMPLES; i++) {
         const p = i / SAMPLES
-        k.push({ ...f(a + (target - a) * fillEase(p)), offset: hold + (1 - hold) * p })
+        k.push({ ...f(a + (target - a) * ease(p)), offset: hold + (1 - hold) * p })
       }
       return k
     }

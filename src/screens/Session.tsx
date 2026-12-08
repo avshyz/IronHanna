@@ -8,6 +8,7 @@ import { WorkoutSheet, type WorkoutSource } from '../components/WorkoutSheet'
 import { ExerciseWheels } from '../components/ExerciseWheels'
 import { ConfirmSheet } from '../components/ConfirmSheet'
 import { ExIcon, VideoButton } from '../components/ExerciseBits'
+import { HoldButton } from '../components/HoldButton'
 import { SwapSheet } from '../components/SwapSheet'
 import { useLastDefined } from '../lib/useLastDefined'
 import { RestButton, RestTrack, useRestClock } from '../components/RestTimer'
@@ -167,10 +168,13 @@ export function SessionScreen({
     else actions.patchSession({ current: i })
   }
 
-  const onRest = () => {
-    unlockAudio()
-    haptic('medium')
-    sfx.set()
+  // a set done: count it and start the rest (quietly when a hold's timer did it: it has chimed already)
+  const onRest = (quiet = false) => {
+    if (!quiet) {
+      unlockAudio()
+      haptic('medium')
+      sfx.set()
+    }
     const setsDone = ses.setsDone.slice()
     if (setsDone[idx] < ex.sets) setsDone[idx] += 1
     const total = ex.rest[0] * 60
@@ -327,7 +331,7 @@ export function SessionScreen({
           <Btn className="btn btn-secondary" onClick={() => setSheet('swap')} aria-label="Swap or skip this exercise">
             <IconSwap size={18} /> Swap
           </Btn>
-          <RestButton clock={clock} onStart={onRest} seconds={ex.rest[0] * 60} primary={!allSetsDone} />
+          <RestButton clock={clock} onStart={() => onRest()} seconds={ex.rest[0] * 60} primary={!allSetsDone} />
           <Btn
             className={`btn ${allSetsDone ? 'btn-primary' : 'btn-secondary'}`}
             hapticKind={null}
@@ -406,6 +410,9 @@ export function SessionScreen({
                   : undefined
               }
               onJump={jumpTo}
+              // a hold's timer: starting the next set ends the rest; finishing one counts it and starts the rest
+              onHoldStart={() => clock.active && !clock.finished && clock.stop()}
+              onHoldDone={() => onRest(true)}
               swappedFrom={ex.name !== planned.name ? planned.name : undefined}
               added={addedAt(idx)}
               pinned={pinnedHere === ex.name}
@@ -691,6 +698,8 @@ function ExerciseCard({
   nextUp,
   skippedOthers,
   onJump,
+  onHoldStart,
+  onHoldDone,
   swappedFrom,
   pinned,
   onPin,
@@ -712,6 +721,9 @@ function ExerciseCard({
   wasSkipped: boolean
   nextUp: NextUp | null
   onJump: (i: number) => void
+  /** an exercise held for time: its timer started, and ran out (the set is done) */
+  onHoldStart: () => void
+  onHoldDone: () => void
   /** planned exercise when a substitute is being done */
   swappedFrom?: string
   /** this substitute is set to always replace the planned exercise in this workout */
@@ -814,7 +826,14 @@ function ExerciseCard({
         )}
       </AnimatePresence>
 
-      <div style={{ flex: 1, minHeight: 4 }} />
+      {/* the free space in the middle — where an exercise held for time has its timer */}
+      {ex.unit === 'sec' ? (
+        <div className="hold-space">
+          <HoldButton seconds={ex.reps} onStart={onHoldStart} onDone={onHoldDone} />
+        </div>
+      ) : (
+        <div style={{ flex: 1, minHeight: 4 }} />
+      )}
 
       {/* what's coming: Next up — and, once you've skipped something, a compact "revisit" tile to its left
           (about a third of the row) instead of a card of its own */}
