@@ -70,6 +70,17 @@ export const rows = [
     },
   },
   {
+    id: 'css-transition-rotate-overshoot',
+    label: 'CSS transition, rotate + scale and opacity by a class flip, overshooting cubic-bezier (the hold button’s faces, MorphLabel’s icons)',
+    expect: 'gpu',
+    run: (box) => {
+      box.style.transition = `transform ${D}ms cubic-bezier(0.34, 1.4, 0.64, 1), opacity ${D}ms ${cubic}`
+      box.getBoundingClientRect()
+      box.style.transform = at(DIST, ' rotate(90deg) scale(0.6)')
+      box.style.opacity = '0.4'
+    },
+  },
+  {
     id: 'css-transition-calc',
     label: 'CSS transition, translate calc(% − px) (the drawer’s main button turning into Done)',
     expect: 'gpu',
@@ -217,7 +228,7 @@ export const rows = [
   },
   {
     id: 'waapi-rotate-in-clip',
-    label: 'WAAPI rotate inside an overflow:hidden clip, the wait held in 30 linear keyframes (the week ring’s fill)',
+    label: 'WAAPI rotate inside an overflow:hidden clip, the wait held in 30 linear keyframes (the week ring’s fill, and the hold timer’s)',
     expect: 'gpu',
     run: (box) => {
       box.parentElement.style.overflow = 'hidden'

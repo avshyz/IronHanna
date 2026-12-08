@@ -3,7 +3,7 @@ import { haptic } from '../lib/haptics'
 import { sfx, unlockAudio } from '../lib/sound'
 import { IconCheck, IconPlay } from './Icons'
 import { useRestClock } from './RestTimer'
-import { Btn, RollingNumber } from './UI'
+import { Btn } from './UI'
 import { WeekRing } from './WeekRing'
 
 /** the button's size, ring included (px) */
@@ -11,7 +11,8 @@ const SIZE = 168
 
 /**
  * The timer of an exercise held for time (a plank), in the middle of the exercise screen. One button, three faces
- * that morph into each other (rule 5): play → the seconds left → a check → play again.
+ * that morph into each other (rule 5): play → the seconds left → a check → play again. (The seconds just change,
+ * as a clock's do: no roll.)
  *
  * Play starts the hold: the ring fills at an even pace while the seconds run down — ticks for the last three and a
  * chime at zero, as the rest does (`useRestClock`). At zero the set is done: `onDone` logs it (and starts the
@@ -60,7 +61,7 @@ export function HoldButton({ seconds, onStart, onDone }: { seconds: number; onSt
         </span>
         {/* (the seconds read 0 for the one render that starts the hold, before the clock catches up: the whole hold) */}
         <span className={`hold-face hold-sec ${state === 'holding' ? 'on' : ''}`}>
-          <RollingNumber value={(state === 'holding' && clock.sec) || seconds} />
+          {(state === 'holding' && clock.sec) || seconds}
           <span className="hold-unit">s</span>
         </span>
         <span className={`hold-face ${state === 'done' ? 'on' : ''}`}>

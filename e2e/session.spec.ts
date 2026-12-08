@@ -647,6 +647,59 @@ test.describe('rest timer', () => {
     expect(await savedSession(page)).toMatchObject({ setsDone: [1, 0, 0, 0, 0, 0, 0] })
   })
 
+  test('a hold: play starts its timer; at zero a check, the set counts and the rest starts; then play again', async ({ page }) => {
+    await page.clock.install()
+    const plank = { name: 'PLANK', sets: 3, reps: 20, unit: 'sec' as const, rpe: 8, rest: [1, 2] as [number, number] }
+    await openWorkout(page, user({ session: running({ exercises: [plank, LOWER_1[0]] }, ['PLANK', 'BACK SQUAT']) }))
+    await expect(heading(page, 'Plank')).toBeVisible()
+    const start = page.getByRole('button', { name: 'Start the 20 s hold' })
+    await expect(start).toBeVisible()
+    await screenSettled(page)
+    // in the middle of the free space, under the cue
+    const [cue, b, space] = [await page.locator('.cue').boundingBox(), await start.boundingBox(), await page.locator('.hold-space').boundingBox()]
+    expect(b!.y).toBeGreaterThan(cue!.y + cue!.height)
+    expect(Math.abs(b!.y + b!.height / 2 - (space!.y + space!.height / 2))).toBeLessThan(2)
+
+    // a rest running: starting the hold ends it
+    await restBtn(page).click()
+    await expect(restBtn(page)).toHaveAccessibleName(/^End rest early/)
+    await start.click()
+    const holding = page.getByRole('button', { name: /^Stop the hold, \d+ s left$/ })
+    await expect(holding).toHaveAccessibleName('Stop the hold, 20 s left')
+    await expect(restBtn(page)).toHaveAccessibleName('Start rest')
+    expect(await savedSession(page)).toMatchObject({ setsDone: [1, 0] })
+
+    await page.clock.fastForward(10_000)
+    await expect(holding).toHaveAccessibleName(/^Stop the hold, (10|9) s left$/)
+
+    // the time runs out: a check, the set counts, the rest starts
+    await page.clock.fastForward(10_500)
+    await expect(page.getByRole('button', { name: 'Hold done' })).toBeVisible()
+    await expect.poll(() => savedSession(page)).toMatchObject({ setsDone: [2, 0], restTotal: 60 })
+    await expect(restBtn(page)).toHaveAccessibleName(/^End rest early/)
+
+    // a moment later, play again for the next set
+    await page.clock.fastForward(2_500)
+    await expect(start).toBeVisible()
+
+    // stopped partway, it counts nothing
+    await start.click()
+    await page.clock.fastForward(5_000)
+    await holding.click()
+    await expect(start).toBeVisible()
+    await page.clock.fastForward(20_000)
+    await expect(start).toBeVisible()
+    expect(await savedSession(page)).toMatchObject({ setsDone: [2, 0] })
+
+    // an exercise done in reps has no hold
+    await page.getByRole('button', { name: /^Next/ }).click()
+    await expect(heading(page, 'Back Squat')).toBeVisible()
+    // (its card, not the page: after the clock's jumps, the plank's card takes its time sliding away)
+    const card = page.locator('.stack').filter({ has: heading(page, 'Back Squat') }).last()
+    await expect(card.locator('.hold')).toHaveCount(0)
+    await expect(card.locator('.wheel-label', { hasText: /^Reps$/i })).toHaveCount(1)
+  })
+
   test('a rest that runs out says Go!, then hands the button back', async ({ page }) => {
     await page.clock.install()
     await openWorkout(page, user({ session: running() }))
