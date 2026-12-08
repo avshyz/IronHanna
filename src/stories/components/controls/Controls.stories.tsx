@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useState } from 'react'
+import { fn } from 'storybook/test'
+import { useArgs } from 'storybook/preview-api'
 import { IconNext, IconRewind, IconSkip, IconTimer } from '../../../components/Icons'
 import { AppSheet } from '../../../components/SilkSheet'
 import { Btn, Switch } from '../../../components/UI'
@@ -45,30 +46,50 @@ export const Buttons: StoryObj = {
   ),
 }
 
-export const SegmentedControl: StoryObj = {
-  render: () => {
-    const [v, setV] = useState('kg')
-    const [p, setP] = useState('fullbody')
+/** The unit and the path pickers. Pick one in the canvas, or with the controls. */
+export const SegmentedControl: StoryObj<{ unit: string; path: string; onChange: (v: string) => void }> = {
+  args: { unit: 'kg', path: 'fullbody', onChange: fn() },
+  argTypes: {
+    unit: { control: 'inline-radio', options: ['kg', 'lb'] },
+    path: { control: 'inline-radio', options: ['fullbody', 'upperlower', 'bodypart'] },
+  },
+  render: function Render({ unit, path, onChange }) {
+    const [, update] = useArgs()
     return (
       <Canvas>
         <div className="stack gap-16">
-          <Segmented options={[['kg', 'Kilograms'], ['lb', 'Pounds']]} value={v} onChange={setV} />
-          <Segmented options={[['fullbody', 'Full Body'], ['upperlower', 'Upper/Lower'], ['bodypart', 'Body Part']]} value={p} onChange={setP} />
+          <Segmented options={[['kg', 'Kilograms'], ['lb', 'Pounds']]} value={unit} onChange={(v) => {
+              onChange(v)
+              update({ unit: v })
+            }} />
+          <Segmented
+            options={[['fullbody', 'Full Body'], ['upperlower', 'Upper/Lower'], ['bodypart', 'Body Part']]}
+            value={path}
+            onChange={(v) => {
+              onChange(v)
+              update({ path: v })
+            }}
+          />
         </div>
       </Canvas>
     )
   },
 }
 
-export const SwitchToggle: StoryObj = {
-  render: () => {
-    const [on, setOn] = useState(true)
+export const SwitchToggle: StoryObj<{ checked: boolean; label: string; onChange: (v: boolean) => void }> = {
+  args: { checked: true, label: 'Sound effects', onChange: fn() },
+  argTypes: { checked: { control: 'boolean' }, label: { control: 'text' } },
+  render: function Render({ checked, label, onChange }) {
+    const [, update] = useArgs()
     return (
       <Canvas>
         <div className="list">
           <div className="cell">
-            <div className="grow cell-title">Sound effects</div>
-            <Switch checked={on} onChange={setOn} label="Sound effects" />
+            <div className="grow cell-title">{label}</div>
+            <Switch checked={checked} onChange={(v) => {
+              onChange(v)
+              update({ checked: v })
+            }} label={label} />
           </div>
         </div>
       </Canvas>
@@ -77,31 +98,36 @@ export const SwitchToggle: StoryObj = {
 }
 
 /** Numbers you swipe up or down (the exercise page's sets, reps, rest and weight). A tap on the value above or below steps to it. */
-export const Wheels: StoryObj = {
-  render: () => {
-    const [reps, setReps] = useState(8)
-    const [w, setW] = useState(60)
+export const Wheels: StoryObj<{ reps: number; weight: number; hint: boolean }> = {
+  args: { reps: 8, weight: 60, hint: true },
+  argTypes: {
+    reps: { control: { type: 'range', min: 1, max: 50, step: 1 } },
+    weight: { control: { type: 'range', min: 0, max: 400, step: 2.5 } },
+    hint: { control: 'boolean', description: 'the nudge that shows the wheel turns (plays as it mounts: Remount to see it again)' },
+  },
+  render: function Render({ reps, weight, hint }) {
+    const [, update] = useArgs()
     return (
       <Canvas>
         <div className="card wheel-card">
           <div className="wheels" style={{ gridTemplateColumns: '1fr 1.6fr' }}>
             <div className="wheel-col">
-              <Wheel label="Reps" values={Array.from({ length: 50 }, (_, i) => i + 1)} value={reps} onChange={setReps} changed={reps !== 8} hint />
+              <Wheel label="Reps" values={Array.from({ length: 50 }, (_, i) => i + 1)} value={reps} onChange={(v) => update({ reps: v })} changed={reps !== 8} hint={hint} />
               <div className="wheel-label">Reps</div>
             </div>
             <div className="wheel-col">
               <Wheel
                 label="Weight"
                 values={Array.from({ length: 161 }, (_, i) => i * 2.5)}
-                value={w}
-                onChange={setW}
+                value={weight}
+                onChange={(v) => update({ weight: v })}
                 render={(v) => (
                   <>
                     {v.toFixed(1)}
                     <span className="stat-unit">kg</span>
                   </>
                 )}
-                hint
+                hint={hint}
                 hintDelay={90}
               />
               <div className="wheel-label">Weight</div>
@@ -113,16 +139,19 @@ export const Wheels: StoryObj = {
   },
 }
 
-/** The app's bottom sheet (Silk's): swipe it down (a flick is enough), tap outside or press Escape to dismiss. */
-export const BottomSheet: StoryObj = {
-  render: () => {
-    const [open, setOpen] = useState(true)
+/** The app's bottom sheet (Silk's): swipe it down (a flick is enough), tap outside or press Escape to dismiss. `open` brings it back. */
+export const BottomSheet: StoryObj<{ open: boolean; onClose: () => void }> = {
+  args: { open: true, onClose: fn() },
+  argTypes: { open: { control: 'boolean' } },
+  render: function Render({ open, onClose }) {
+    const [, update] = useArgs()
+    const close = () => {
+      onClose()
+      update({ open: false })
+    }
     return (
       <Canvas>
-        <Btn className="btn btn-secondary btn-block" onClick={() => setOpen(true)}>
-          Open sheet
-        </Btn>
-        <AppSheet open={open} onClose={() => setOpen(false)}>
+        <AppSheet open={open} onClose={close}>
           <div className="stack gap-8">
             <div className="list center" style={{ padding: 16 }}>
               <div style={{ fontSize: 17, fontWeight: 600 }}>Are you sure?</div>
@@ -130,10 +159,10 @@ export const BottomSheet: StoryObj = {
                 You still have 2 skipped exercises. They won’t count for this workout.
               </div>
             </div>
-            <Btn className="btn btn-danger btn-block" onClick={() => setOpen(false)}>
+            <Btn className="btn btn-danger btn-block" onClick={close}>
               Finish Anyway
             </Btn>
-            <Btn className="btn btn-secondary btn-block" onClick={() => setOpen(false)}>
+            <Btn className="btn btn-secondary btn-block" onClick={close}>
               Cancel
             </Btn>
           </div>

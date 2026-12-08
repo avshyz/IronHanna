@@ -1,36 +1,48 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useState } from 'react'
+import { useArgs } from 'storybook/preview-api'
+import { fn } from 'storybook/test'
 import { ExercisePicker } from '../../../components/ExercisePicker'
 import { useRoutineSource, WorkoutSheet } from '../../../components/WorkoutSheet'
 import { PhoneStage, seed } from '../../helpers'
 
-const meta: Meta = { title: 'Components/Workout/Edit workout', parameters: { layout: 'centered' } }
+type Args = { open: boolean; onClose: () => void }
+type Story = StoryObj<Args>
+
+/** Each drawer is open as the story starts; closed (swipe down, tap outside, Escape), `open` brings it back. */
+const meta: Meta<Args> = { title: 'Components/Workout/Edit workout', parameters: { layout: 'centered' }, args: { open: true, onClose: fn() }, argTypes: { open: { control: 'boolean' } } }
 export default meta
 
+/** the story's `open`, and closing it (as the drawer does) */
+function useOpen(): [boolean, () => void] {
+  const [{ open, onClose }, update] = useArgs<Args>()
+  const close = () => {
+    onClose()
+    update({ open: false })
+  }
+  return [open, close]
+}
+
 /** Every exercise the app knows, by body part, with a search. Ones already in the workout are greyed out. */
-export const Picker: StoryObj = {
+export const Picker: Story = {
   name: 'Exercise picker',
   render: function Render() {
-    const [open, setOpen] = useState(true)
+    const [open, close] = useOpen()
     return (
       <PhoneStage>
-          <button className="btn btn-secondary" style={{ padding: '0 24px' }} onClick={() => setOpen(true)}>
-            Open picker
-          </button>
-          <ExercisePicker
-            open={open}
-            onClose={() => setOpen(false)}
-            onPick={() => setOpen(false)}
-            taken={new Set(['DEADLIFT', 'LEG PRESS', 'LYING LEG CURL'])}
-            subtitle="Goes to the end of today’s Lower Body #1. Drag it into place after."
-          />
+        <ExercisePicker
+          open={open}
+          onClose={close}
+          onPick={close}
+          taken={new Set(['DEADLIFT', 'LEG PRESS', 'LYING LEG CURL'])}
+          subtitle="Goes to the end of today’s Lower Body #1. Drag it into place after."
+        />
       </PhoneStage>
     )
   },
 }
 
 /** The workout drawer in edit mode: one exercise added (violet), one swapped (blue), a new order. Done → view mode. */
-export const Editor: StoryObj = {
+export const Editor: Story = {
   name: 'Workout drawer · editing',
   beforeEach: () =>
     seed({
@@ -39,32 +51,26 @@ export const Editor: StoryObj = {
       pins: { 'upperlower|0|LEG PRESS': 'WALKING LUNGE' },
     }),
   render: function Render() {
-    const [open, setOpen] = useState(true)
-    const src = useRoutineSource({ program: 'upperlower', day: 0 }, 6, () => setOpen(false))
+    const [open, close] = useOpen()
+    const src = useRoutineSource({ program: 'upperlower', day: 0 }, 6, close)
     return (
       <PhoneStage>
-          <button className="btn btn-secondary" style={{ padding: '0 24px' }} onClick={() => setOpen(true)}>
-            Edit Lower Body #1
-          </button>
-          <WorkoutSheet open={open} onClose={() => setOpen(false)} source={src} startInEdit />
+        <WorkoutSheet open={open} onClose={close} source={src} startInEdit />
       </PhoneStage>
     )
   },
 }
 
 /** The same drawer as it opens from "Exercises": the list with videos and Start; Edit turns it into the editor. */
-export const Viewing: StoryObj = {
+export const Viewing: Story = {
   name: 'Workout drawer',
   beforeEach: Editor.beforeEach,
   render: function Render() {
-    const [open, setOpen] = useState(true)
-    const src = useRoutineSource({ program: 'upperlower', day: 0 }, 6, () => setOpen(false))
+    const [open, close] = useOpen()
+    const src = useRoutineSource({ program: 'upperlower', day: 0 }, 6, close)
     return (
       <PhoneStage>
-          <button className="btn btn-secondary" style={{ padding: '0 24px' }} onClick={() => setOpen(true)}>
-            Lower Body #1
-          </button>
-          <WorkoutSheet open={open} onClose={() => setOpen(false)} source={src} />
+        <WorkoutSheet open={open} onClose={close} source={src} />
       </PhoneStage>
     )
   },

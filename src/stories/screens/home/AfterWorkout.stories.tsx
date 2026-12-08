@@ -8,7 +8,7 @@ import { logAt, mockNav, myWorkouts, Phone, seed } from '../../helpers'
 /**
  * Back on Home after finishing a workout: Home shows what it showed before for a moment, then (as when the
  * Finish screen slides away) comes back with the new counts — each ring holds the old one for a beat, then
- * fills, the week's first and the streak's just after. Replay runs it again.
+ * fills, the week's first and the streak's just after. Remount (the toolbar) runs it again.
  */
 const meta: Meta = { title: 'Screens/Home/After a workout', parameters: { layout: 'centered' } }
 export default meta
@@ -25,41 +25,28 @@ const fullWeekAgo = (weeksAgo: number, week: number): SessionLog[] =>
 
 /** Home before the workout, then Home after it (remounted, as coming back from the Finish screen) */
 function AfterWorkout({ before, after }: { before: Partial<State>; after: Partial<State> }) {
-  const [stage, setStage] = useState({ run: 0, done: false })
+  // (each mount starts from before the workout: Remount plays it again)
+  useState(() => {
+    forgetRings()
+    seed(before)
+  })
+  const [done, setDone] = useState(false)
   useEffect(() => {
-    if (stage.done) return
     // the workout: a moment on the old Home, then back with the new counts
     const t = setTimeout(() => {
       seed(after)
-      setStage((s) => ({ ...s, done: true }))
+      setDone(true)
     }, 1400)
     return () => clearTimeout(t)
-  }, [stage])
+  }, [after])
   return (
-    <div style={{ display: 'grid', gap: 16, justifyItems: 'center' }}>
-      <Phone>
-        <Home key={`${stage.run}-${stage.done}`} nav={mockNav()} />
-      </Phone>
-      <button
-        className="btn btn-secondary"
-        style={{ padding: '0 24px' }}
-        onClick={() => {
-          forgetRings()
-          seed(before)
-          setStage((s) => ({ run: s.run + 1, done: false }))
-        }}
-      >
-        Replay
-      </button>
-    </div>
+    <Phone>
+      <Home key={String(done)} nav={mockNav()} />
+    </Phone>
   )
 }
 
 const story = (before: Partial<State>, after: Partial<State>): StoryObj => ({
-  beforeEach: () => {
-    forgetRings()
-    seed(before)
-  },
   render: () => <AfterWorkout before={before} after={after} />,
 })
 

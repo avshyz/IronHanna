@@ -7,9 +7,14 @@ import { Canvas } from '../../helpers'
 const meta: Meta = { title: 'Components/Feedback/Celebration' }
 export default meta
 
-/** Confetti + fanfare used on the workout-complete splash. */
-export const ConfettiFanfare: StoryObj = {
-  render: () => {
+/**
+ * Confetti + fanfare used on the workout-complete splash. (A tap plays it: browsers only let a page make a sound
+ * after one.)
+ */
+export const ConfettiFanfare: StoryObj<{ sound: boolean }> = {
+  args: { sound: true },
+  argTypes: { sound: { control: 'boolean' } },
+  render: function Render({ sound }) {
     const [k, setK] = useState(0)
     return (
       <Canvas>
@@ -17,8 +22,10 @@ export const ConfettiFanfare: StoryObj = {
         <Btn
           className="btn btn-primary btn-block"
           onClick={() => {
-            unlockAudio()
-            sfx.fanfare()
+            if (sound) {
+              unlockAudio()
+              sfx.fanfare()
+            }
             setK(k + 1)
           }}
         >
@@ -29,23 +36,22 @@ export const ConfettiFanfare: StoryObj = {
   },
 }
 
-export const SoundEffects: StoryObj = {
-  render: () => (
+type Effect = keyof typeof sfx
+/** The app's sound effects: pick one with `effect`, and tap to hear it (a tap: browsers only allow sound after one). */
+export const SoundEffects: StoryObj<{ effect: Effect }> = {
+  args: { effect: 'fanfare' },
+  argTypes: { effect: { control: 'select', options: Object.keys(sfx) as Effect[] } },
+  render: ({ effect }) => (
     <Canvas>
-      <div className="stack gap-8">
-        {(Object.keys(sfx) as (keyof typeof sfx)[]).map((k) => (
-          <Btn
-            key={k}
-            className="btn btn-secondary btn-block"
-            onClick={() => {
-              unlockAudio()
-              sfx[k]()
-            }}
-          >
-            {k}
-          </Btn>
-        ))}
-      </div>
+      <Btn
+        className="btn btn-secondary btn-block"
+        onClick={() => {
+          unlockAudio()
+          sfx[effect]()
+        }}
+      >
+        Play {effect}
+      </Btn>
     </Canvas>
   ),
 }

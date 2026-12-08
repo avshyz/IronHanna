@@ -79,19 +79,15 @@ export const StreakEarned: StoryObj = {
   ),
 }
 
-/** Plays the splash on a tap, and again on the next tap. */
-const SplashDemo = ({ from, to }: { from: number; to: number }) => (
-  <TapToPlay label={`Play ${from} → ${to}`} play={(onDone) => <StreakSplash from={from} to={to} onDone={onDone} />} />
-)
-
-/** The splash on its own, for a first streak: the unlit flame, 0, the jump — then "week streak" a beat after the 1 lands. */
-export const StreakSplashFirst: StoryObj = {
-  name: 'Streak splash (0 → 1)',
-  render: () => <SplashDemo from={0} to={1} />,
+/** The streak splash on its own, played on a tap (and again on the next: browsers only allow sound after one). */
+type SplashStory = StoryObj<{ from: number; to: number }>
+const splash: SplashStory = {
+  argTypes: { from: { control: { type: 'number', min: 0 } }, to: { control: { type: 'number', min: 1 } } },
+  render: ({ from, to }) => <TapToPlay label={`Play ${from} → ${to}`} play={(onDone) => <StreakSplash from={from} to={to} onDone={onDone} />} />,
 }
+
+/** A first streak: the unlit flame, 0, the jump — then "week streak" a beat after the 1 lands. */
+export const StreakSplashFirst: SplashStory = { ...splash, name: 'Streak splash (0 → 1)', args: { from: 0, to: 1 } }
 
 /** A streak already running: lit flame, "2 week streak" from the start, and the hit turns it into 3. */
-export const StreakSplashNext: StoryObj = {
-  name: 'Streak splash (2 → 3)',
-  render: () => <SplashDemo from={2} to={3} />,
-}
+export const StreakSplashNext: SplashStory = { ...splash, name: 'Streak splash (2 → 3)', args: { from: 2, to: 3 } }

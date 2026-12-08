@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useState } from 'react'
+import { useArgs } from 'storybook/preview-api'
+import { fn } from 'storybook/test'
 import { SettingsSheet } from '../../../screens/Home'
 import { mockNav, PhoneStage, seed } from '../../helpers'
 
@@ -7,29 +8,35 @@ import { mockNav, PhoneStage, seed } from '../../helpers'
  * Settings: the path (or none), its week, and the weekly goal, each changed on its own. With no path it says
  * None, and there's no week to change.
  */
-const meta: Meta = { title: 'Screens/Home/Settings', parameters: { layout: 'centered' } }
+type Args = { open: boolean; onClose: () => void }
+type Story = StoryObj<Args>
+
+/** The sheet is open as the story starts; closed, `open` brings it back. */
+const meta: Meta<Args> = { title: 'Screens/Home/Settings', parameters: { layout: 'centered' }, args: { open: true, onClose: fn() }, argTypes: { open: { control: 'boolean' } } }
 export default meta
 
-function SettingsDemo() {
-  const [open, setOpen] = useState(true)
+/** (Storybook's hooks: in the story's render only) */
+function Render() {
+  const [{ open, onClose }, update] = useArgs<Args>()
+  const close = () => {
+    onClose()
+    update({ open: false })
+  }
   return (
     <PhoneStage>
-      <button className="btn btn-secondary" style={{ padding: '0 24px' }} onClick={() => setOpen(true)}>
-        Open Settings
-      </button>
-      <SettingsSheet open={open} onClose={() => setOpen(false)} nav={mockNav()} />
+      <SettingsSheet open={open} onClose={close} nav={mockNav()} />
     </PhoneStage>
   )
 }
 
-export const OnAPath: StoryObj = {
+export const OnAPath: Story = {
   name: 'On a path',
   beforeEach: () => seed({ week: 6, weeklyGoal: 3 }),
-  render: () => <SettingsDemo />,
+  render: Render,
 }
 
-export const NoPath: StoryObj = {
+export const NoPath: Story = {
   name: 'No path',
   beforeEach: () => seed({ program: null, weeklyGoal: 3 }),
-  render: () => <SettingsDemo />,
+  render: Render,
 }

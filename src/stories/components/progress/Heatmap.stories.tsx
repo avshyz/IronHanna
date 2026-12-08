@@ -34,8 +34,11 @@ function Demo({ sessions, goal }: { sessions: SessionLog[]; goal: number }) {
   )
 }
 
-/** A year of workouts. Lime: a day you trained. Muted lime: the rest of a week that reached the goal (3). Tap a lit day to pick it. */
-export const AYear: StoryObj = { render: () => <Demo sessions={year()} goal={3} /> }
+type Story = StoryObj<{ goal: number }>
+const goal = { goal: { control: { type: 'range', min: 1, max: 7, step: 1 }, description: 'workouts a week that light the whole week' } } as const
+
+/** A year of workouts. Lime: a day you trained. Muted lime: the rest of a week that reached the goal. Tap a lit day to pick it. */
+export const AYear: Story = { args: { goal: 3 }, argTypes: goal, render: ({ goal }) => <Demo sessions={year()} goal={goal} /> }
 
 /** Nothing logged yet. */
-export const Empty: StoryObj = { render: () => <Demo sessions={[]} goal={3} /> }
+export const Empty: Story = { args: { goal: 3 }, argTypes: goal, render: ({ goal }) => <Demo sessions={[]} goal={goal} /> }

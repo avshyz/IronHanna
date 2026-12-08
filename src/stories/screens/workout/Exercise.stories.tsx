@@ -149,3 +149,25 @@ export const WarmUp: StoryObj = {
     </Phone>
   ),
 }
+
+/** An exercise held for time (Plank, 3 × 20s hold): the hold's timer in the middle of the screen, play to start it. */
+export const Hold: StoryObj = {
+  name: 'A hold (plank)',
+  beforeEach: () =>
+    seed({
+      week: 4,
+      session: session({
+        program: 'upperlower',
+        week: 4,
+        day: 2,
+        current: 6,
+        status: ['done', 'done', 'done', 'done', 'done', 'done', 'pending'],
+        setsDone: [3, 3, 3, 3, 3, 3, 1],
+      }),
+    }),
+  render: () => (
+    <Phone>
+      <SessionScreen nav={mockNav()} />
+    </Phone>
+  ),
+}

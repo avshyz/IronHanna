@@ -92,13 +92,13 @@ export const HomeStreakFrozen: StoryObj = {
   ),
 }
 
-/** Plays the freeze splash on a tap, and again on the next tap. */
-const FreezeDemo = ({ weeks }: { weeks: number }) => (
-  <TapToPlay label={`Freeze a ${weeks} week streak`} className="btn-swap" play={(onDone) => <FreezeSplash weeks={weeks} onDone={onDone} />} />
-)
-
-/** After "He approved": the flame turns into a snowflake and the streak turns ice blue. */
-export const HomeFreezeSplash: StoryObj = {
+/** After "He approved": the flame turns into a snowflake and the streak turns ice blue. Played on a tap (and again on
+ *  the next: browsers only allow sound after one). */
+export const HomeFreezeSplash: StoryObj<{ weeks: number }> = {
   name: 'Streak freeze splash',
-  render: () => <FreezeDemo weeks={2} />,
+  args: { weeks: 2 },
+  argTypes: { weeks: { control: { type: 'number', min: 1 } } },
+  render: ({ weeks }) => (
+    <TapToPlay label={`Freeze a ${weeks} week streak`} className="btn-swap" play={(onDone) => <FreezeSplash weeks={weeks} onDone={onDone} />} />
+  ),
 }
