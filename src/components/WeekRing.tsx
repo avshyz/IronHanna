@@ -15,7 +15,8 @@ import { RollingNumber } from './UI'
  * start of its keyframes (a WAAPI `delay` that runs out while the main thread is busy never starts).
  *
  * With `fillMs` it's a timer (a hold's, on the exercise screen): it fills at an even pace over that long, and
- * does so with reduced motion too (it's the time going by, not decoration). Emptying is the usual quick sweep.
+ * does so with reduced motion too (it's the time going by, not decoration). With `drop`, emptying has weight: it
+ * lingers a beat, then falls away fast and lands hard (`DROP_MS`) instead of the usual even sweep.
  */
 
 /** in the 64-unit viewBox (drawn at any size) */
@@ -28,6 +29,9 @@ const EPS = 1.5
  * it waits its turn; the end cap covers the lag, and the start cap the gap at the top when the ring is full */
 const LAG = 2
 const fillEase = cubicBezier(0.65, 0, 0.35, 1)
+/** a `drop`: how long emptying takes, and its ease — a slow start, then accelerating to the end */
+export const DROP_MS = 520
+const dropEase = cubicBezier(0.7, 0, 0.84, 0)
 const SAMPLES = 30
 
 /** the round end's radius as an angle along the ring (degrees) */
@@ -98,6 +102,7 @@ export function WeekRing({
   color = 'var(--accent)',
   track = 'var(--accent-soft)',
   fillMs,
+  drop = false,
   label = `${done} of ${total} workouts done this week`,
   center = (n) => (
     <span className="num ring-num" style={{ fontSize: 17 }}>
@@ -122,6 +127,8 @@ export function WeekRing({
   onLanded?: () => void
   /** a timer: filling takes this long (ms), at an even pace — read when the count changes */
   fillMs?: number
+  /** emptying falls away with weight (see above) */
+  drop?: boolean
 }) {
   const SIZE = size
   const abs = { position: 'absolute', top: 0, left: 0, width: SIZE, height: SIZE } as const
@@ -139,6 +146,8 @@ export function WeekRing({
   // (read when a fill starts: a timer's length doesn't restart a fill that's running)
   const timed = useRef(fillMs)
   timed.current = fillMs
+  const drops = useRef(drop)
+  drops.current = drop
 
   const ring = useRef<HTMLDivElement>(null)
   const fill = useRef<HTMLDivElement>(null)
@@ -159,8 +168,9 @@ export function WeekRing({
       return
     }
     const d = Math.max(0, (startAt - now) / debug.slow)
-    const T = timer ? Math.max(1, timed.current!) : 450 + (500 * Math.abs(target - a)) / 360
-    const ease = timer ? (p: number) => p : fillEase
+    const dropping = drops.current && target < a
+    const T = timer ? Math.max(1, timed.current!) : dropping ? DROP_MS : 450 + (500 * Math.abs(target - a)) / 360
+    const ease = timer ? (p: number) => p : dropping ? dropEase : fillEase
     const thisRun: Run = { d, T, a, b: target, ease }
     run.current = thisRun
     const hold = d / (d + T)
