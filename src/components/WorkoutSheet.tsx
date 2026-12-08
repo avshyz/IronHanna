@@ -623,7 +623,7 @@ function Row({
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.span
                 key={r.name}
-                className={`row-main ${st === 'done' ? 'done' : ''}`}
+                className={`row-main ${st === 'done' ? 'done' : ''} ${r.current ? 'current' : ''}`}
                 // (what it's tinted with while editing: see .row-title, .row-icon)
                 style={{ ['--tint' as string]: tint } as CSSProperties}
                 initial={{ opacity: 0, transform: 'translate3d(0px, 18px, 0)' }}

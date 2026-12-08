@@ -844,6 +844,11 @@ test.describe('workout overview', () => {
     const current = rows.filter({ hasText: 'Romanian Deadlift' })
     await expect(current.locator('.row-current')).toHaveClass(/\bon\b/)
     await expect(current.locator('[aria-current="step"]')).toHaveCount(1)
+    // its icon is lime too, in a lime box
+    const boxTint = (row: typeof current) => row.locator('.row-icon').evaluate((el) => getComputedStyle(el, '::before').opacity)
+    await expect(current.locator('.row-icon')).toHaveCSS('color', 'rgb(212, 255, 58)')
+    await expect.poll(() => boxTint(current)).toBe('1')
+    await expect.poll(() => boxTint(rows.filter({ hasText: 'Back Squat' }))).toBe('0')
     await expect(rows.filter({ hasText: 'Back Squat' }).locator('.row-current')).not.toHaveClass(/\bon\b/)
     await expect(sheet.getByText('Current', { exact: true })).toHaveCount(0)
     await expect(sheet.getByRole('button', { name: /^Leg Extension/ })).toContainText('3 × 12 reps · 1 min rest')
@@ -859,10 +864,17 @@ test.describe('workout overview', () => {
     await page.getByRole('button', { name: 'Workout overview' }).click()
     const sheet = topSheet(page)
     await expect(sheet.getByRole('button', { name: /^Leg Extension/ })).toBeVisible()
+    const current = sheet.locator('.reorder-row').filter({ hasText: 'Back Squat' })
+    const tint = () => current.locator('.row-current').evaluate((el) => getComputedStyle(el).opacity)
+    const boxTint = () => current.locator('.row-icon').evaluate((el) => getComputedStyle(el, '::before').opacity)
+    await expect.poll(tint).toBe('1')
 
     // (real taps, once the sheet is still: Playwright's click scrolls into view, which can swipe a sheet away)
     await tapIn(sheet, 'Edit')
     await expect(sheet.getByRole('button', { name: /^Leg Extension/ })).toHaveCount(0)
+    // editing, where you are doesn't matter: the row's tint and its icon's lime box fade away
+    await expect.poll(tint).toBe('0')
+    await expect.poll(boxTint).toBe('0')
     await settled(sheet)
     const row = (await sheet.getByText('Leg Extension', { exact: true }).boundingBox())!
     await page.mouse.click(row.x + row.width / 2, row.y + row.height / 2)
@@ -870,6 +882,7 @@ test.describe('workout overview', () => {
     await tapIn(sheet, 'Cancel editing')
     await expect(sheet.getByRole('button', { name: /^Leg Extension/ })).toBeVisible()
     expect(await savedSession(page)).toMatchObject({ current: 0 })
+    await expect.poll(tint).toBe('1')
   })
 })
 

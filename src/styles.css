@@ -1194,8 +1194,15 @@ button.heatmap-cell:active { opacity: 0.7; }
 /* a done row's strikethrough (one per line of its name: RowTitle), not shown while editing */
 .row-strike { position: absolute; height: 1.5px; margin-top: -0.75px; border-radius: 1px; background: currentColor; transform-origin: left center; pointer-events: none; }
 .workout-sheet.editing .row-strike { transform: scaleX(0); }
-.row-icon { position: relative; color: rgba(235, 235, 245, 0.85); }
+.row-icon { position: relative; isolation: isolate; color: rgba(235, 235, 245, 0.85); }
 .row-main.done .row-icon { color: var(--muted); }
+/* the exercise you're on: its icon lime, and its box a deeper lime than the row's tint (a layer over the box's
+   grey, under the icon, faded in and out with the row) */
+.row-icon::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: rgba(212, 255, 58, 0.24); opacity: 0; pointer-events: none; transition: opacity 0.3s var(--ease-out); }
+.row-main.current .row-icon { color: var(--accent); }
+.row-main.current .row-icon::before { opacity: 1; }
+/* (editing, its icon takes the colour every icon takes there: .workout-sheet.editing .row-main .row-icon) */
+.workout-sheet.editing .row-main.current .row-icon::before { opacity: 0; }
 .workout-sheet.editing .row-main .row-icon { color: var(--tint, var(--accent)); }
 .row-icon-mark, .row-icon-equip { grid-area: 1 / 1; display: grid; }
 /* (a done or skipped row: its equipment is there under the mark, turned away until you edit) */
@@ -1204,10 +1211,12 @@ button.heatmap-cell:active { opacity: 0.7; }
 .workout-sheet.editing .row-icon-mark { opacity: 0; transform: scale(0.8) rotate(90deg); }
 .ex-badge.row-badge { width: 16px; height: 16px; right: -5px; bottom: -5px; opacity: 0; transform: scale(0.3); }
 .workout-sheet.editing .row-badge { opacity: 1; transform: scale(1); }
-/* the exercise you're on (during a workout): its row tinted lime, under its content, in both modes — it takes no
-   room, so nothing in the row moves; the tint fades out of one row and into the next as you go */
+/* the exercise you're on (during a workout): its row tinted lime, under its content — it takes no room, so nothing
+   in the row moves; the tint fades out of one row and into the next as you go. Editing isn't about where you are:
+   there it fades away, with its icon's lime box (.row-icon::before) */
 .row-current { position: absolute; inset: 0; background: var(--accent-soft); opacity: 0; pointer-events: none; transition: opacity 0.3s var(--ease-out); }
 .row-current.on { opacity: 1; }
+.workout-sheet.editing .row-current.on { opacity: 0; }
 
 /* --------------------------------------------------------------- Silk sheets (see components/SilkSheet.tsx) */
 /* the app's frame: Silk drives its transform, corners and wash from the page sheet's travel, so no CSS
