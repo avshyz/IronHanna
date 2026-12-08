@@ -3,13 +3,14 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { checkoutPort } from '../dev-tools/port.mjs'
 
 /*
  * The built Storybook, as the deploy serves it: beside the app, on the app's own site, so it shares the app's
  * localStorage. Its stories seed the store; they must leave someone's saved workouts alone
  * (.storybook/preview-head.html keeps Storybook's storage in memory). Run with `npm run test:pwa`.
  */
-const PORT = 5298
+const PORT = checkoutPort('storybook')
 const ROOT = mkdtempSync(join(tmpdir(), 'ironhanna-storybook-'))
 const url = `http://localhost:${PORT}/`
 let server: ChildProcess | null = null

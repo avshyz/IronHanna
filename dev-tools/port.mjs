@@ -6,7 +6,7 @@ import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 /** each server's range of 400 ports (6006 is Storybook's) */
-const BASE = { e2e: 5200, pwa: 5600, accel: 6100 }
+const BASE = { e2e: 5200, pwa: 5600, accel: 6100, storybook: 6500 }
 
 const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)))
 const offset = createHash('sha1').update(root).digest().readUInt32BE(0) % 400
