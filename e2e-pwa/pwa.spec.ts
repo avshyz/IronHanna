@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -12,10 +12,18 @@ import { join } from 'node:path'
 const PORT = 5299
 const ROOT = mkdtempSync(join(tmpdir(), 'ironhanna-pwa-'))
 let server: ChildProcess | null = null
+/** stop the server: npx's whole process group (killing npx alone can leave its http-server running) */
+const stop = (p: ChildProcess | null) => {
+  try {
+    if (p?.pid) process.kill(-p.pid)
+  } catch {
+    /* already gone */
+  }
+}
 
 /** serve the built app — or take it down (no connection: Playwright's offline switch breaks WebKit's reload) */
 async function serve(on: boolean) {
-  server?.kill()
+  stop(server)
   server = null
   if (!on) {
     for (let i = 0; i < 50; i++) {
@@ -28,7 +36,7 @@ async function serve(on: boolean) {
     }
     throw new Error('the built app is still served')
   }
-  server = spawn('npx', ['--yes', 'http-server', join(ROOT, 'site'), '-p', String(PORT), '-c-1', '-s'], { stdio: 'ignore' })
+  server = spawn('npx', ['--yes', 'http-server', join(ROOT, 'site'), '-p', String(PORT), '-c-1', '-s'], { stdio: 'ignore', detached: true })
   for (let i = 0; i < 100; i++) {
     try {
       if ((await fetch(`http://localhost:${PORT}/`)).ok) return
@@ -93,4 +101,16 @@ test('a new deploy shows the "New version" toast; Reload switches to it', async 
   await page.getByRole('button', { name: 'Reload', exact: true }).click()
   await expect.poll(() => page.evaluate(() => document.documentElement.outerHTML.includes('<!-- v2 -->')), { timeout: 15_000 }).toBe(true)
   await expect(page.getByText('New version')).toHaveCount(0)
+})
+
+test("the Storybook deployed beside the app (<site>/storybook/) isn't answered with the app", async ({ page }) => {
+  // (a stand-in for the Storybook the deploy puts there)
+  mkdirSync(join(ROOT, 'site', 'storybook'))
+  writeFileSync(join(ROOT, 'site', 'storybook', 'index.html'), '<!doctype html><title>Storybook</title><p>the stories</p>')
+  await installed(page)
+
+  // the app's worker is in charge of the site, and still Storybook's pages come from the site, not the app's copy
+  await page.goto(`${url}storybook/`)
+  await expect(page.getByText('the stories')).toBeVisible()
+  await expect(page.getByText('IronHanna')).toHaveCount(0)
 })

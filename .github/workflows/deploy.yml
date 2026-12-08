@@ -37,6 +37,13 @@ jobs:
       # no key yet: the app alone, without a backend
       - if: env.CONVEX_DEPLOY_KEY == ''
         run: npm run build
+      # the component stories, served beside the app at <site>/storybook/. Built after the app, so the app's service
+      # worker doesn't precache them (its file list is fixed at the app's build). A broken Storybook doesn't hold the
+      # app back: the app ships without it
+      - run: npm run build-storybook -- --output-dir dist/storybook
+        continue-on-error: true
+        env:
+          STORYBOOK_DISABLE_TELEMETRY: 1
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

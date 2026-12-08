@@ -19,6 +19,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff,woff2}'],
         navigateFallback: 'index.html',
+        // the Storybook deployed beside the app (<site>/storybook/) isn't the app: its pages go to the network
+        navigateFallbackDenylist: [/\/storybook\//],
         // nothing from other sites is cached: no runtime caching (a future backend's traffic passes straight through)
         runtimeCaching: [],
         cleanupOutdatedCaches: true,

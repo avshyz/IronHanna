@@ -2,3 +2,19 @@
   /* the app locks body scrolling (screens scroll internally); Storybook's canvas needs it back */
   html, body { overflow: auto !important; height: auto !important; background: #000 !important; }
 </style>
+<script>
+  // Storybook is served from the app's own site (<site>/storybook/), so it shares the app's localStorage. Stories seed
+  // the store; they must never write over someone's real workouts. Storage here lives in memory, per page
+  ;(() => {
+    const m = new Map()
+    const memory = {
+      get length() { return m.size },
+      key: (i) => [...m.keys()][i] ?? null,
+      getItem: (k) => (m.has(String(k)) ? m.get(String(k)) : null),
+      setItem: (k, v) => void m.set(String(k), String(v)),
+      removeItem: (k) => void m.delete(String(k)),
+      clear: () => m.clear(),
+    }
+    Object.defineProperty(window, 'localStorage', { value: memory, configurable: true })
+  })()
+</script>

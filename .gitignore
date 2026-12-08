@@ -11,3 +11,6 @@ dist
 # Local env (Clerk keys)
 *.local
 .clerk/
+
+# Storybook's build
+storybook-static/
