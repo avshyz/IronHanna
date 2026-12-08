@@ -13,8 +13,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { inflateSync } from 'node:zlib'
 import { rows } from './accel-rows.js'
+import { checkoutPort } from './port.mjs'
 
-const PORT = Number(process.env.ACCEL_PORT ?? 5180)
+const PORT = Number(process.env.ACCEL_PORT ?? checkoutPort('accel'))
 const PAGE = `http://127.0.0.1:${PORT}/dev-tools/accel-test.html`
 /** device pixels a box must travel between the two screenshots to count as moving */
 const MOVED = 30

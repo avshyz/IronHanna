@@ -3,13 +3,14 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { checkoutPort } from '../dev-tools/port.mjs'
 
 /*
  * The installable app, on the BUILT app (the dev server has no service worker): it opens with no connection, and
  * when a new version is deployed the "New version" toast offers it. Run with `npm run test:pwa`.
  * The build is served from a folder of its own, so a "new deploy" is a changed copy of it.
  */
-const PORT = 5299
+const PORT = checkoutPort('pwa')
 const ROOT = mkdtempSync(join(tmpdir(), 'ironhanna-pwa-'))
 let server: ChildProcess | null = null
 /** stop the server: npx's whole process group (killing npx alone can leave its http-server running) */

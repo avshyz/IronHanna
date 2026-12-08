@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test'
+import { checkoutPort } from './dev-tools/port.mjs'
 
 /**
  * End-to-end tests: every user flow, in WebKit on an iPhone-sized touch screen (the engine the app ships to);
@@ -9,7 +10,8 @@ import { defineConfig, devices } from '@playwright/test'
  * through expect's polling. Specs about an animation opt back in with
  * `test.use({ contextOptions: { reducedMotion: 'no-preference' } })`.
  */
-const PORT = 5199
+// this checkout's own (another worktree's server on a shared port would be reused, and its code tested)
+const PORT = Number(process.env.E2E_PORT ?? checkoutPort('e2e'))
 
 export default defineConfig({
   testDir: 'e2e',
