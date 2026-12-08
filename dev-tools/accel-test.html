@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Acceleration test</title>
 <style>
-  /* compact on purpose: every row has to fit on one iPhone screen, because the test reads a screenshot */
-  body { margin: 0; padding: 26px 12px 4px; background: #000; color: #fff; font: 8px/1.05 -apple-system, system-ui, sans-serif; }
+  /* compact on purpose: every row has to fit on one iPhone screen, above Safari's floating toolbar, because the test
+     reads a screenshot (a box under the toolbar isn't seen). ~14px a row: about 48 rows fit on an iPhone 18 Pro */
+  body { margin: 0; padding: 26px 12px 4px; background: #000; color: #fff; font: 7px/1.05 -apple-system, system-ui, sans-serif; }
   .row { margin: 0 0 1px; }
   .row > div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .track { position: relative; height: 8px; width: 280px; background: #1c1c1e; border-radius: 3px; }
+  .track { position: relative; height: 6px; width: 280px; background: #1c1c1e; border-radius: 3px; }
   /* the test finds the boxes by this colour — keep it, and keep anything else on the page off it */
-  .box { position: absolute; left: 0; top: 0; width: 12px; height: 8px; border-radius: 3px; background: #d4ff3a; }
+  .box { position: absolute; left: 0; top: 0; width: 12px; height: 6px; border-radius: 3px; background: #d4ff3a; }
   #status { position: fixed; top: 8px; left: 12px; right: 12px; font-weight: 600; font-size: 12px; }
   small { color: #8e8e93; }
   .main { color: #8e8e93; }
@@ -37,8 +38,10 @@
 
   let fm = null
   try {
-    // Motion itself — only reachable on the dev server, where Vite has the dependency bundle
-    fm = await import('/node_modules/.vite/deps/framer-motion.js')
+    // Motion itself — only on the dev server, which resolves the package to its dependency bundle. By its name, not
+    // the bundle's path: Vite's dependency scan reads this page too, and a path into a bundle that isn't built yet
+    // failed the whole scan (no pre-bundling at all on a fresh start: Motion missing here, the app reloading)
+    fm = await import('framer-motion')
   } catch {}
 
   for (const row of rows) {

@@ -4,7 +4,8 @@
 //
 //   npm run test:accel
 //
-// Needs macOS with Xcode and a booted iPhone simulator. Starts the dev server itself if it isn't running.
+// Needs macOS with Xcode and a booted iPhone simulator. Starts the dev server itself if it isn't running, and waits
+// until it serves Motion.
 // It opens the page in the simulator's Safari (taking over whatever was open there) and reads two screenshots
 // taken a few seconds apart during the freeze. It proves WHERE an animation runs, not how many fps it gets.
 import { execFileSync, spawn } from 'node:child_process'
@@ -148,6 +149,25 @@ if (!(await reachable())) {
     server.kill()
     fail(`The dev server did not come up on :${PORT}.`)
   }
+}
+
+// The page loads Motion from Vite's dependency bundle. A dev server that has just started (or whose bundle went
+// stale, as after a change to vite.config.ts) builds it first, and until it's built the page can't load Motion: its
+// Motion rows are skipped and would read as frozen. So wait until it's served.
+const MOTION = `http://127.0.0.1:${PORT}/node_modules/.vite/deps/framer-motion.js`
+const motionServed = async () => {
+  try {
+    return (await fetch(MOTION)).ok
+  } catch {
+    return false
+  }
+}
+for (let i = 0; i < 60 && !(await motionServed()); i++) await sleep(500)
+if (!(await motionServed())) {
+  server?.kill()
+  fail(
+    `The dev server on :${PORT} doesn't serve Motion's bundle (${MOTION}), so the page's Motion rows can't run. Its dependency scan may have failed: run \`npx vite --force\` and read what it says.`,
+  )
 }
 
 let exit = 0
