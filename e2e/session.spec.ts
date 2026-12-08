@@ -869,7 +869,8 @@ test.describe('swap sheet', () => {
     // today only: the pin stays until you say otherwise
     const note = page.locator('.swap-note')
     await expect(note).toContainText('Use it every time?')
-    // (the note sits under the exercise's cue)
+    // (the note sits under the exercise's cue — once Hack Squat's has faded out)
+    await expect(page.locator('.cue')).toHaveCount(1)
     expect((await note.boundingBox())!.y).toBeGreaterThan((await page.locator('.cue').boundingBox())!.y)
     expect((await saved(page)).pins).toEqual(pins)
     await note.getByRole('button', { name: 'Always' }).click()
