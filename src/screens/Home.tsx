@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
 import { useContext, useEffect, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import type { SetupMode } from './Setup'
-import { PROGRAMS, prettyName, routineName, TOTAL_WEEKS, type ProgramId, type Workout } from '../data'
+import { PROGRAMS, prettyName, routineName, setsReps, TOTAL_WEEKS, type ProgramId, type Workout } from '../data'
 import { bodyFocusFor, IconChart, IconFire, IconHeart, IconCheck, IconSnowflake, IconChevron, IconClose, IconGear, IconList, IconNext, IconPlay, IconPlus, WorkoutIcon } from '../components/Icons'
 import { AppSheet } from '../components/SilkSheet'
 import { Btn, Collapse, Confetti, MorphHeight, MorphLabel, NavCtx, Screen, Switch } from '../components/UI'
@@ -129,6 +129,23 @@ function Countdown({ until }: { until: number }) {
   )
 }
 
+/** time since `since`, ticking once a second: m:ss, then h:mm:ss past an hour */
+function ElapsedClock({ since }: { since: number }) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const s = Math.max(0, Math.floor((Date.now() - since) / 1000))
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const h = Math.floor(s / 3600)
+  const text = h > 0 ? `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`
+  return (
+    <span className="resume-clock rounded">
+      {text}
+    </span>
+  )
+}
 
 // Home is seen every app open: one quick, staggered fade-up, nothing that loops
 // Home is remounted every time you navigate back to it; its entrance only plays the first time per launch
@@ -236,9 +253,9 @@ export function Home({ nav }: { nav: Nav }) {
   const programDone = shownDone && week >= TOTAL_WEEKS
   const sw = session ? programWorkout(session) : null
   const sDone = session ? session.status.filter((x) => x === 'done').length : 0
-  const mins = session ? Math.round((Date.now() - session.startedAt) / 60000) : 0
   // the exercise you're on, as you're doing it (a swap shows as the swap)
-  const current = session ? doneAs(session, sessionExercises(session)[session.current]?.name ?? '', session.current) : null
+  const currentEx = session ? (sessionExercises(session)[session.current] ?? null) : null
+  const current = session && currentEx ? doneAs(session, currentEx.name, session.current) : null
   const freezes = useStore((s) => s.freezes ?? [])
   const goal = useStore(weeklyGoal)
   // the streak is yours, path or none
@@ -310,6 +327,7 @@ export function Home({ nav }: { nav: Nav }) {
                 press={0.97}
                 className="card"
                 style={{ width: '100%', textAlign: 'left', padding: 18, background: 'var(--accent)', color: 'var(--accent-ink)', position: 'relative', overflow: 'hidden' }}
+                aria-label={`Resume ${sw.title}, ${sDone}/${session.status.length} done${current ? `, on ${prettyName(current)}` : ''}`}
                 onClick={() => {
                   sfx.next()
                   nav.go({ name: 'session' })
@@ -324,19 +342,18 @@ export function Home({ nav }: { nav: Nav }) {
                   transition={{ duration: 1.1, delay: 0.5, ease: easeInOut }}
                 />
                 )}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14, position: 'relative' }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, opacity: 0.6 }}>{mins < 1 ? 'Just started' : `Started ${mins} min ago`}</div>
-                    <div className="display h2" style={{ marginTop: 2 }}>
-                      {sw.title}
-                    </div>
-                    <div style={{ fontSize: 14, fontWeight: 500, marginTop: 4, opacity: 0.75, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {sDone}/{session.status.length} done{current ? ` · ${prettyName(current)}` : ''}
-                    </div>
-                  </div>
-                  <span style={{ width: 50, height: 50, borderRadius: 99, background: 'var(--accent-ink)', color: 'var(--accent)', display: 'grid', placeItems: 'center', flex: 'none' }}>
+                {/* the workout, and the exercise you're on with its sets × reps; how long you've been at it; and resume */}
+                <div className="resume-head">
+                  <div className="display h2 resume-name">{sw.title}</div>
+                  <ElapsedClock since={session.startedAt} />
+                  <span className="resume-play" aria-hidden>
                     <IconPlay size={22} />
                   </span>
+                  {currentEx && current && (
+                    <div className="resume-sub rounded">
+                      {prettyName(current)} · {setsReps(currentEx, current)}
+                    </div>
+                  )}
                 </div>
                 {/* progress through the workout, across the full width of the card */}
                 <div style={{ display: 'flex', gap: 3, marginTop: 14, position: 'relative' }}>
