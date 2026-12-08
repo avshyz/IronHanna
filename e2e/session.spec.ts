@@ -384,6 +384,12 @@ test.describe('exercise screen', () => {
     await shows(page, 'Weight', '60 kg')
   })
 
+  test('a one-legged move with a dumbbell in each hand counts its reps and its weight per side', async ({ page }) => {
+    await openWorkout(page, user({ session: running({}, ['BULGARIAN SPLIT SQUAT']), weights: { 'BULGARIAN SPLIT SQUAT': 16 } }))
+    await expect(page.locator('.wheel-label.unit')).toHaveText(/Weight\s*\/ side/i)
+    await shows(page, 'Weight', '16 kg per side')
+  })
+
   test('a long weight in the other unit fits its box, ≈ included', async ({ page }) => {
     await openWorkout(page, user({ session: running(), weights: { 'BACK SQUAT': 135 } }))
     await page.getByRole('button', { name: 'Show this weight in the other unit' }).click()
