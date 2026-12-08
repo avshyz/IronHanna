@@ -1,9 +1,13 @@
+import type { Equipment } from './index'
+
 /**
  * The book's substitutes (the exercises you can swap to, `SUBS`) aren't in any routine, and the book only lists
  * them: these are their cues and muscles, written for the app. Their equipment is guessed from the name
- * (`guessEquip`); `weightLabel` and `perSide` as in the routines' exercises (`M` in index.ts).
+ * (`guessEquip`) unless `equip` says otherwise; `weightLabel` and `perSide` as in the routines' exercises (`M` in index.ts).
  */
 export interface AltMeta {
+  /** the equipment, where the name doesn't say it (a lunge done holding dumbbells) */
+  equip?: Equipment
   muscles: string[]
   cue: string
   perSide?: boolean
@@ -62,8 +66,8 @@ export const ALT_META: Record<string, AltMeta> = {
   'SMITH MACHINE SQUAT': { muscles: ['Quads', 'Glutes'], cue: 'Feet slightly in front of the bar, sit straight down, chest up.' },
   'SISSY SQUAT': { muscles: ['Quads'], cue: 'Hold on, rise onto your toes and let the knees travel forward as you lean back.' },
   'SMITH MACHINE REVERSE LUNGE': { muscles: ['Quads', 'Glutes'], cue: 'Step back, drop the back knee toward the floor, drive up through the front foot.', perSide: true },
-  'BULGARIAN SPLIT SQUAT': { muscles: ['Quads', 'Glutes'], cue: 'Back foot on the bench, sink straight down, keep the front heel planted.', perSide: true, weightPerSide: true },
-  'WALKING LUNGE': { muscles: ['Quads', 'Glutes'], cue: 'Long steady steps, back knee toward the floor, drive through the front heel.', perSide: true, weightPerSide: true },
+  'BULGARIAN SPLIT SQUAT': { equip: 'dumbbell', muscles: ['Quads', 'Glutes'], cue: 'Back foot on the bench, sink straight down, keep the front heel planted.', perSide: true, weightPerSide: true },
+  'WALKING LUNGE': { equip: 'dumbbell', muscles: ['Quads', 'Glutes'], cue: 'Long steady steps, back knee toward the floor, drive through the front heel.', perSide: true, weightPerSide: true },
   'TRAP BAR DEADLIFT': { muscles: ['Quads', 'Glutes', 'Hamstrings'], cue: 'Stand in the middle, chest up, push the floor away and stand tall.' },
   'SUMO DEADLIFT': { muscles: ['Glutes', 'Hamstrings', 'Quads'], cue: 'Wide stance, knees out, pull the slack out of the bar, then stand up.' },
   'LEG EXTENSION MACHINE HIP THRUST': { muscles: ['Glutes'], cue: 'Upper back on the seat, pad across your hips, drive up and squeeze at the top.' },
@@ -86,5 +90,5 @@ export const ALT_META: Record<string, AltMeta> = {
   'REVERSE CRUNCH': { muscles: ['Abs'], cue: 'Lying down, roll your hips off the floor toward your chest, lower slowly.', weightLabel: null },
   "CAPTAIN'S CHAIR CRUNCH": { muscles: ['Abs'], cue: 'Back on the pad, bring your knees to your chest and tilt your pelvis up.', weightLabel: null },
   'HANGING LEG RAISE HOLD': { muscles: ['Abs'], cue: 'Hang still with your legs raised to hip height and hold without swinging.', weightLabel: null },
-  'PALLOF PRESS': { muscles: ['Core', 'Obliques'], cue: 'Side-on to the cable, press the handle straight out and don’t let it turn you.', perSide: true, weightPerSide: true },
+  'PALLOF PRESS': { muscles: ['Core', 'Obliques'], cue: 'Side-on to the cable, press the handle straight out and don’t let it turn you.', perSide: true },
 }

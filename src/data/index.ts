@@ -120,9 +120,9 @@ export function metaFor(name: string): ExerciseMeta {
   // one without its own (a newer substitute) borrows the muscles of the exercise it replaces
   const parent = ALT_PARENT[name]
   if (parent) {
-    const equip = guessEquip(name)
-    const noWeight = equip === 'bodyweight' && /CRUNCH|SIT-UP|HOLD|BAND WALK|PUSH-UP/.test(name)
     const own = ALT_META[name]
+    const equip = own?.equip ?? guessEquip(name)
+    const noWeight = equip === 'bodyweight' && /CRUNCH|SIT-UP|HOLD|BAND WALK|PUSH-UP/.test(name)
     return {
       equip,
       muscles: own?.muscles ?? M[parent]?.muscles ?? [],
