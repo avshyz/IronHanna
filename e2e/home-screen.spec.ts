@@ -22,7 +22,14 @@ const bodyColour = (page: Page) => colourOf(page, 'body')
 const edgeColour = (page: Page) => colourOf(page, '.edge-top')
 /** as the home-screen app: Apple's `navigator.standalone` says so */
 const fromHomeScreen = (page: Page) => page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }))
-const settingsTop = async (page: Page) => (await settingsButton(page).boundingBox())!.y
+/** where the Settings button sits, once the page has stopped moving (its web fonts in, its layout still) */
+const settingsTop = async (page: Page) => {
+  await page.evaluate(() => document.fonts.ready)
+  const y = async () => (await settingsButton(page).boundingBox())!.y
+  let last = await y()
+  await expect.poll(async () => last === (last = await y()), { intervals: [100] }).toBe(true)
+  return last
+}
 const backTop = async (page: Page) => {
   await tile(page, 'All workouts').click()
   await screenSettled(page)

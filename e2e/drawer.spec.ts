@@ -63,7 +63,8 @@ const cancelPill = (sheet: Locator) => sheet.getByRole('button', { name: 'Cancel
 const subLine = (sheet: Locator) => sheet.locator('.workout-sheet-sub')
 
 async function startEditing(sheet: Locator) {
-  await editPill(sheet).click()
+  // a tap, once the drawer is still (Playwright's click would scroll a sheet that's still moving away)
+  await tapIn(sheet, /^Edit$/)
   await expect(cancelPill(sheet)).toBeVisible()
   // the grips, swap and remove buttons grow in (and long names re-wrap) — measure rows once that's done
   await settled(sheet)
@@ -120,6 +121,9 @@ async function addFromPicker(page: Page, query: string, name: string) {
   await drawer(page).getByRole('button', { name: 'Modify', exact: true }).click()
   const picker = sheetWith(page, /Modify exercises/)
   await expect(picker.getByText('Modify exercises', { exact: true })).toBeVisible()
+  // once it has settled: just as a sheet comes to rest, Silk can send a focus in it back where it was, and the typing
+  // goes nowhere
+  await settled(picker)
   await picker.getByRole('searchbox', { name: 'Search exercises' }).fill(query)
   await picker.getByRole('button', { name: `Add ${name}`, exact: true }).click()
   // the picker closes (a key pressed while it's still going belongs to it)
@@ -574,6 +578,8 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     const search = picker.getByRole('searchbox', { name: 'Search exercises' })
     const offers = (name: string) => picker.getByRole('button', { name: `Add ${name}`, exact: true })
     const listed = () => picker.locator('.cell-title').allTextContents()
+    // (once it has settled: typing just as it comes to rest can go nowhere — see addFromPicker)
+    await settled(picker)
 
     // a letter missing in one word, the other not typed to its end
     await search.fill('dumbel pres')
@@ -1097,7 +1103,9 @@ test.describe('during a workout: the overview drawer', () => {
     expect(await tint(sheet, 'Glute Ham Raise')).toBe('plain')
     expect(await tint(sheet, 'Cable Curl')).toBe('plain')
     const grey = await css(plain, '.row-icon', 'color')
-    expect(await css(swapped, '.row-icon', 'color')).toBe(grey)
+    expect(await css(added, '.row-icon', 'color')).toBe(grey)
+    // (the swapped one is the exercise you're on: its icon is the current row's lime, not a swap colour)
+    expect(await css(swapped, '.row-icon', 'color')).toBe('rgb(212, 255, 58)')
     // only the done one's name is greyed: the rest are white
     const white = await css(plain, '.row-title', 'color')
     expect(white).toBe('rgb(255, 255, 255)')
@@ -1464,6 +1472,8 @@ test.describe('closing the drawer mid-edit', () => {
 
     await expect(closeQuestion(page)).toBeVisible()
     await appRecedes(page)
+    // (once it has come to rest: an Escape just as it arrives is lost)
+    await settled(closeQuestion(page))
     await page.keyboard.press('Escape')
     // still open, where it was, still editing
     await expect(closeQuestion(page)).toHaveCount(0)

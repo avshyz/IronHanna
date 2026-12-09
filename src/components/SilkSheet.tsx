@@ -210,7 +210,9 @@ export function SilkSheet({ open, onClose, children, page = false, dismissible =
                 }
               : undefined
           }
-          onEscapeKeyDown={(e) => outside(e, false)}
+          // Closing, it isn't the sheet on top any more (as it lets taps through): Escape goes on to the one beneath it.
+          // Silk counts it on top until it has slid away, so an Escape just after it started closing was lost.
+          onEscapeKeyDown={(e) => (open ? outside(e, false) : e.changeDefault({ dismiss: false, stopOverlayPropagation: false }))}
           // Until it rests fully up, the view says it's travelling (from the start: Silk presents it a beat after
           // `open`). The e2e tests wait for that before tapping in a sheet.
           data-travelling=""

@@ -1,4 +1,4 @@
-import { expect, live, noSheet, open, saved, sessionLog, test, topSheet, user, workoutRow } from './fixtures'
+import { expect, live, noSheet, open, saved, sessionLog, settled, test, topSheet, user, workoutRow } from './fixtures'
 
 test.describe('onboarding', () => {
   test('a first run picks a path, a weekly goal and a week, then lands on Home', async ({ page }) => {
@@ -154,6 +154,8 @@ test.describe('home with no path', () => {
     // made in a draft: on screen, but not kept
     expect((await live(page)).custom).toMatchObject([{ title: 'My Workout', exercises: [] }])
     expect((await saved(page)).custom ?? []).toEqual([])
+    // (once it has come to rest: an Escape just as it arrives is lost)
+    await settled(sheet)
     await page.keyboard.press('Escape')
     await noSheet(page)
     await expect.poll(async () => (await live(page)).custom ?? []).toEqual([])

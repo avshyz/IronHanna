@@ -150,6 +150,8 @@ test.describe('warm-up', () => {
     await open(page, user())
     await page.getByText('Lower Body #1', { exact: true }).first().click()
     await expect(heading(page, 'Warm up')).toBeVisible()
+    // (once the workout has slid in: a tap aimed at a button still moving lands beside it)
+    await screenSettled(page)
 
     await page.getByRole('button', { name: 'Skip the warm-up' }).click()
     await expect(heading(page, 'Back Squat')).toBeVisible()
@@ -1247,6 +1249,9 @@ test.describe('leaving a workout', () => {
   test('a running workout survives a reload: Home offers to resume it where you were, rest included', async ({ page }) => {
     await open(page, user())
     await page.getByText('Lower Body #1', { exact: true }).first().click()
+    // (once the workout has slid in: a tap aimed at a button still moving lands beside it)
+    await expect(heading(page, 'Warm up')).toBeVisible()
+    await screenSettled(page)
     await page.getByRole('button', { name: 'Skip the warm-up' }).click()
     await expect(heading(page, 'Back Squat')).toBeVisible()
     await edit(page)

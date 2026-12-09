@@ -277,6 +277,8 @@ export async function openWorkout(page: Page, state: Json) {
   await open(page, state)
   await workoutRow(page, 'In progress').click()
   await expect(page.getByRole('button', { name: 'Workout overview' })).toBeVisible()
+  // and has finished sliding in: a tap aimed at a button that's still moving can land beside it (on the header)
+  await screenSettled(page)
 }
 
 /**

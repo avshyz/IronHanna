@@ -42,6 +42,9 @@ async function addOwn(page: Page) {
 /** in the open picker: search, and tap the exercise */
 async function pick(page: Page, query: string, name: string) {
   const p = picker(page)
+  // once it has settled: just as a sheet comes to rest, Silk sends a focus in it back to the text field focused before
+  // (the drawer's name), so typing then would rename the workout
+  await settled(p)
   await p.getByRole('searchbox', { name: 'Search exercises' }).fill(query)
   await p.getByRole('button', { name: `Add ${name}`, exact: true }).click()
   // it shows as added, and stays tappable (to take it out again)
