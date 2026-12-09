@@ -22,8 +22,11 @@ const stop = (p: ChildProcess | null) => {
   }
 }
 
-/** serve the built app — or take it down (no connection: Playwright's offline switch breaks WebKit's reload) */
-async function serve(on: boolean) {
+/**
+ * serve the built app — or take it down (no connection: Playwright's offline switch breaks WebKit's reload).
+ * `maxAge`: how long browsers may keep a file without asking again (GitHub Pages: 600 s, on every file)
+ */
+async function serve(on: boolean, maxAge = -1) {
   stop(server)
   server = null
   if (!on) {
@@ -37,7 +40,7 @@ async function serve(on: boolean) {
     }
     throw new Error('the built app is still served')
   }
-  server = spawn('npx', ['--yes', 'http-server', join(ROOT, 'site'), '-p', String(PORT), '-c-1', '-s'], { stdio: 'ignore', detached: true })
+  server = spawn('npx', ['--yes', 'http-server', join(ROOT, 'site'), '-p', String(PORT), `-c${maxAge}`, '-s'], { stdio: 'ignore', detached: true })
   for (let i = 0; i < 100; i++) {
     try {
       if ((await fetch(`http://localhost:${PORT}/`)).ok) return
@@ -114,4 +117,33 @@ test("the Storybook deployed beside the app (<site>/storybook/) isn't answered w
   await page.goto(`${url}storybook/`)
   await expect(page.getByText('the stories')).toBeVisible()
   await expect(page.getByText('IronHanna')).toHaveCount(0)
+})
+
+test("a new deploy's Storybook shows at once, though the site lets browsers keep its files 10 minutes", async ({ page }) => {
+  // (a stand-in for the Storybook the deploy puts there: its pages and story list keep their names from build to build)
+  const storybook = join(ROOT, 'site', 'storybook')
+  const deploy = (v: string) => {
+    writeFileSync(
+      join(storybook, 'index.html'),
+      `<!doctype html><title>Storybook</title><p id="list"></p><iframe src="iframe.html?id=a"></iframe>
+       <script>fetch('./index.json').then((r) => r.json()).then((j) => (document.getElementById('list').textContent = j.list))</script>`,
+    )
+    writeFileSync(join(storybook, 'iframe.html'), `<!doctype html><p>story ${v}</p>`)
+    writeFileSync(join(storybook, 'index.json'), JSON.stringify({ list: `list ${v}` }))
+  }
+  mkdirSync(storybook)
+  deploy('v1')
+  await serve(true, 600)
+  await installed(page)
+
+  await page.goto(`${url}storybook/`)
+  await expect(page.getByText('list v1')).toBeVisible()
+  await expect(page.frameLocator('iframe').getByText('story v1')).toBeVisible()
+
+  // a new deploy, a minute later: the browser still holds the old files, and may keep them unasked
+  deploy('v2')
+  await page.goto(url)
+  await page.goto(`${url}storybook/`)
+  await expect(page.getByText('list v2')).toBeVisible()
+  await expect(page.frameLocator('iframe').getByText('story v2')).toBeVisible()
 })

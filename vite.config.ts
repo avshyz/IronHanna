@@ -21,8 +21,21 @@ export default defineConfig({
         navigateFallback: 'index.html',
         // the Storybook deployed beside the app (<site>/storybook/) isn't the app: its pages go to the network
         navigateFallbackDenylist: [/\/storybook\//],
-        // nothing from other sites is cached: no runtime caching (a future backend's traffic passes straight through)
-        runtimeCaching: [],
+        // nothing is cached at runtime: other sites' traffic (the backend's) passes straight through
+        runtimeCaching: [
+          {
+            // The Storybook beside the app: GitHub Pages lets browsers keep any file 10 minutes without asking, and
+            // Storybook's pages, story list and manager scripts keep their names from build to build, so after a
+            // deploy the old stories would stay. They're asked of the site every time (an unchanged file costs a
+            // "not modified" answer); its hashed files (assets/) keep the browser's cache. With no connection, it
+            // falls back to whatever the browser holds, as without the worker.
+            // A RegExp, not a function: it's tested on every request the app makes and can't throw, and Workbox only
+            // takes a match on another site at the URL's start, which this can't be. The app's own files and pages
+            // are answered by the routes before this one.
+            urlPattern: /\/storybook\/(?!assets\/)/,
+            handler: ({ request }) => fetch(request, { cache: 'no-cache' }).catch(() => fetch(request)),
+          },
+        ],
         cleanupOutdatedCaches: true,
       },
       // not in development: the dev server (and the e2e tests on it) stay as they are
