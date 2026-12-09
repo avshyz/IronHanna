@@ -38,6 +38,22 @@ import {
   CloudUploadIcon,
   CloudSavingDone01Icon,
   CloudAlertIcon,
+  Cancel01Icon,
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
+  ArrowRight02Icon,
+  SkipForwardIcon,
+  ArrowLeftRightIcon,
+  PencilEdit01Icon,
+  Delete02Icon,
+  StopWatchIcon,
+  UndoIcon,
+  LeftToRightListBulletIcon,
+  Tick02Icon,
+  Settings02Icon,
+  ChartLineData01Icon,
+  YoutubeIcon,
+  ChampionIcon,
 } from '@hugeicons/core-free-icons'
 import type { Equipment } from '../data'
 
@@ -73,37 +89,15 @@ export function EquipIcon({ type, size = 96, draw = false }: { type: Equipment; 
   )
 }
 
-/* small UI icons */
+/* small UI icons — all Hugeicons, stroke · rounded (the free set's style), at stroke 2 */
 type IP = { size?: number }
-const s = (size = 22) => ({
-  width: size,
-  height: size,
-  viewBox: '0 0 24 24',
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeWidth: 2,
-  strokeLinecap: 'round' as const,
-  strokeLinejoin: 'round' as const,
-})
 
-export const IconClose = ({ size }: IP) => (
-  <svg {...s(size)}><path d="M6 6l12 12M18 6L6 18" /></svg>
-)
-export const IconBack = ({ size }: IP) => (
-  <svg {...s(size)}><path d="M15 5l-7 7 7 7" /></svg>
-)
-export const IconNext = ({ size }: IP) => (
-  <svg {...s(size)}><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-)
-export const IconChevron = ({ size }: IP) => (
-  <svg {...s(size)}><path d="M9 6l6 6-6 6" /></svg>
-)
-export const IconSkip = ({ size }: IP) => (
-  <svg {...s(size)}><path d="M5 5l9 7-9 7V5zM18 5v14" /></svg>
-)
-export const IconSwap = ({ size }: IP) => (
-  <svg {...s(size)}><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" /></svg>
-)
+export const IconClose = ({ size = 22 }: IP) => <HugeiconsIcon icon={Cancel01Icon} size={size} strokeWidth={2} color="currentColor" />
+export const IconBack = ({ size = 22 }: IP) => <HugeiconsIcon icon={ArrowLeft01Icon} size={size} strokeWidth={2} color="currentColor" />
+export const IconNext = ({ size = 22 }: IP) => <HugeiconsIcon icon={ArrowRight02Icon} size={size} strokeWidth={2} color="currentColor" />
+export const IconChevron = ({ size = 22 }: IP) => <HugeiconsIcon icon={ArrowRight01Icon} size={size} strokeWidth={2} color="currentColor" />
+export const IconSkip = ({ size = 22 }: IP) => <HugeiconsIcon icon={SkipForwardIcon} size={size} strokeWidth={2} color="currentColor" />
+export const IconSwap = ({ size = 22 }: IP) => <HugeiconsIcon icon={ArrowLeftRightIcon} size={size} strokeWidth={2} color="currentColor" />
 /** search field */
 export function IconSearch({ size = 16 }: IP) {
   return <HugeiconsIcon icon={Search01Icon} size={size} strokeWidth={2} color="currentColor" />
@@ -127,12 +121,8 @@ export const IconAdd = ({ size = 14 }: IP) => <HugeiconsIcon icon={PlusSignIcon}
 export function IconConvert({ size = 14 }: IP) {
   return <HugeiconsIcon icon={ArrowDataTransferHorizontalIcon} size={size} strokeWidth={2} color="currentColor" />
 }
-export const IconPencil = ({ size }: IP) => (
-  <svg {...s(size)}><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg>
-)
-export const IconTrash = ({ size }: IP) => (
-  <svg {...s(size)}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
-)
+export const IconPencil = ({ size = 22 }: IP) => <HugeiconsIcon icon={PencilEdit01Icon} size={size} strokeWidth={2} color="currentColor" />
+export const IconTrash = ({ size = 22 }: IP) => <HugeiconsIcon icon={Delete02Icon} size={size} strokeWidth={2} color="currentColor" />
 /** Which part of the body a workout trains — a small figure with that region lit. */
 export type BodyFocus = 'full' | 'upper' | 'lower' | 'chest' | 'back' | 'legsAbs' | 'shoulders'
 
@@ -162,51 +152,31 @@ export function WorkoutIcon({ focus, size = 24 }: { focus: BodyFocus; size?: num
   return <HugeiconsIcon icon={BODY[focus]} size={size} strokeWidth={1.6} color="currentColor" />
 }
 
-export const IconTimer = ({ size }: IP) => (
-  <svg {...s(size)}><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2M9 2h6" /></svg>
-)
-export const IconRewind = ({ size }: IP) => (
-  <svg {...s(size)}><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>
-)
-export const IconList = ({ size }: IP) => (
-  <svg {...s(size)}><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg>
-)
-export const IconCheck = ({ size }: IP) => (
-  <svg {...s(size)}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-)
-export const IconGear = ({ size }: IP) => (
-  <svg {...s(size)}>
-    <circle cx="12" cy="12" r="3" />
-    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
-  </svg>
-)
+export const IconTimer = ({ size = 22 }: IP) => <HugeiconsIcon icon={StopWatchIcon} size={size} strokeWidth={2} color="currentColor" />
+export const IconRewind = ({ size = 22 }: IP) => <HugeiconsIcon icon={UndoIcon} size={size} strokeWidth={2} color="currentColor" />
+export const IconList = ({ size = 22 }: IP) => <HugeiconsIcon icon={LeftToRightListBulletIcon} size={size} strokeWidth={2} color="currentColor" />
+export const IconCheck = ({ size = 22 }: IP) => <HugeiconsIcon icon={Tick02Icon} size={size} strokeWidth={2} color="currentColor" />
+export const IconGear = ({ size = 22 }: IP) => <HugeiconsIcon icon={Settings02Icon} size={size} strokeWidth={2} color="currentColor" />
 /** a new version of the app (the update toast) */
 export const IconRefresh = ({ size = 18 }: IP) => <HugeiconsIcon icon={ArrowReloadHorizontalIcon} size={size} strokeWidth={2} color="currentColor" />
-/** pause / play for the warm-up timer's Pause ⇄ Resume (Hugeicons, filled — as IconPlay below, for Start buttons) */
-export const IconPause = ({ size = 18 }: IP) => <HugeiconsIcon icon={PauseIcon} size={size} strokeWidth={2} color="currentColor" fill="currentColor" />
-export const IconPlayHi = ({ size = 18 }: IP) => <HugeiconsIcon icon={PlayIcon} size={size} strokeWidth={2} color="currentColor" fill="currentColor" />
-/** Hugeicons' play, filled in (its outline drawn over the fill keeps the rounded corners) */
-export const IconPlay = ({ size = 18 }: IP) => <HugeiconsIcon icon={PlayIcon} size={size} strokeWidth={2} color="currentColor" fill="currentColor" />
-export const IconChart = ({ size }: IP) => (
-  <svg {...s(size)}><path d="M4 19h16M7 15l4-4 3 3 5-6" /></svg>
-)
-export const IconPlus = ({ size }: IP) => (
-  <svg {...s(size)}><path d="M12 5v14M5 12h14" /></svg>
-)
-/** monochrome outline "play" mark for YouTube links — follows currentColor */
-export const IconYouTube = ({ size = 20 }: IP) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
-    <rect x="2.5" y="5" width="19" height="14" rx="4.5" />
-    <path d="M10 9.2v5.6l4.8-2.8z" />
-  </svg>
-)
+/** pause / play: the warm-up timer's Pause ⇄ Resume, and the Start buttons */
+export const IconPause = ({ size = 18 }: IP) => <HugeiconsIcon icon={PauseIcon} size={size} strokeWidth={2} color="currentColor" />
+export const IconPlay = ({ size = 18 }: IP) => <HugeiconsIcon icon={PlayIcon} size={size} strokeWidth={2} color="currentColor" />
+export const IconChart = ({ size = 22 }: IP) => <HugeiconsIcon icon={ChartLineData01Icon} size={size} strokeWidth={2} color="currentColor" />
+export const IconPlus = ({ size = 22 }: IP) => <HugeiconsIcon icon={PlusSignIcon} size={size} strokeWidth={2} color="currentColor" />
+/** YouTube links — follows currentColor */
+export const IconYouTube = ({ size = 20 }: IP) => <HugeiconsIcon icon={YoutubeIcon} size={size} strokeWidth={1.8} color="currentColor" />
+/** the finish screen's trophy */
+export const IconTrophy = ({ size = 26 }: IP) => <HugeiconsIcon icon={ChampionIcon} size={size} strokeWidth={2} color="currentColor" />
+/** Hugeicons' tick as a path, for a check that draws itself in (the finish screen's) */
+export const TICK_PATH = String(Tick02Icon[0][1].d)
 
 export function IconFire({ size = 16 }: IP) {
   return <HugeiconsIcon icon={FireIcon} size={size} strokeWidth={1.8} color="currentColor" />
 }
 
 export function IconHeart({ size = 16 }: IP) {
-  return <HugeiconsIcon icon={FavouriteIcon} size={size} strokeWidth={2} color="currentColor" fill="currentColor" />
+  return <HugeiconsIcon icon={FavouriteIcon} size={size} strokeWidth={2} color="currentColor" />
 }
 
 export function IconSnowflake({ size = 16 }: IP) {

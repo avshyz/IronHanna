@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { metaFor, prettyName, setsReps, type Exercise } from '../data'
 import { SUBS } from '../data/subs'
-import { IconCheck, IconClose, IconFire, IconInfo, IconList, IconNext, IconPause, IconPlayHi, IconRewind, IconSkip, IconSwap } from '../components/Icons'
+import { IconCheck, IconClose, IconFire, IconInfo, IconList, IconNext, IconPause, IconPlay, IconRewind, IconSkip, IconSwap } from '../components/Icons'
 import { WorkoutSheet, type WorkoutSource } from '../components/WorkoutSheet'
 import { ExerciseWheels } from '../components/ExerciseWheels'
 import { ConfirmSheet } from '../components/ConfirmSheet'
@@ -310,7 +310,7 @@ export function SessionScreen({
             }}
             aria-label={warmPaused ? 'Resume the warm-up' : 'Pause the warm-up'}
           >
-            <MorphLabel on={warmPaused} off={{ icon: <IconPause size={18} />, label: 'Pause' }} onState={{ icon: <IconPlayHi size={18} />, label: 'Resume' }} />
+            <MorphLabel on={warmPaused} off={{ icon: <IconPause size={18} />, label: 'Pause' }} onState={{ icon: <IconPlay size={18} />, label: 'Resume' }} />
           </Btn>
           <Btn
             className="btn btn-secondary"

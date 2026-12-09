@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { EquipIcon, WorkoutIcon, type BodyFocus, IconBack, IconChart, IconCheck, IconChevron, IconClose, IconConvert, IconGear, IconList, IconNext, IconPlay, IconPlus, IconRewind, IconSkip, IconTimer, IconYouTube } from '../../components/Icons'
+import { EquipIcon, WorkoutIcon, type BodyFocus } from '../../components/Icons'
+import * as AllIcons from '../../components/Icons'
 import type { Equipment as EquipmentType } from '../../data'
 import { Canvas } from '../helpers'
 import { metaFor, prettyName, PROGRAMS } from '../../data'
@@ -48,13 +49,14 @@ export const Workouts: StoryObj = {
   ),
 }
 
+/** Every interface icon (each `Icon…` in `components/Icons`): all Hugeicons, stroke · rounded. */
 export const Interface: StoryObj = {
   render: () => {
-    const icons = { IconBack, IconNext, IconChevron, IconClose, IconCheck, IconSkip, IconTimer, IconRewind, IconList, IconGear, IconPlay, IconChart, IconPlus, IconYouTube, IconConvert }
+    const icons = Object.entries(AllIcons).filter(([name]) => name.startsWith('Icon')) as [string, (p: { size?: number }) => React.ReactNode][]
     return (
       <Canvas width={420}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 16 }}>
-          {Object.entries(icons).map(([name, I]) => (
+          {icons.map(([name, I]) => (
             <div key={name} className="stack" style={{ alignItems: 'center', gap: 6 }}>
               <span className="accent">
                 <I size={24} />

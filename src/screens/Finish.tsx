@@ -4,6 +4,7 @@ import type { Nav } from '../App'
 import { prettyName, PROGRAMS, routineName, TOTAL_WEEKS } from '../data'
 import { Btn, Confetti, Screen } from '../components/UI'
 import { StreakSplash } from '../components/StreakSplash'
+import { IconTrophy, TICK_PATH } from '../components/Icons'
 import { programWorkout, useStore, useWorkoutDays, weeklyGoal, type SessionLog } from '../store'
 import { fmtWeight } from '../lib/format'
 import { liftWeight } from '../lib/units'
@@ -19,15 +20,6 @@ import { weeklyStreak } from '../lib/streak'
  * the screen follows it.
  */
 const ARRIVED = 0.15
-
-function Trophy({ size = 26 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" />
-      <path d="M17 6h3v1a4 4 0 0 1-4 4M7 6H4v1a4 4 0 0 0 4 4" />
-    </svg>
-  )
-}
 
 export function Finish({
   nav,
@@ -134,7 +126,7 @@ export function Finish({
           style={{ width: 112, height: 112, borderRadius: 99, background: 'var(--accent)', display: 'grid', placeItems: 'center', boxShadow: '0 0 80px rgba(212,255,58,.35)' }}
         >
           <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-            <motion.path d="M5 12.5l4.5 4.5L19 7.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.35, delay: ARRIVED + 0.28, ease: easeOut }} />
+            <motion.path d={TICK_PATH} initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.35, delay: ARRIVED + 0.28, ease: easeOut }} />
           </svg>
         </motion.div>
         )}
@@ -169,7 +161,7 @@ export function Finish({
               animate={{ transform: [tf(0, 0, 1, 0), tf(0, 0, 1, -14), tf(0, 0, 1, 12), tf(0, 0, 1, -8), tf(0, 0, 1, 0)] }}
               transition={{ delay: 1.4, duration: 0.6, ease: easeOut }}
             >
-              <Trophy size={22} />
+              <IconTrophy size={22} />
             </motion.span>
             <span style={{ fontSize: 17, fontWeight: 700 }}>You broke {prs.length === 1 ? 'a record' : `${prs.length} records`}!</span>
           </div>
@@ -259,7 +251,7 @@ function WeekBadge({ week, last }: { week: number; last: boolean }) {
       >
         {last ? (
           <span style={{ color: '#ffd60a' }}>
-            <Trophy size={52} />
+            <IconTrophy size={52} />
           </span>
         ) : (
           <>
