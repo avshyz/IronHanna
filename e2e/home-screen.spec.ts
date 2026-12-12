@@ -105,6 +105,32 @@ test('the "New version" toast comes in below the strip', async ({ page }) => {
   await expect.poll(async () => (await card.boundingBox())!.y).toBe(12)
 })
 
+test('the home-screen app puts its page back when iOS has moved it (turning the phone); a tab is left alone', async ({ page }) => {
+  // (iOS moves a page that can't scroll; here the document is made taller, so that it can be moved at all)
+  const moved = async () => {
+    await page.evaluate(() => {
+      const tall = document.createElement('div')
+      tall.style.height = '200vh'
+      document.documentElement.append(tall)
+      window.scrollTo(0, 62)
+    })
+    await page.waitForTimeout(200)
+    return page.evaluate(() => window.scrollY)
+  }
+  await open(page, user())
+  expect(await moved()).toBe(62)
+
+  await fromHomeScreen(page)
+  await page.goto('/')
+  expect(await moved()).toBe(0)
+  // and after a turn, wherever the page was left
+  await page.evaluate(() => {
+    window.scrollTo(0, 62)
+    window.dispatchEvent(new Event('orientationchange'))
+  })
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+})
+
 test.describe('with motion on', () => {
   // (the suite runs with reduced motion, where a sheet is up at once: this one is about the way there)
   test.use({ contextOptions: { reducedMotion: 'no-preference' } })
