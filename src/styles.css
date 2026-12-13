@@ -1387,6 +1387,9 @@ button.heatmap-cell:active { opacity: 0.7; }
 .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .import-replaced { opacity: 0.55; }
 .import-error { margin: 10px 16px 0; font-size: 13px; color: var(--danger); }
+/* one step of the import, as MorphHeight measures it: its own block formatting context, so the list headers'
+   margins count toward its height instead of collapsing out and leaving the last line clipped */
+.import-step { display: flow-root; }
 
 /* one row of the review: the exercise (tap to change it), the weight it would set, and a skip button */
 .import-row { padding-right: 8px; gap: 8px; }

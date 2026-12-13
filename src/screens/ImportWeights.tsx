@@ -128,7 +128,11 @@ export function ImportWeights({ nav }: { nav: Nav }) {
         </Btn>
       }
     >
+      {/* .import-step establishes a block formatting context: without one the first list header's top margin
+          collapses out of the measured box and MorphHeight clips the last line of the step (rule 3's helper
+          only animates to the height it is told). */}
       <MorphHeight>
+        <div className="import-step">
         {rows ? (
           <Review
             rows={rows}
@@ -146,6 +150,7 @@ export function ImportWeights({ nav }: { nav: Nav }) {
         ) : (
           <Source text={text} error={error} onText={setText} onFile={pickFile} fileInput={fileInput} />
         )}
+        </div>
       </MorphHeight>
 
       {/* a row whose name the app doesn't know (or a guess being corrected): pick the exercise it means */}
@@ -292,7 +297,7 @@ function Review({
     const sub = off
       ? 'Left out'
       : ex == null
-        ? 'Not in the app — choose an exercise'
+        ? 'Not in the app'
         : r.match.kind !== 'exact'
           ? `From “${r.raw}”`
           : (r.note ?? (was != null && was !== r.kg ? `Was ${fmtWeight(shownWeight(was, unit))} ${unit}` : 'New'))
