@@ -77,9 +77,9 @@ export function WorkoutSize({ of: w }: { of: Pick<WorkoutAsDone, 'exercises' | '
   )
 }
 
-/** "8 exercises · ~55 min", then "· Done" — or "· edited" when you've changed this workout */
+/** "8 exercises · ~55 min", then "· Done" — or "· edited" when it isn't the program's workout that week */
 export function plannedSub(program: RoutineId, week: number, day: number, done = false): ReactNode {
-  const edited = !!routineChanges(program, day).summary
+  const edited = !!routineChanges(program, week, day).summary
   return (
     <>
       <WorkoutSize of={workoutAsDone(program, week, day, getState())} />

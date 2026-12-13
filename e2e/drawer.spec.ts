@@ -915,7 +915,9 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     const sheet = await openExercises(page, 'Lower Body #1')
     await expect(sheetRow(sheet, 'Barbell Curl')).toContainText('3 × 8 reps')
     await startEditing(sheet)
-    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added · 1 swapped · 2 adjusted · your order')
+    // (one row has other numbers than the program's: the swap's reps. Cable Curl's own five sets aren't done while
+    // it's swapped, so they aren't a change in this list)
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added · 1 swapped · 1 adjusted · your order')
 
     await rowAction(sheet, 'Barbell Curl', 'Remove Barbell Curl')
     await expect.poll(() => rowNames(sheet)).toEqual(PLAN.map(pretty))
@@ -936,7 +938,8 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     await open(page, user({ routines: { [ROUTINE]: { added: ['GOBLET SQUAT'], order: ['GOBLET SQUAT', ...PLAN] } }, pins, tweaks }))
     const sheet = await openExercises(page, 'Lower Body #1')
     await startEditing(sheet)
-    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added · 1 swapped · 1 adjusted · your order')
+    // (both rows are done as Goblet Squat, so both have its four sets: the line counts rows)
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added · 1 swapped · 2 adjusted · your order')
 
     // (two rows show Goblet Squat: the addition, first, and the swap)
     await rowAction(sheet, 'Goblet Squat', 'Remove Goblet Squat', sheetRow(sheet, 'Goblet Squat').first())
@@ -1002,12 +1005,117 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     // (the two the order names trade places: the addition takes Lying Leg Curl's, fifth)
     expect(await rowNames(sheet)).toEqual([...LATER.slice(0, 4), 'Cable Curl', ...LATER.slice(5), 'Lying Leg Curl'])
     await startEditing(sheet)
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added · your order')
 
     await rowAction(sheet, 'Cable Curl', 'Remove Cable Curl')
     await expect.poll(() => rowNames(sheet)).toEqual(LATER)
+    // (this week's list is the program's again: the order that's kept isn't one here, and there's nothing to reset)
+    await expect(subLine(sheet)).toHaveText('Drag to reorder')
+    await expect(sheet.getByRole('button', { name: 'Reset All Changes' })).toHaveCount(0)
     await sheet.getByRole('button', { name: 'Done', exact: true }).click()
     await expect(editPill(sheet)).toBeVisible()
     expect((await saved(page)).routines).toEqual({ [ROUTINE]: { order: order.slice(1) } })
+    await page.keyboard.press('Escape')
+    await expect(workoutRow(page, 'Lower Body #1')).not.toContainText('edited')
+  })
+
+  /* What the line under the title names, and "edited" on the workout's row, is counted off the list as it's shown:
+     what's kept for an exercise that isn't in it (this week) changes nothing in it — and is still kept. */
+
+  test('a swap put back: the numbers set for the alternative are kept, but the list is the program’s again and nothing says otherwise', async ({ page }) => {
+    await open(page, user())
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await startEditing(sheet)
+    await swapIn(page, sheet, 'LEG EXTENSION', 'GOBLET SQUAT')
+    await rowAction(sheet, 'Goblet Squat', 'Change sets, reps and rest of Goblet Squat')
+    const tweakSheet = sheetWith(page, 'Kept for every Lower Body #1.')
+    await step(tweakSheet, 'Sets', 2)
+    await tapIn(tweakSheet, 'Done')
+    await expect(tweakSheet).toHaveCount(0)
+    await expect(sheetRow(sheet, 'Goblet Squat')).toContainText('5 × 12 reps')
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 swapped · 1 adjusted')
+
+    // back to Leg Extension
+    await rowAction(sheet, 'Goblet Squat', 'Swap Leg Extension for an alternative')
+    await tapIn(sheetWith(page, 'Swap Leg Extension'), /^Leg Extension/)
+    await expect.poll(() => rowNames(sheet)).toEqual(PLAN.map(pretty))
+    await expect(sheetRow(sheet, 'Leg Extension')).toContainText('3 × 12 reps')
+    await expect(subLine(sheet)).toHaveText('Drag to reorder')
+    await expect(sheet.getByRole('button', { name: 'Reset All Changes' })).toHaveCount(0)
+
+    await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(editPill(sheet)).toBeVisible()
+    const kept = await saved(page)
+    expect(kept.pins).toEqual({})
+    // (Goblet Squat's five sets are still kept, for when it's swapped in again)
+    expect(kept.tweaks).toEqual({ [pinFor('GOBLET SQUAT')]: { sets: { plan: 3, value: 5 } } })
+    await page.keyboard.press('Escape')
+    await expect(workoutRow(page, 'Lower Body #1')).not.toContainText('edited')
+  })
+
+  test('numbers kept for exercises that aren’t in the workout don’t count: not “edited”, nothing to reset — until one is back in it', async ({ page }) => {
+    // left by a swap put back (Goblet Squat for Leg Extension), and by an addition taken out during a workout
+    const tweaks = { [pinFor('GOBLET SQUAT')]: { sets: { plan: 3, value: 5 } }, [pinFor('CABLE CURL')]: { sets: { plan: 3, value: 5 } } }
+    await open(page, user({ tweaks }))
+    await expect(workoutRow(page, 'Lower Body #1')).toContainText('7 exercises · ~')
+    await expect(workoutRow(page, 'Lower Body #1')).not.toContainText('edited')
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await startEditing(sheet)
+    await expect(subLine(sheet)).toHaveText('Drag to reorder')
+    await expect(sheet.getByRole('button', { name: 'Reset All Changes' })).toHaveCount(0)
+
+    // Goblet Squat swapped in again comes with its sets: a change now, like the swap
+    await swapIn(page, sheet, 'LEG EXTENSION', 'GOBLET SQUAT')
+    await expect(sheetRow(sheet, 'Goblet Squat')).toContainText('5 × 12 reps')
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 swapped · 1 adjusted')
+    await expect(sheet.getByRole('button', { name: 'Reset All Changes' })).toBeVisible()
+  })
+
+  /** what you changed in weeks 1–4: two rows traded places, a swap, sets and reps — and an addition that weeks 5–8
+   *  list themselves */
+  const earlierEdits = () => ({
+    routines: { [ROUTINE]: { added: ['GOBLET SQUAT'], order: ['ROMANIAN DEADLIFT', 'BACK SQUAT', ...PLAN.slice(2)] } },
+    pins: { [pinFor('ROMANIAN DEADLIFT')]: 'GLUTE HAM RAISE' },
+    tweaks: { [pinFor('BACK SQUAT')]: { sets: { plan: 3, value: 5 } }, [pinFor('LYING LEG CURL')]: { reps: { plan: 12, value: 20 } } },
+  })
+
+  test('what you changed in weeks 1–4 counts there: the row says edited, and the line names each change', async ({ page }) => {
+    await open(page, user(earlierEdits()))
+    await expect(workoutRow(page, 'Lower Body #1')).toContainText('8 exercises · ~')
+    await expect(workoutRow(page, 'Lower Body #1')).toContainText('· edited')
+    const sheet = await openExercises(page, 'Lower Body #1')
+    expect(await rowNames(sheet)).toEqual(['Glute Ham Raise', 'Back Squat', ...PLAN.slice(2).map(pretty), 'Goblet Squat'])
+    await startEditing(sheet)
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added · 1 swapped · 2 adjusted · your order')
+    await page.keyboard.press('Escape')
+    await noSheet(page)
+    // All workouts says it the same way
+    await toAllWorkouts(page)
+    await expect(workoutRow(page, 'Lower Body #1')).toContainText('· edited')
+  })
+
+  test('in week 6 none of that is in the workout: its list is the program’s, so the row isn’t “edited” and there’s nothing to reset — all of it still kept', async ({ page }) => {
+    const edits = earlierEdits()
+    await open(page, user({ week: 6, ...edits }))
+    await expect(workoutRow(page, 'Lower Body #1')).toContainText('7 exercises · ~')
+    await expect(workoutRow(page, 'Lower Body #1')).not.toContainText('edited')
+    const sheet = await openExercises(page, 'Lower Body #1')
+    // (Goblet Squat is the program's own here, where it has it)
+    expect(await rowNames(sheet)).toEqual(LATER)
+    // (Lying Leg Curl is in both lists, with 15 reps here: the 20 were set in place of weeks 1–4's 12)
+    await expect(sheetRow(sheet, 'Lying Leg Curl')).toContainText('3 × 15 reps')
+    await startEditing(sheet)
+    await expect(subLine(sheet)).toHaveText('Drag to reorder')
+    await expect(sheet.getByRole('button', { name: 'Reset All Changes' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await noSheet(page)
+    // nothing was thrown away: back in weeks 1–4, it's all there
+    const kept = await saved(page)
+    expect([kept.routines, kept.pins, kept.tweaks]).toEqual([edits.routines, edits.pins, edits.tweaks])
+    // All workouts says it the same way
+    await toAllWorkouts(page)
+    await expect(workoutRow(page, 'Lower Body #1')).toContainText('7 exercises · ~')
+    await expect(workoutRow(page, 'Lower Body #1')).not.toContainText('edited')
   })
 })
 
@@ -1526,6 +1634,21 @@ test.describe('during a workout: the overview drawer', () => {
     await expect.poll(async () => (await liveSession(page))!.swaps[0]).toBeNull()
     expect((await liveSession(page))!.status[0]).toBe('done')
     await expect.poll(async () => (await rowNames(sheet))[0]).toBe('Back Squat')
+  })
+
+  test('the line counts the rows whose sets, reps or rest aren’t the program’s — not the numbers kept for an exercise taken out of today’s workout', async ({ page }) => {
+    // the routine's addition (Cable Curl, on top) is done with five sets, Back Squat with four
+    const names = ['CABLE CURL', ...PLAN]
+    const tweaks = { [pinFor('CABLE CURL')]: { sets: { plan: 3, value: 5 } }, [pinFor('BACK SQUAT')]: { sets: { plan: 3, value: 4 } } }
+    const sheet = await openOverview(page, user({ routines: { [ROUTINE]: { added: ['CABLE CURL'], order: names } }, tweaks, session: running({}, names) }))
+    await startEditing(sheet)
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added · 2 adjusted · new order')
+
+    await rowAction(sheet, 'Cable Curl', 'Remove Cable Curl')
+    await expect.poll(() => sessionNames(page)).toEqual(PLAN)
+    // its five sets are still kept (for every Lower Body #1), but no row has them: only Back Squat's are a change
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 adjusted')
+    expect((await live(page)).tweaks).toEqual(tweaks)
   })
 
   test('Done doesn’t ask when a reorder is put back', async ({ page }) => {

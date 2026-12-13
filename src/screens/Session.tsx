@@ -14,7 +14,7 @@ import { useLastDefined } from '../lib/useLastDefined'
 import { RestButton, RestTrack, useRestClock } from '../components/RestTimer'
 import { AppSheet } from '../components/SilkSheet'
 import { Btn, Collapse, MorphLabel, RollingNumber, Screen } from '../components/UI'
-import { actions, changeSummary, doneAs, getState, isNaturalOrder, pinKey, plannedWorkout, programWorkout, ofWorkout, sessionExercises, tweaked, useCustomEdited, useStore, weekComplete, type ExStatus, type TweakField } from '../store'
+import { actions, changeSummary, doneAs, getState, isAdjusted, isNaturalOrder, pinKey, plannedWorkout, programWorkout, sessionExercises, tweaked, useCustomEdited, useStore, weekComplete, type ExStatus, type TweakField } from '../store'
 import { mmss } from '../lib/format'
 import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
@@ -222,9 +222,9 @@ export function SessionScreen({
     swapped: list.filter((_, i) => !!ses.swaps?.[i]).length,
     // the natural order is the program's, then the additions: anything else is a new order (what saving stores)
     reordered: !isNaturalOrder(names, base),
-    // sets, reps or rest changed (kept for this workout; Reset puts the program's back too). In a workout you
-    // built they're simply its own: nothing to count
-    adjusted: own ? 0 : Object.keys(ofWorkout(tweaks, ses.program, ses.day)).length,
+    // sets, reps or rest that aren't the program's, on the rows that show them (kept for this workout; Reset puts
+    // the program's back too). In a workout you built they're simply its own: nothing to count
+    adjusted: own ? 0 : list.filter((e, i) => isAdjusted({ ex: exAt(i), plan: e })).length,
   }
   const todaySummary = changeSummary(today, 'new order')
   // does today's workout differ from your routine (its exercises, their order, its swaps)? Only then is there

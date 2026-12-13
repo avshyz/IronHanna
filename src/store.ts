@@ -592,7 +592,8 @@ function programLists(program: RoutineId, day: number, s: Pick<State, 'custom'>)
 
 /**
  * A workout's edit as it's kept: an order only when it isn't the natural one (the program's exercises in their
- * order, then your additions), so "your order" means one — and nothing at all (undefined) once nothing is left.
+ * order, then your additions) — and nothing at all (undefined) once nothing is left: what changes nothing isn't
+ * kept, or synced.
  * An order is made on one week's list and names all of it: that's the list it's natural for, or not. (One that
  * names all of both halves' lists could be either's: it's kept.) Without the order, the additions come in their
  * own sequence, so they take the one it gave them.
@@ -662,6 +663,9 @@ export function workoutAsDone(program: RoutineId, week: number, day: number, s: 
   })
   return { title: w.title, exercises, minutes: estimateMinutes(exercises.map((e) => e.ex)) }
 }
+
+/** is it done with other sets, reps or rest than the program's? (What its row marks, and what "1 adjusted" counts.) */
+export const isAdjusted = ({ ex, plan }: Pick<ExerciseAsDone, 'ex' | 'plan'>) => ex.sets !== plan.sets || ex.reps !== plan.reps || ex.rest[0] !== plan.rest[0]
 
 /**
  * How many workouts you've done in a program week (this lap of the routine): every one counts, doing the same
@@ -733,14 +737,21 @@ export function changeSummary(c: { added: number; swapped: number; reordered: bo
     .join(' · ')
 }
 
-/** has this workout been changed from the program (added, reordered or swapped)? */
-export function routineChanges(program: RoutineId, day: number, s: State = state) {
-  const edit = s.routines?.[routineKey(program, day)]
+/**
+ * How a workout differs from the program's in a week: counted off the workout as you'll do it (`workoutAsDone`), so
+ * the line under its title and "edited" on its row say what its rows show — exercises you added, swaps, sets, reps
+ * or rest that aren't the program's, and an order that isn't the natural one. What's kept but changes nothing in
+ * that week's list doesn't count (it's for an exercise of the routine's other weeks, an addition taken out, the
+ * alternative of a swap put back): it stays kept, and counts again once that exercise is back.
+ */
+export function routineChanges(program: RoutineId, week: number, day: number, s: State = state) {
+  const { exercises } = workoutAsDone(program, week, day, s)
+  const names = exercises.map((e) => e.plan.name)
   const c = {
-    added: edit?.added?.length ?? 0,
-    reordered: !!edit?.order?.length,
-    swapped: Object.keys(workoutPins(s.pins, program, day)).length,
-    adjusted: Object.keys(ofWorkout(s.tweaks, program, day)).length,
+    added: exercises.filter((e) => e.added).length,
+    reordered: !isNaturalOrder(names, programWorkout({ program, week, day }, s).exercises.map((e) => e.name)),
+    swapped: exercises.filter((e) => e.swapped).length,
+    adjusted: exercises.filter(isAdjusted).length,
   }
   return { ...c, summary: changeSummary(c) }
 }

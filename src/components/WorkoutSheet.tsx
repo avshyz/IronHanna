@@ -7,7 +7,7 @@ import { easeOut, easeOutCSS } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { useLastDefined } from '../lib/useLastDefined'
 import { CUSTOM_DRAFT } from '../lib/ownWorkout'
-import { actions, beginDraft, getState, moveItem, routineChanges, useCustomEdited, useStore, workoutAsDone, type Draft, type DraftKey, type ExerciseAsDone, type ExStatus, type TweakField } from '../store'
+import { actions, beginDraft, getState, isAdjusted, moveItem, routineChanges, useCustomEdited, useStore, workoutAsDone, type Draft, type DraftKey, type ExerciseAsDone, type ExStatus, type TweakField } from '../store'
 import { ExercisePicker } from './ExercisePicker'
 import { ConfirmSheet } from './ConfirmSheet'
 import { AppSheet } from './SilkSheet'
@@ -600,7 +600,7 @@ function Row({
   // an addition (or any exercise of a workout you built) can come out again, unless you've already done it
   const canRemove = (r.added || !!r.removable) && st !== 'done'
   // its sets, reps or rest aren't the program's (they show in lime) — in a workout you built they're simply its own
-  const adjusted = !src.own && (r.ex.sets !== r.plan.sets || r.ex.reps !== r.plan.reps || r.ex.rest[0] !== r.plan.rest[0])
+  const adjusted = !src.own && isAdjusted(r)
   // while viewing (during a workout), a tap jumps to it
   const tap = !editing && src.onRowTap ? () => src.onRowTap!(i) : undefined
   // (One element in both modes, a button only by its role: as a <button> while viewing and a <div> while editing,
@@ -789,8 +789,7 @@ export function useRoutineSource(target: WorkoutTarget | null, week: number, onS
   // as you'll do it: pinned swaps, and the sets, reps and rest you've set (the line under the title counts the same)
   const w = workoutAsDone(program, week, day, s)
   const names = w.exercises.map((r) => r.plan.name)
-  const changes = routineChanges(program, day, s)
-  const { summary } = changes
+  const { summary } = routineChanges(program, week, day, s)
   return {
     title: w.title,
     info: (
