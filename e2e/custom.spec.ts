@@ -1,10 +1,12 @@
 import type { Locator, Page } from '@playwright/test'
-import { drag, expect, type Json, live, noSheet, open, saved, savedSession, screenSettled, settled, sheets, step, swipe, tapIn, test, toAllWorkouts, user, workoutRow } from './fixtures'
+import { drag, expect, type Json, live, noSheet, open, saved, savedSession, screenSettled, settled, sheets, shows, step, swipe, tapIn, tapWheel, test, toAllWorkouts, topSheet, user, workoutRow } from './fixtures'
 
 /*
  * Workouts of your own: All workouts → Add your own workout opens a new, empty one in the workout drawer, ready to
  * edit — pick its exercises (the picker stays up), name it, set their sets and reps — and it's listed under
  * "Your workouts", to start like any other. Also the picker's Push / Pull / Upper / Lower row.
+ * There's no program behind one: a swap puts the alternative in the exercise's place, and nothing in it is marked
+ * as a change (the last part of this file).
  */
 
 /* ------------------------------------------------------------------ helpers */
@@ -22,6 +24,72 @@ const shownCustom = async (page: Page) => ((await live(page)).custom ?? []) as {
 
 /** a workout you built, as the app saves it */
 const ARMS = { id: 7, title: 'Arms Day', exercises: ['EZ BAR CURL', 'DUMBBELL SKULL CRUSHER'] }
+/** its curls at 4 sets instead of the 3 they come with: kept, so simply how the workout is */
+const FOUR_SETS = { 'custom|7|EZ BAR CURL': { sets: { plan: 3, value: 4 } } }
+
+/** is something shown in a colour that marks a change: blue (a swap), violet (an addition), lime (changed numbers)? */
+const marked = (l: Locator) =>
+  l.evaluate((el) => {
+    const probe = (v: string) => {
+      const s = document.createElement('span')
+      s.style.color = `var(${v})`
+      document.body.appendChild(s)
+      const c = getComputedStyle(s).color
+      s.remove()
+      return c
+    }
+    const c = getComputedStyle(el).color
+    return c === probe('--swap') ? 'swap' : c === probe('--added') ? 'added' : c === probe('--accent') ? 'lime' : 'plain'
+  })
+/** a drawer row's content showing `name` (right after a swap, the old name is still rolling out of the same row) */
+const rowMain = (sheet: Locator, name: string) => sheetRow(sheet, name).locator('.row-main').filter({ has: sheet.page().getByText(name, { exact: true }) })
+/** its name, and the line of numbers under it */
+const rowTitle = (sheet: Locator, name: string) => rowMain(sheet, name).locator('.row-title')
+const rowNumbers = (sheet: Locator, name: string) => rowMain(sheet, name).locator('.row-sub')
+const resetAll = (sheet: Locator) => sheet.getByRole('button', { name: 'Reset All Changes' })
+
+/** All workouts → Arms Day's drawer → Edit */
+async function editArms(page: Page, state: Json) {
+  await allWorkouts(page, state)
+  await workoutRow(page, 'Arms Day').click()
+  const sheet = drawer(page)
+  await expect(nameField(sheet)).toHaveValue('Arms Day')
+  await settled(sheet)
+  await tapIn(sheet, 'Edit')
+  await expect(sheet.getByRole('button', { name: 'Cancel editing' })).toBeVisible()
+  await settled(sheet)
+  return sheet
+}
+
+/** swap a row of the drawer for one of its alternatives; resolves once the row shows it */
+async function swapRow(sheet: Locator, name: string, alt: string) {
+  const page = sheet.page()
+  await rowAction(sheet, name, `Swap ${name} for an alternative`)
+  const swap = sheets(page).filter({ hasText: `Swap ${name}` })
+  await tapIn(swap, new RegExp(`^${alt}`))
+  await expect(sheetRow(sheet, alt)).toBeVisible()
+}
+
+/** Home → start Arms Day → past its warm-up, on its first exercise */
+async function startArms(page: Page, state: Json) {
+  await open(page, state)
+  await workoutRow(page, 'Arms Day').click()
+  await screenSettled(page)
+  await page.getByRole('button', { name: 'Skip the warm-up' }).click()
+  await expect(page.getByRole('button', { name: 'Swap or skip this exercise' })).toBeVisible()
+}
+/** the running workout's overview drawer, opened and in edit mode */
+async function editOverview(page: Page) {
+  await page.getByRole('button', { name: 'Workout overview' }).click()
+  const sheet = drawer(page)
+  await expect(sheet.getByRole('button', { name: 'Finish Workout Now' })).toBeVisible()
+  await settled(sheet)
+  await tapIn(sheet, 'Edit')
+  await expect(sheet.getByRole('button', { name: 'Cancel editing' })).toBeVisible()
+  await settled(sheet)
+  return sheet
+}
+const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
 
 async function allWorkouts(page: Page, state: Json = user()) {
   await open(page, state)
@@ -317,8 +385,8 @@ test.describe('a workout of your own', () => {
     await expect(tweak).toHaveCount(0)
     await expect(sheetRow(sheet, 'EZ Bar Curl')).toContainText('4 × ')
 
-    // every exercise of your own workout can come out (none is swapped — there's no program behind it)
-    await expect(sheet.getByRole('button', { name: 'Swap Dumbbell Skull Crusher for an alternative' })).toHaveCount(0)
+    // every exercise of your own workout can come out — or be swapped for an alternative
+    await expect(sheet.getByRole('button', { name: 'Swap Dumbbell Skull Crusher for an alternative' })).toHaveCount(1)
     await rowAction(sheet, 'Dumbbell Skull Crusher', 'Remove Dumbbell Skull Crusher')
     await expect.poll(() => rowNames(sheet)).toEqual(['EZ Bar Curl'])
     // the edit is a draft: what's saved stays as it was until Done
@@ -354,5 +422,298 @@ test.describe('a workout of your own', () => {
     await tapIn(ask, 'Delete Workout')
     await expect.poll(() => custom(page)).toEqual([])
     await expect(page.getByText('Your workouts', { exact: true })).toHaveCount(0)
+  })
+})
+
+/* ------------------------------------------------------------------ no program behind it */
+
+test.describe('a workout of your own: swapping an exercise', () => {
+  test('a row holds Edit, Swap and Remove; its swap sheet lists the exercise, then its alternatives', async ({ page }) => {
+    const sheet = await editArms(page, user({ custom: [ARMS] }))
+    await rowAction(sheet, 'EZ Bar Curl', 'Swap EZ Bar Curl for an alternative')
+    await expect(sheetRow(sheet, 'EZ Bar Curl').locator('.swipe-actions.trailing').getByRole('button')).toHaveText(['Edit', 'Swap', 'Remove'])
+    const swap = sheets(page).filter({ hasText: 'Swap EZ Bar Curl' })
+    // (nothing is "planned" here: the first one is simply the exercise that's there)
+    await expect(swap.locator('.list-header')).toHaveText(['In your workout', 'From the program'])
+    await expect(swap.getByRole('button', { name: /^EZ Bar Curl/ })).toHaveAttribute('aria-pressed', 'true')
+    for (const alt of ['Dumbbell Supinated Curl', 'Cable Curl', 'Barbell Curl']) await expect(swap.getByRole('button', { name: new RegExp(`^${alt}`) })).toBeEnabled()
+
+    // picking the one that's there changes nothing: there's nothing to keep, so closing doesn't ask
+    await tapIn(swap, /^EZ Bar Curl/)
+    await expect(swap).toHaveCount(0)
+    await expect.poll(() => rowNames(sheet)).toEqual(['EZ Bar Curl', 'Dumbbell Skull Crusher'])
+    await page.keyboard.press('Escape')
+    await noSheet(page)
+    expect(await custom(page)).toEqual([ARMS])
+  })
+
+  test('the alternative takes the exercise’s place, with its sets, reps and rest; a draft until Done', async ({ page }) => {
+    const sheet = await editArms(page, user({ custom: [ARMS], tweaks: FOUR_SETS }))
+    await swapRow(sheet, 'EZ Bar Curl', 'Cable Curl')
+    await expect.poll(() => rowNames(sheet)).toEqual(['Cable Curl', 'Dumbbell Skull Crusher'])
+    // the curl's numbers came along: your 4 sets, and its 12 reps (a cable curl comes with 10)
+    await expect(rowNumbers(sheet, 'Cable Curl')).toContainText('4 × 12 reps')
+    // it's simply the workout's exercise now: not a swap (no blue, no badge), and nothing "changed"
+    expect(await marked(rowTitle(sheet, 'Cable Curl'))).toBe('plain')
+    expect(await marked(rowNumbers(sheet, 'Cable Curl'))).toBe('plain')
+    await expect(sheet.locator('.row-badge')).toHaveCount(0)
+    await expect(sheet.locator('.workout-sheet-sub')).toHaveText('Drag to reorder')
+    expect(await shownCustom(page)).toMatchObject([{ exercises: ['CABLE CURL', 'DUMBBELL SKULL CRUSHER'] }])
+    // nothing is kept before Done
+    expect(await custom(page)).toEqual([ARMS])
+    expect((await saved(page)).tweaks).toEqual(FOUR_SETS)
+
+    await tapIn(sheet, 'Done')
+    await expect(sheet.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
+    const s = await saved(page)
+    expect(s.custom).toMatchObject([{ id: 7, exercises: ['CABLE CURL', 'DUMBBELL SKULL CRUSHER'] }])
+    // no pin over a "planned" exercise: the numbers are the cable curl's own, in this workout
+    expect(s.pins).toEqual({})
+    expect(s.tweaks).toEqual({ 'custom|7|CABLE CURL': { sets: { plan: 3, value: 4 }, reps: { plan: 10, value: 12 } } })
+    await expect(rowNumbers(sheet, 'Cable Curl')).toContainText('4 × 12 reps')
+  })
+
+  test('Cancel puts the exercise back', async ({ page }) => {
+    const sheet = await editArms(page, user({ custom: [ARMS], tweaks: FOUR_SETS }))
+    await swapRow(sheet, 'EZ Bar Curl', 'Barbell Curl')
+    await sheet.getByRole('button', { name: 'Cancel editing' }).click()
+    await expect.poll(() => rowNames(sheet)).toEqual(['EZ Bar Curl', 'Dumbbell Skull Crusher'])
+    await expect(rowNumbers(sheet, 'EZ Bar Curl')).toContainText('4 × 12 reps')
+    expect(await custom(page)).toEqual([ARMS])
+    expect((await saved(page)).tweaks).toEqual(FOUR_SETS)
+  })
+
+  test('an alternative that’s in the workout already can’t be picked', async ({ page }) => {
+    const sheet = await editArms(page, user({ custom: [{ ...ARMS, exercises: ['EZ BAR CURL', 'CABLE CURL'] }] }))
+    await rowAction(sheet, 'EZ Bar Curl', 'Swap EZ Bar Curl for an alternative')
+    const swap = sheets(page).filter({ hasText: 'Swap EZ Bar Curl' })
+    const taken = swap.getByRole('button', { name: /^Cable Curl/ })
+    await expect(taken).toBeDisabled()
+    await expect(taken).toContainText('Already in this workout')
+    await expect(swap.getByRole('button', { name: /^Barbell Curl/ })).toBeEnabled()
+  })
+
+  test('a swap pinned in one before (when it was kept over the exercise) has become the exercise itself', async ({ page }) => {
+    // as an older version saved it: the curls always done as cable curls, at 5 sets — and a routine's pin beside it
+    const routinePin = { 'upperlower|0|BACK SQUAT': 'HACK SQUAT' }
+    await allWorkouts(page, user({ custom: [ARMS], pins: { 'custom|7|EZ BAR CURL': 'CABLE CURL', ...routinePin }, tweaks: { 'custom|7|CABLE CURL': { sets: { plan: 3, value: 5 } } } }))
+    await expect.poll(() => custom(page)).toMatchObject([{ exercises: ['CABLE CURL', 'DUMBBELL SKULL CRUSHER'] }])
+    const s = await saved(page)
+    expect(s.pins).toEqual(routinePin)
+    // (it was done with the curl's 12 reps: they're the cable curl's own now)
+    expect(s.tweaks).toEqual({ 'custom|7|CABLE CURL': { sets: { plan: 3, value: 5 }, reps: { plan: 10, value: 12 } } })
+    // a kept change like any other: stamped, so it reaches the other devices
+    expect(s._stamps).toMatchObject({
+      'custom:7': { at: expect.any(Number) },
+      'pin:custom|7|EZ BAR CURL': { at: expect.any(Number), gone: true },
+      'tweak:custom|7|CABLE CURL': { at: expect.any(Number) },
+    })
+    expect(s._stamps).not.toHaveProperty('pin:upperlower|0|BACK SQUAT')
+
+    await workoutRow(page, 'Arms Day').click()
+    const sheet = drawer(page)
+    await expect.poll(() => rowNames(sheet)).toEqual(['Cable Curl', 'Dumbbell Skull Crusher'])
+    await expect(rowNumbers(sheet, 'Cable Curl')).toContainText('5 × 12 reps')
+  })
+})
+
+test.describe('a workout of your own: nothing in it is a change', () => {
+  test('its numbers aren’t lime, and Reset All Changes is there only while this edit has changed something', async ({ page }) => {
+    const sheet = await editArms(page, user({ custom: [ARMS], tweaks: FOUR_SETS }))
+    await expect(rowNumbers(sheet, 'EZ Bar Curl')).toContainText('4 × 12 reps')
+    expect(await marked(rowNumbers(sheet, 'EZ Bar Curl'))).toBe('plain')
+    await expect(sheet.locator('.workout-sheet-sub')).toHaveText('Drag to reorder')
+    await expect(resetAll(sheet)).toHaveCount(0)
+
+    // its numbers: 4 sets is where the wheel is, not a change — no lime, no way "back" to 3
+    await rowAction(sheet, 'EZ Bar Curl', 'Change sets, reps and rest of EZ Bar Curl')
+    const tweak = sheets(page).filter({ hasText: 'Kept for every Arms Day.' })
+    await shows(tweak, 'Sets', '4')
+    await expect(tweak.locator('.wheel-label.changed')).toHaveCount(0)
+    // moved in this draft, it's a change: its label takes it back to where it was (4, not the book's 3)
+    await step(tweak, 'Sets', 2)
+    await shows(tweak, 'Sets', '6')
+    await expect(tweak.locator('.wheel-label.changed')).toHaveCount(1)
+    await tweak.getByRole('button', { name: 'Reset sets to 4' }).click()
+    await shows(tweak, 'Sets', '4')
+    await expect(tweak.locator('.wheel-label.changed')).toHaveCount(0)
+    await step(tweak, 'Sets', 1)
+    await tapIn(tweak, 'Done')
+    await expect(tweak).toHaveCount(0)
+    await expect(rowNumbers(sheet, 'EZ Bar Curl')).toContainText('5 × 12 reps')
+    expect(await marked(rowNumbers(sheet, 'EZ Bar Curl'))).toBe('plain')
+
+    // the edit has changed something: Reset All Changes puts the workout back as it was kept (after asking)
+    await expect(resetAll(sheet)).toBeVisible()
+    await settled(sheet)
+    await rowAction(sheet, 'Dumbbell Skull Crusher', 'Remove Dumbbell Skull Crusher')
+    await expect.poll(() => rowNames(sheet)).toEqual(['EZ Bar Curl'])
+    await tapIn(sheet, 'Reset All Changes')
+    const ask = sheets(page).filter({ hasText: 'Are you sure?' })
+    await expect(ask).toContainText('This puts Arms Day back as it was before you started editing.')
+    await tapIn(ask, 'Reset All Changes')
+    await expect.poll(() => rowNames(sheet)).toEqual(['EZ Bar Curl', 'Dumbbell Skull Crusher'])
+    await expect(rowNumbers(sheet, 'EZ Bar Curl')).toContainText('4 × 12 reps')
+    // nothing left to undo: the link goes — and what's kept was never touched
+    await expect(resetAll(sheet)).toHaveCount(0)
+    expect(await custom(page)).toEqual([ARMS])
+    expect((await saved(page)).tweaks).toEqual(FOUR_SETS)
+  })
+
+  test('once Done has kept an edit there’s nothing to reset — until something is changed again', async ({ page }) => {
+    const sheet = await editArms(page, user({ custom: [ARMS] }))
+    await rowAction(sheet, 'EZ Bar Curl', 'Change sets, reps and rest of EZ Bar Curl')
+    const tweak = sheets(page).filter({ hasText: 'Kept for every Arms Day.' })
+    await step(tweak, 'Sets', 1)
+    await tapIn(tweak, 'Done')
+    await expect(tweak).toHaveCount(0)
+    await expect(resetAll(sheet)).toBeVisible()
+    await tapIn(sheet, 'Done')
+    await expect(sheet.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
+    expect((await saved(page)).tweaks).toEqual(FOUR_SETS)
+
+    // editing again: the workout as it's kept is the workout — 4 sets, unmarked, nothing to reset
+    await tapIn(sheet, 'Edit')
+    await expect(sheet.getByRole('button', { name: 'Cancel editing' })).toBeVisible()
+    await settled(sheet)
+    await expect(rowNumbers(sheet, 'EZ Bar Curl')).toContainText('4 × 12 reps')
+    expect(await marked(rowNumbers(sheet, 'EZ Bar Curl'))).toBe('plain')
+    await expect(resetAll(sheet)).toHaveCount(0)
+    // a change brings it back, and undoing the change by hand takes it away again
+    await swapRow(sheet, 'EZ Bar Curl', 'Cable Curl')
+    await expect(resetAll(sheet)).toBeVisible()
+    await settled(sheet)
+    await swapRow(sheet, 'Cable Curl', 'EZ Bar Curl')
+    await expect(resetAll(sheet)).toHaveCount(0)
+    await expect(rowNumbers(sheet, 'EZ Bar Curl')).toContainText('4 × 12 reps')
+  })
+
+  test('a new one has nothing to go back to: no Reset All Changes while building it', async ({ page }) => {
+    await allWorkouts(page)
+    const sheet = await addOwn(page)
+    await sheet.getByRole('button', { name: 'Add Exercises' }).click()
+    await pick(page, 'ez bar curl', 'EZ Bar Curl')
+    await page.keyboard.press('Escape')
+    await expect(picker(page)).toHaveCount(0)
+    await expect.poll(() => rowNames(sheet)).toEqual(['EZ Bar Curl'])
+    await expect(resetAll(sheet)).toHaveCount(0)
+  })
+})
+
+test.describe('doing a workout of your own', () => {
+  test('its sets and reps are its own on the card too: not lime, with nothing to reset until a wheel is moved', async ({ page }) => {
+    await startArms(page, user({ custom: [ARMS], tweaks: FOUR_SETS }))
+    await shows(page, 'Sets', '4')
+    const sets = page.locator('.wheel-col').filter({ has: page.getByRole('spinbutton', { name: 'Sets', exact: true }) })
+    expect(await marked(sets.locator('.wheel-label'))).toBe('plain')
+    await expect(page.locator('.wheel-label.changed')).toHaveCount(0)
+    // open the card and step it: now it's a change, back to 4 from its label
+    await tapWheel(page, 'Sets', 'value')
+    await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeVisible()
+    await expect(page.locator('.wheel-label.changed')).toHaveCount(0)
+    await step(page, 'Sets', 1)
+    await expect(page.getByRole('button', { name: 'Reset sets to 4' })).toBeVisible()
+    await page.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Done', exact: true })).toHaveCount(0)
+    // kept: 5 sets is simply the number now
+    await shows(page, 'Sets', '5')
+    await expect(page.locator('.wheel-label.changed')).toHaveCount(0)
+    expect((await saved(page)).tweaks).toEqual({ 'custom|7|EZ BAR CURL': { sets: { plan: 3, value: 5 } } })
+  })
+
+  test('a swap is today’s, with the exercise’s numbers; Always makes it the workout’s exercise', async ({ page }) => {
+    await startArms(page, user({ custom: [ARMS], tweaks: FOUR_SETS }))
+    await page.getByRole('button', { name: 'Swap or skip this exercise' }).click()
+    const swap = topSheet(page)
+    await expect(swap.locator('.list-header')).toHaveText(['Planned', 'From the program'])
+    // (the workout's other exercise isn't among the curl's alternatives: all of them can be picked)
+    await tapIn(swap, /^Cable Curl/)
+    await expect(heading(page, 'Cable Curl')).toBeVisible()
+    await expect(heading(page, 'EZ Bar Curl')).toHaveCount(0)
+    // your 4 sets, the curl's 12 reps
+    await shows(page, 'Sets', '4')
+    await shows(page, 'Reps', '12')
+    await expect(page.locator('.wheel-label.changed')).toHaveCount(0)
+    // today's: the workout is as it was
+    await expect.poll(() => savedSession(page)).toMatchObject({ exercises: [{ name: 'EZ BAR CURL' }, { name: 'DUMBBELL SKULL CRUSHER' }], swaps: ['CABLE CURL', null] })
+    expect(await custom(page)).toEqual([ARMS])
+    expect(await marked(heading(page, 'Cable Curl'))).toBe('swap')
+
+    const note = page.locator('.swap-note')
+    await expect(note).toContainText('Use it every time?')
+    await note.getByRole('button', { name: 'Always' }).click()
+    await expect(note).toContainText('Always used in this workout')
+    await expect(note.getByRole('button', { name: 'Saved' })).toBeVisible()
+    // it's the workout's exercise now — in the workout, and in today's (no swap of anything any more)
+    const s = await saved(page)
+    expect(s.custom).toMatchObject([{ exercises: ['CABLE CURL', 'DUMBBELL SKULL CRUSHER'] }])
+    expect(s.pins).toEqual({})
+    expect(s.tweaks).toEqual({ 'custom|7|CABLE CURL': { sets: { plan: 3, value: 4 }, reps: { plan: 10, value: 12 } } })
+    expect(s.session).toMatchObject({ exercises: [{ name: 'CABLE CURL', sets: 3, reps: 10 }, { name: 'DUMBBELL SKULL CRUSHER' }], swaps: [null, null] })
+    // the note closes itself, and the blue goes with it
+    await expect(note).toHaveCount(0)
+    await expect(heading(page, 'Cable Curl')).toBeVisible()
+    await expect.poll(() => marked(heading(page, 'Cable Curl'))).toBe('plain')
+    await expect(page.locator('.ex-icon.is-swapped')).toHaveCount(0)
+    await expect(page.locator('.ex-icon .ex-badge')).toHaveCount(0)
+    await shows(page, 'Sets', '4')
+    await shows(page, 'Reps', '12')
+  })
+
+  test('the overview: Done → Every Time makes today’s swaps and additions the workout itself, unmarked', async ({ page }) => {
+    await startArms(page, user({ custom: [ARMS], tweaks: FOUR_SETS }))
+    const sheet = await editOverview(page)
+    await swapRow(sheet, 'EZ Bar Curl', 'Cable Curl')
+    // today's change: marked, and counted
+    expect(await marked(rowTitle(sheet, 'Cable Curl'))).toBe('swap')
+    await expect(sheet.locator('.workout-sheet-sub')).toHaveText('Drag to reorder · 1 swapped')
+    // (its numbers are the workout's own: never "adjusted")
+    await expect(rowNumbers(sheet, 'Cable Curl')).toContainText('4 × 12 reps')
+    expect(await marked(rowNumbers(sheet, 'Cable Curl'))).toBe('plain')
+
+    await tapIn(sheet, 'Done')
+    const ask = sheets(page).filter({ hasText: 'Keep these changes?' })
+    await tapIn(ask, 'Every Time')
+    await expect(sheet.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
+    const s = await saved(page)
+    expect(s.custom).toMatchObject([{ exercises: ['CABLE CURL', 'DUMBBELL SKULL CRUSHER'] }])
+    expect(s.pins).toEqual({})
+    expect(s.tweaks).toEqual({ 'custom|7|CABLE CURL': { sets: { plan: 3, value: 4 }, reps: { plan: 10, value: 12 } } })
+    expect(s.session).toMatchObject({ exercises: [{ name: 'CABLE CURL' }, { name: 'DUMBBELL SKULL CRUSHER' }], swaps: [null, null], added: [false, false] })
+
+    // editing again: nothing differs from the workout, so nothing is marked and there's nothing to reset
+    await tapIn(sheet, 'Edit')
+    await expect(sheet.getByRole('button', { name: 'Cancel editing' })).toBeVisible()
+    await settled(sheet)
+    await expect.poll(() => marked(rowTitle(sheet, 'Cable Curl'))).toBe('plain')
+    await expect(sheet.locator('.row-badge')).toHaveCount(0)
+    await expect(sheet.locator('.workout-sheet-sub')).toHaveText('Drag to reorder')
+    await expect(resetAll(sheet)).toHaveCount(0)
+  })
+
+  test('the overview’s Reset All Changes puts today’s workout back as it’s saved — its own sets and reps stay', async ({ page }) => {
+    await startArms(page, user({ custom: [ARMS], tweaks: FOUR_SETS }))
+    const sheet = await editOverview(page)
+    await expect(resetAll(sheet)).toHaveCount(0)
+    await swapRow(sheet, 'Dumbbell Skull Crusher', 'JM Press')
+    // numbers changed in this edit can be reset too: they aren't kept yet
+    await rowAction(sheet, 'EZ Bar Curl', 'Change sets, reps and rest of EZ Bar Curl')
+    const tweak = sheets(page).filter({ hasText: 'Kept for every Arms Day.' })
+    await step(tweak, 'Sets', 1)
+    await tapIn(tweak, 'Done')
+    await expect(tweak).toHaveCount(0)
+    await expect(rowNumbers(sheet, 'EZ Bar Curl')).toContainText('5 × 12 reps')
+
+    await tapIn(sheet, 'Reset All Changes')
+    const ask = sheets(page).filter({ hasText: 'Are you sure?' })
+    await expect(ask).toContainText('This puts today’s workout back to Arms Day as you saved it.')
+    await tapIn(ask, 'Reset All Changes')
+    await expect.poll(() => rowNames(sheet)).toEqual(['EZ Bar Curl', 'Dumbbell Skull Crusher'])
+    // back to the 4 sets it's kept with — not to the 3 the exercise comes with
+    await expect(rowNumbers(sheet, 'EZ Bar Curl')).toContainText('4 × 12 reps')
+    await expect(sheet.locator('.workout-sheet-sub')).toHaveText('Drag to reorder')
+    await expect(resetAll(sheet)).toHaveCount(0)
+    expect((await live(page)).tweaks).toMatchObject(FOUR_SETS)
+    expect((await live(page)).session).toMatchObject({ swaps: [null, null] })
   })
 })

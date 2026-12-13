@@ -16,7 +16,7 @@ export interface Session {
   current: number
   status: ExStatus[]
   setsDone: number[]
-  /** per exercise: the substitute actually being done (book's alternatives), or null */
+  /** per exercise: the substitute actually being done (one of its alternatives, data/subs.ts), or null */
   swaps?: (string | null)[]
   /** this session's own list of planned exercises (the workout with your routine edits, plus anything added
    *  or reordered during the session). Missing on sessions started before it existed: the program's list. */
@@ -109,7 +109,8 @@ export interface State {
   /** completed[program][week] = day indexes */
   completed: Partial<Record<ProgramId, Record<number, number[]>>>
   session: Session | null
-  /** "always swap": pinKey(program, day, planned exercise) → substitute, applied when that workout starts */
+  /** "always swap": pinKey(program, day, planned exercise) → substitute, applied when that workout starts.
+   *  (A routine's workouts only: in a workout you built, a swap you keep is the exercise itself — see `settleOwnPins`.) */
   pins: Record<string, string>
   /** when you (re)started each routine's 8 weeks — older workouts don't count toward this run's checkmarks */
   cycleStart: Partial<Record<ProgramId, number>>
@@ -350,6 +351,7 @@ export function setOwner(userId: string) {
   sync = back.sync
   owner = userId
   drafts = []
+  settleKept()
   persist()
   recompute()
   listeners.forEach((l) => l())
@@ -447,6 +449,8 @@ export function applyFromServer(patch: Partial<State>, stamped: Stamps, next: Sy
   sync = next
   persist()
   if (!hasValues(patch)) return
+  // (a swap pinned in a workout you built, by a device that still pins them: it becomes the exercise here too)
+  if (patch.pins) settleKept()
   recompute()
   listeners.forEach((l) => l())
 }
@@ -670,6 +674,125 @@ export function routineChanges(program: RoutineId, day: number, s: State = state
     adjusted: Object.keys(ofWorkout(s.tweaks, program, day)).length,
   }
   return { ...c, summary: changeSummary(c) }
+}
+
+/* ---------------------------------------------------------------- a workout you built: swaps, and what's kept */
+
+/*
+ * A workout you built has no program behind it: what's kept is the workout, and nothing in it is a "change".
+ * So a swap there isn't pinned over a planned exercise (as in a routine's workout): the exercise you swap to takes
+ * the other's place, with its sets, reps and rest — in the drawer, and when a swap made during a workout is kept
+ * ("Always", "Every Time"). Only what isn't kept yet can be reset: an edit still in its draft, today's changes.
+ */
+
+/** the tweak that makes `plan` read as `numbers` (sets, reps, rest) — none where they're the same */
+function tweakFor(plan: Exercise, numbers: Pick<Exercise, 'sets' | 'reps' | 'rest'>): Tweaks | undefined {
+  const t: Tweaks = {}
+  if (numbers.sets !== plan.sets) t.sets = { plan: plan.sets, value: numbers.sets }
+  if (numbers.reps !== plan.reps) t.reps = { plan: plan.reps, value: numbers.reps }
+  if (numbers.rest[0] !== plan.rest[0]) t.rest = { plan: plan.rest[0], value: numbers.rest[0] }
+  return hasValues(t) ? t : undefined
+}
+
+/**
+ * In the workout you built, `to` in `from`'s place, with `numbers` (the sets, reps and rest `from` was done with)
+ * as its own; `from`'s leave with it. (`from` not in the workout — an exercise only in today's: just the numbers.
+ * `to` already in it: nothing — there's no place to take, and it keeps its own numbers.)
+ */
+function ownSwapped(s: Pick<State, 'custom' | 'tweaks'>, id: number, from: string, to: string, numbers: Exercise, week: number): Pick<State, 'custom' | 'tweaks'> {
+  const w = customWorkout(id, s)
+  if (!w || w.exercises.includes(to)) return { custom: s.custom, tweaks: s.tweaks }
+  const tweaks = putKey(putKey(s.tweaks, pinKey('custom', id, from)), pinKey('custom', id, to), tweakFor(prescriptionFor(to, 'custom', week), numbers))
+  return { custom: s.custom!.map((c) => (c.id === id ? { ...c, exercises: c.exercises.map((n) => (n === from ? to : n)) } : c)), tweaks }
+}
+
+/**
+ * During a workout you built: today's swaps become its exercises — all of them, or just the one at `only` — in
+ * the workout and in today's list alike (the slot is that exercise now, no longer a swap of another). (A swap for
+ * an exercise that's in today's workout a second time stays today's: the workout has each exercise once.)
+ */
+function ownSwapsKept(s: State, only?: number): Partial<State> {
+  const ses = s.session
+  if (!ses || ses.program !== 'custom') return {}
+  const exercises = sessionExercises(ses).slice()
+  const swaps = (ses.swaps ?? exercises.map(() => null)).slice()
+  let next: Pick<State, 'custom' | 'tweaks'> = { custom: s.custom, tweaks: s.tweaks }
+  exercises.forEach((planned, i) => {
+    const alt = swaps[i]
+    if (!alt || (only != null && i !== only) || exercises.some((e, j) => j !== i && e.name === alt)) return
+    // as it's done today: the planned exercise's numbers, with the changes made to the swap
+    const numbers = tweaked(next, { ...planned, name: alt }, pinKey('custom', ses.day, alt))
+    next = ownSwapped(next, ses.day, planned.name, alt, numbers, ses.week)
+    exercises[i] = prescriptionFor(alt, 'custom', ses.week)
+    swaps[i] = null
+  })
+  return { ...next, session: { ...ses, exercises, swaps } }
+}
+
+/**
+ * A workout you built keeps no pinned swaps. Ones from before that (saved here, or made by a device that still
+ * pins them) are settled: the substitute takes the planned exercise's place in the workout, with the numbers it
+ * was done with, and the pin goes. Null: none to settle.
+ */
+function settleOwnPins(s: State): Partial<State> | null {
+  const own = Object.entries(s.pins ?? {}).filter(([k]) => k.startsWith('custom|'))
+  if (!own.length) return null
+  const week = s.week ?? 1
+  const pins = { ...s.pins }
+  let next: Pick<State, 'custom' | 'tweaks'> = { custom: s.custom, tweaks: s.tweaks }
+  let session = s.session
+  for (const [key, alt] of own) {
+    delete pins[key]
+    const [, day, planned] = key.split('|')
+    const id = Number(day)
+    if (!customWorkout(id, next)?.exercises.includes(planned)) continue
+    const numbers = tweaked(next, { ...prescriptionFor(planned, 'custom', week), name: alt }, pinKey('custom', id, alt))
+    next = ownSwapped(next, id, planned, alt, numbers, week)
+    // (a workout of it that's running: the slot it was swapped in is that exercise now)
+    if (session?.program === 'custom' && session.day === id) {
+      const list = sessionExercises(session)
+      const i = list.findIndex((e, j) => e.name === planned && session!.swaps?.[j] === alt)
+      if (i >= 0) session = { ...session, exercises: list.map((e, j) => (j === i ? prescriptionFor(alt, 'custom', session!.week) : e)), swaps: session.swaps!.map((x, j) => (j === i ? null : x)) }
+    }
+  }
+  return { pins, ...next, ...(session !== s.session && { session }) }
+}
+
+/** what's kept is settled (see settleOwnPins): a kept change like any other, so it's stamped and reaches the other devices */
+function settleKept() {
+  const fix = settleOwnPins(saved)
+  if (fix) route(fix, 0)
+}
+
+/** the same plain data, whatever order its keys were set in */
+function sameData(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>]
+  const keys = Object.keys(x)
+  return keys.length === Object.keys(y).length && keys.every((k) => k in y && sameData(x[k], y[k]))
+}
+
+/**
+ * Has an edit changed the workout you built since it was last kept — its name, its exercises or their order,
+ * their sets, reps or rest? (What a drawer's Reset All Changes would put back.) A new one that isn't kept yet has
+ * nothing to go back to: false.
+ */
+export function customEdited(id: number): boolean {
+  const was = customWorkout(id, saved)
+  const now = customWorkout(id, state)
+  if (!was || !now) return false
+  return !sameData(was, now) || !sameData(ofWorkout(saved.tweaks, 'custom', id), ofWorkout(state.tweaks, 'custom', id))
+}
+/** `customEdited`, as it changes: with every edit, and when one is kept (`id` null: not a workout you built) */
+export function useCustomEdited(id: number | null): boolean {
+  return useSyncExternalStore(
+    (l) => {
+      const off = [subscribe(l), onKept(l)]
+      return () => off.forEach((f) => f())
+    },
+    () => id != null && customEdited(id),
+  )
 }
 
 /* ---------------------------------------------------------------- actions */
@@ -955,6 +1078,8 @@ export const actions = {
    * and the program's sets, reps and rest (for this workout) — except additions you've already done, which stay
    * (at the end). Done exercises stay done, and progress on each exercise moves with it; the history keeps what
    * you actually did. (The routine isn't touched; Done then asks whether this is for every workout or just today's.)
+   * A workout you built goes back to itself as it's kept: its sets, reps and rest are its own, not changes to
+   * undo — only those this edit hasn't kept yet go.
    */
   resetSession() {
     setState((s) => {
@@ -966,9 +1091,10 @@ export const actions = {
       const keep = [...base.map((e) => ({ e, added: false, i: at.get(e.name) })), ...list.map((e, i) => ({ e, added: true, i })).filter(({ e, i }) => !base.some((p) => p.name === e.name) && ses.status[i] === 'done')]
       const curName = list[ses.current]?.name
       const current = Math.max(0, keep.findIndex((k) => k.e.name === curName))
+      const own = ses.program === 'custom'
       return {
-        // the program's sets, reps and rest too
-        tweaks: ofWorkout(s.tweaks, ses.program, ses.day, false),
+        // the program's sets, reps and rest too (a workout you built: the ones it's kept with)
+        tweaks: { ...ofWorkout(s.tweaks, ses.program, ses.day, false), ...(own && ofWorkout(saved.tweaks, ses.program, ses.day)) },
         session: {
           ...ses,
           exercises: keep.map((k) => (k.i != null ? list[k.i] : k.e)),
@@ -987,6 +1113,17 @@ export const actions = {
     setState((s) => {
       const ses = s.session
       if (!ses) return {}
+      // a workout you built: today's list is simply its list from now on, a swap being the exercise itself —
+      // so nothing in today's is an addition any more either
+      if (ses.program === 'custom') {
+        const kept = ownSwapsKept(s)
+        const names = sessionExercises(kept.session!).map((e) => e.name)
+        return {
+          ...kept,
+          custom: (kept.custom ?? []).map((c) => (c.id === ses.day ? { ...c, exercises: names } : c)),
+          session: { ...kept.session!, added: names.map(() => false) },
+        }
+      }
       const list = sessionExercises(ses)
       const base = programWorkout(ses).exercises.map((e) => e.name)
       const pins = workoutPins(s.pins, ses.program, ses.day, false)
@@ -995,8 +1132,6 @@ export const actions = {
         if (alt) pins[pinKey(ses.program, ses.day, e.name)] = alt
       })
       const names = list.map((e) => e.name)
-      // a workout you built: today's list is simply its list from now on
-      if (ses.program === 'custom') return { pins, custom: (s.custom ?? []).map((c) => (c.id === ses.day ? { ...c, exercises: names } : c)) }
       const added = names.filter((n) => !base.includes(n))
       // an order only when it isn't the natural one (the program's, then the additions), so "your order" means it
       const order = isNaturalOrder(names, base) ? undefined : names
@@ -1005,7 +1140,7 @@ export const actions = {
     })
   },
 
-  /** always add `name` to this workout (on) — or stop adding it (off) */
+  /** always add `name` to this workout (on) — or stop adding it (off: a swap pinned for it goes with it) */
   setRoutineAdded(program: RoutineId, day: number, name: string, on: boolean) {
     setState((s) => {
       const k = routineKey(program, day)
@@ -1013,7 +1148,8 @@ export const actions = {
       const added = (edit.added ?? []).filter((n) => n !== name)
       if (on) added.push(name)
       const order = on ? edit.order : edit.order?.filter((n) => n !== name)
-      return { routines: putKey(s.routines, k, { ...edit, added, order }) }
+      const pin = pinKey(program, day, name)
+      return { routines: putKey(s.routines, k, { ...edit, added, order }), ...(!on && s.pins?.[pin] && { pins: putKey(s.pins, pin) }) }
     })
   },
 
@@ -1035,13 +1171,49 @@ export const actions = {
     }))
   },
 
-  /** swap exercise idx for a substitute (null = back to the planned exercise) */
+  /**
+   * Swap exercise idx for a substitute (null = back to the planned exercise). In a workout you built, the
+   * substitute starts with the sets, reps and rest you do the planned one with (they're the workout's, not the
+   * program's) — unless it has its own there already.
+   */
   swapExercise(idx: number, name: string | null) {
     setState((s) => {
-      if (!s.session) return {}
-      const swaps = s.session.swaps?.slice() ?? s.session.status.map(() => null)
+      const ses = s.session
+      if (!ses) return {}
+      const swaps = ses.swaps?.slice() ?? ses.status.map(() => null)
       swaps[idx] = name
-      return { session: { ...s.session, swaps } }
+      const patch: Partial<State> = { session: { ...ses, swaps } }
+      if (ses.program === 'custom' && name) {
+        const mine = s.tweaks?.[pinKey('custom', ses.day, sessionExercises(ses)[idx].name)]
+        const its = pinKey('custom', ses.day, name)
+        if (mine && !s.tweaks?.[its]) patch.tweaks = { ...s.tweaks, [its]: mine }
+      }
+      return patch
+    })
+  },
+
+  /** during a workout you built: the swap at `idx` is the workout's exercise from now on ("Always") */
+  keepOwnSwap(idx: number) {
+    setState((s) => ownSwapsKept(s, idx))
+  },
+
+  /**
+   * In a workout you built, do `to` instead of `from` from now on: it takes its place, with its sets, reps and
+   * rest (`week`: the program week their prescriptions are read for).
+   */
+  swapInCustom(id: number, from: string, to: string, week: number) {
+    setState((s) => ownSwapped(s, id, from, to, tweaked(s, prescriptionFor(from, 'custom', week), pinKey('custom', id, from)), week))
+  },
+
+  /** a workout you built, back as it's kept: what an edit has changed in it since (see `customEdited`) is undone */
+  revertCustom(id: number) {
+    setState((s) => {
+      const was = customWorkout(id, saved)
+      if (!was) return {}
+      return {
+        custom: (s.custom ?? []).map((c) => (c.id === id ? was : c)),
+        tweaks: { ...ofWorkout(s.tweaks, 'custom', id, false), ...ofWorkout(saved.tweaks, 'custom', id) },
+      }
     })
   },
 
@@ -1094,3 +1266,7 @@ export const actions = {
   },
 
 }
+
+// what was saved before swaps in a workout you built replaced the exercise (once everything above exists)
+settleKept()
+recompute()

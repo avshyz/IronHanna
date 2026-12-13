@@ -59,6 +59,8 @@ const tabMotion = {
  * box into a wheel you swipe up or down (`Wheel`). That's a draft: Done — or a tap anywhere off the card — keeps it,
  * and Cancel or Escape throws it away. (It isn't a drawer: finishing by tapping elsewhere is how you leave it.) Sets, reps and rest are kept for this workout, every week of it: a changed one shows in lime, and while
  * editing its label is the way back to the program's number. Weight is kept per exercise.
+ * `own` — in a workout you built there's no program to measure against: its numbers are simply its own. One is
+ * lime, with its label the way back, only while the draft has moved it; once kept, it's the number, unmarked.
  * While reading, the weight's label shows it in the other unit (for a machine labelled differently): converted on
  * the fly (≈), never saved as a preference, and switched off again when you edit — weight is edited in your unit.
  */
@@ -66,6 +68,7 @@ export function ExerciseWheels({
   ex,
   plan,
   workout,
+  own = false,
   onTweak,
 }: {
   /** the exercise as you do it now */
@@ -74,6 +77,8 @@ export function ExerciseWheels({
   plan: Exercise
   /** the workout's title (where a change to sets, reps or rest is kept) */
   workout: string
+  /** a workout you built: "changed" is measured against the numbers kept so far, not a program's */
+  own?: boolean
   onTweak: (field: TweakField, plan: number, value: number) => void
 }) {
   const meta = metaFor(ex.name)
@@ -85,6 +90,8 @@ export function ExerciseWheels({
   // what's kept, and — while editing — the draft shown in its place
   const now: Draft = { sets: ex.sets, reps: ex.reps, rest: ex.rest[0], weight: current ?? 0 }
   const planned: Record<TweakField, number> = { sets: plan.sets, reps: plan.reps, rest: plan.rest[0] }
+  // what a number is "changed" from (lime, and where its label takes it back to)
+  const from: Record<TweakField, number> = own ? now : planned
   const [draft, setDraft] = useState<Draft | null>(null)
   const editing = !!draft
   const shown = draft ?? now
@@ -149,7 +156,7 @@ export function ExerciseWheels({
   // again without it — but only once every wheel has stopped, and stayed stopped for a moment: a card that
   // changes height under a wheel that's still rolling (a reset, a fling) or between two taps pulls the eye, and
   // the wheels, away.
-  const changed = STATS.some((f) => shown[f] !== planned[f])
+  const changed = STATS.some((f) => shown[f] !== from[f])
   const [kept, setKept] = useState(changed)
   useEffect(() => {
     if (spinning) return
@@ -174,7 +181,7 @@ export function ExerciseWheels({
         )}
       </AnimatePresence>
       <div className="wheels" style={{ gridTemplateColumns: hasWeight ? '0.8fr 0.9fr 1fr 1.9fr' : '1fr 1fr 1fr' }}>
-        <StatWheels ex={ex} planned={planned} shown={shown} now={now} open={editing} onOpen={edit} onChange={change} hint={hint} onSpin={onSpin} />
+        <StatWheels ex={ex} planned={from} shown={shown} now={now} open={editing} onOpen={edit} onChange={change} hint={hint} onSpin={onSpin} />
         {hasWeight && (
           <WeightWheel
             label={meta.weightLabel ?? 'Weight'}
@@ -226,7 +233,7 @@ export function StatWheels({
   onSpin,
 }: {
   ex: Exercise
-  /** the program's numbers (what "changed" is measured against) */
+  /** what "changed" is measured against: the program's numbers (a workout you built: the ones kept so far) */
   planned: Record<TweakField, number>
   /** the numbers on the wheels */
   shown: Record<TweakField, number>

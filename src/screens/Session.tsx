@@ -14,7 +14,7 @@ import { useLastDefined } from '../lib/useLastDefined'
 import { RestButton, RestTrack, useRestClock } from '../components/RestTimer'
 import { AppSheet } from '../components/SilkSheet'
 import { Btn, Collapse, MorphLabel, RollingNumber, Screen } from '../components/UI'
-import { actions, changeSummary, doneAs, getState, isNaturalOrder, pinKey, plannedWorkout, programWorkout, ofWorkout, sessionExercises, tweaked, useStore, weekComplete, type ExStatus, type TweakField } from '../store'
+import { actions, changeSummary, doneAs, getState, isNaturalOrder, pinKey, plannedWorkout, programWorkout, ofWorkout, sessionExercises, tweaked, useCustomEdited, useStore, weekComplete, type ExStatus, type TweakField } from '../store'
 import { mmss } from '../lib/format'
 import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
@@ -79,8 +79,15 @@ export function SessionScreen({
     ses?.warmupPausedLeft ?? null,
   )
   const warmPaused = warm.pausedLeft != null
+  // A workout you built has no program behind it: a swap you keep ("Always") isn't pinned over the planned
+  // exercise, it becomes the exercise (see the store's `keepOwnSwap`). The card goes on showing it as the swap it
+  // was, saying so, until its note has closed — `kept`: where, and what it replaced.
+  const [kept, setKept] = useState<{ idx: number; from: string } | null>(null)
+  // (and whether the overview's edit has changed its sets, reps or rest since they were last kept)
+  const ownEdited = useCustomEdited(ses?.program === 'custom' ? ses.day : null)
 
   if (!ses) return null
+  const own = ses.program === 'custom'
   const workout = programWorkout(ses)
   // the session's own list: the workout with your edits, plus whatever was added or reordered today
   const list = sessionExercises(ses)
@@ -97,6 +104,11 @@ export function SessionScreen({
   // the substitute always done instead of this one in this workout (a pinned swap), if any
   const pinnedHere = pins[pinKey(ses.program, ses.day, planned.name)]
   const ex = exAt(idx)
+  // (moved on to another exercise: the swap kept on the last one is simply its exercise by now)
+  if (kept && kept.idx !== idx) setKept(null)
+  const keptHere = kept?.idx === idx ? kept : null
+  // the planned exercise this one is done instead of, if any
+  const swappedFrom = ex.name !== planned.name ? planned.name : keptHere?.from
   const skippedIdx = ses.status.map((s, i) => (s === 'skipped' ? i : -1)).filter((i) => i >= 0)
   const othersPending = ses.status.some((s, i) => s !== 'done' && i !== idx)
   // skipped ones you're not currently doing
@@ -210,8 +222,9 @@ export function SessionScreen({
     swapped: list.filter((_, i) => !!ses.swaps?.[i]).length,
     // the natural order is the program's, then the additions: anything else is a new order (what saving stores)
     reordered: !isNaturalOrder(names, base),
-    // sets, reps or rest changed (kept for this workout; Reset puts the program's back too)
-    adjusted: Object.keys(ofWorkout(tweaks, ses.program, ses.day)).length,
+    // sets, reps or rest changed (kept for this workout; Reset puts the program's back too). In a workout you
+    // built they're simply its own: nothing to count
+    adjusted: own ? 0 : Object.keys(ofWorkout(tweaks, ses.program, ses.day)).length,
   }
   const todaySummary = changeSummary(today, 'new order')
   // does today's workout differ from your routine (its exercises, their order, its swaps)? Only then is there
@@ -229,6 +242,9 @@ export function SessionScreen({
     info: `${ses.status.filter((st) => st === 'done').length} of ${n} done${ses.program === 'custom' ? '' : ` · Week ${ses.week}`}`,
     rows: list.map((e, i) => ({ ex: { ...exAt(i), name: e.name }, plan: e, name: exAt(i).name, added: addedAt(i), swapped: exAt(i).name !== e.name, status: ses.status[i], current: i === idx })),
     summary: todaySummary,
+    // a workout you built: back to it as it's kept — today's changes, and numbers this edit hasn't kept yet
+    own,
+    ...(own && { changed: !!todaySummary || ownEdited, resetQuestion: `This puts today’s workout back to ${workout.title} as you saved it.` }),
     resetAll: actions.resetSession,
     reorder: actions.reorderSession,
     remove: actions.removeFromSession,
@@ -413,23 +429,30 @@ export function SessionScreen({
               // a hold's timer: starting the next set ends the rest; finishing one counts it and starts the rest
               onHoldStart={() => clock.active && !clock.finished && clock.stop()}
               onHoldDone={() => onRest(true)}
-              swappedFrom={ex.name !== planned.name ? planned.name : undefined}
+              swappedFrom={swappedFrom}
               added={addedAt(idx)}
-              pinned={pinnedHere === ex.name}
+              own={own}
+              pinned={own ? !!keptHere : pinnedHere === ex.name}
               pinnedAlt={ex.name === planned.name ? pinnedHere : undefined}
               onPin={(on) => {
                 haptic(on ? 'success' : 'select')
                 sfx.select()
-                actions.setPin(ses.program, ses.day, planned.name, on ? ex.name : null)
+                if (!own) return actions.setPin(ses.program, ses.day, planned.name, on ? ex.name : null)
+                // a workout you built: from now on it's the workout's exercise, in the other's place
+                if (!on || keptHere) return
+                setKept({ idx, from: planned.name })
+                actions.keepOwnSwap(idx)
               }}
-              showNote={freshSwaps.has(`${idx}:${ex.name}`)}
-              onCloseNote={() =>
+              // ("every time" is about the workout: an exercise that's only in today's has no every time)
+              showNote={freshSwaps.has(`${idx}:${ex.name}`) && (!!keptHere || routineNames.includes(planned.name))}
+              onCloseNote={() => {
+                setKept(null)
                 setFreshSwaps((prev) => {
                   const next = new Set(prev)
                   next.delete(`${idx}:${ex.name}`)
                   return next
                 })
-              }
+              }}
             />
           </motion.div>
           )}
@@ -481,10 +504,11 @@ export function SessionScreen({
         </div>
       </AppSheet>
 
-      {/* machine taken? swap for one of the book's alternatives, or skip */}
+      {/* machine taken? swap for one of its alternatives (not one that's in today's workout already), or skip */}
       <SwapSheet
         planned={sheet === 'swap' ? planned.name : null}
         selected={ex.name !== planned.name ? ex.name : null}
+        taken={new Set(list.flatMap((e, i) => (i === idx ? [] : [e.name, exAt(i).name])))}
         onClose={() => setSheet(null)}
         onPick={(alt) => ((alt ?? planned.name) === ex.name ? setSheet(null) : swapTo(alt))}
         subtitle="Machine taken? Alternatives keep the same sets, reps and rest."
@@ -710,10 +734,13 @@ function ExerciseCard({
   onCloseNote,
   pinnedAlt,
   added = false,
+  own = false,
 }: {
   skippedOthers?: { names: string[]; onPress: () => void }
   /** added on top of the program (violet) */
   added?: boolean
+  /** in a workout you built: its sets, reps and rest are its own, not changes to a program's */
+  own?: boolean
 
   ex: Exercise
   /** the program's prescription for it (what changing sets or reps is measured against) */
@@ -755,8 +782,9 @@ function ExerciseCard({
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <ExIcon equip={meta.equip} variant="hero" swapped={!!swappedFrom} added={added} draw />
         <div style={{ flex: 1, minWidth: 0 }}>
-          {/* a swapped exercise reads green; the "Swapped from…" card says what it replaced */}
-          <h1 className="display" style={{ fontSize: 24, lineHeight: 1.15, color: swappedFrom ? 'var(--swap)' : added ? 'var(--added)' : undefined }}>
+          {/* a swapped exercise reads blue; the "Exercise swapped" note asks whether it's for every time. (Kept
+              for good in a workout you built, it's no swap any more: the blue fades out) */}
+          <h1 className="display ex-title" style={{ fontSize: 24, lineHeight: 1.15, color: swappedFrom ? 'var(--swap)' : added ? 'var(--added)' : undefined }}>
             {prettyName(ex.name)}
           </h1>
           <div className="footnote" style={{ marginTop: 3 }}>
@@ -819,7 +847,8 @@ function ExerciseCard({
                   onPin(!pinned)
                 }}
               >
-                <MorphLabel on={pinned} off={{ label: 'Always' }} onState={justPinned ? { icon: <IconCheck size={15} />, label: 'Pinned' } : { label: 'Unpin' }} />
+                {/* (in a workout you built there's nothing pinned: the swap is the workout's exercise, saved) */}
+                <MorphLabel on={pinned} off={{ label: 'Always' }} onState={justPinned ? { icon: <IconCheck size={15} />, label: own ? 'Saved' : 'Pinned' } : { label: 'Unpin' }} />
               </Btn>
               <button className="icon-btn" style={{ width: 28, height: 28 }} aria-label="Close" onClick={onCloseNote}>
                 <IconClose size={13} />
@@ -880,7 +909,7 @@ function ExerciseCard({
       )}
 
       {/* sets, reps, rest and weight: one card of wheels, each swiped up or down */}
-      <ExerciseWheels ex={ex} plan={plannedEx} workout={workoutTitle} onTweak={tweak} />
+      <ExerciseWheels ex={ex} plan={plannedEx} workout={workoutTitle} own={own} onTweak={tweak} />
     </div>
   )
 }

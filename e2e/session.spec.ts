@@ -840,6 +840,42 @@ test.describe('swap sheet', () => {
     await expect(sheet.getByRole('button', { name: /^Back Squat/ })).toContainText('Doing this now')
     for (const alt of ['Hack Squat', 'Smith Machine Squat', 'Leg Press']) await expect(sheet.getByRole('button', { name: new RegExp(`^${alt}`) })).toHaveAttribute('aria-pressed', 'false')
     await expect(sheet.getByRole('button', { name: /^Leg Press/ })).toContainText('then add 3 × 15 back extensions')
+    // (the book's substitutes are all the back squat has)
+    await expect(sheet.locator('.list-header')).toHaveText(['Planned', 'From the program'])
+  })
+
+  test('the app’s own suggestions come after the book’s; an alternative that’s in today’s workout already can’t be picked', async ({ page }) => {
+    await openWorkout(page, user({ session: running({ current: 1 }) }))
+    await expect(heading(page, 'Romanian Deadlift')).toBeVisible()
+    await page.getByRole('button', { name: 'Swap or skip this exercise' }).click()
+    const sheet = topSheet(page)
+    await expect(sheet.locator('.list-header')).toHaveText(['Planned', 'From the program', 'More suggestions'])
+    await expect(sheet.locator('.list').nth(1).locator('.cell-title')).toHaveText(['Glute Ham Raise', 'Barbell Hip Thrust', 'Cable Pull-Through'])
+    await expect(sheet.locator('.list').nth(2).locator('.cell-title')).toHaveText(['Dumbbell 45° Hyperextension'])
+    // the hip thrust is the next exercise today: not a second time
+    const taken = sheet.getByRole('button', { name: /^Barbell Hip Thrust/ })
+    await expect(taken).toBeDisabled()
+    await expect(taken).toContainText('Already in this workout')
+    // a suggestion swaps in like any alternative, with the planned exercise's numbers
+    await tapIn(sheet, /^Dumbbell 45° Hyperextension/)
+    await expect(heading(page, 'Dumbbell 45° Hyperextension')).toBeVisible()
+    await expect(heading(page, 'Romanian Deadlift')).toHaveCount(0)
+    await shows(page, 'Reps', '10')
+    await expect.poll(() => savedSession(page)).toMatchObject({ swaps: [null, 'DUMBBELL 45° HYPEREXTENSION', null, null, null, null, null] })
+  })
+
+  test('an exercise added to the workout can be swapped too: its alternatives are the app’s', async ({ page }) => {
+    const names = [...LOWER_1.map((e) => e.name), 'CABLE CURL']
+    await openWorkout(page, user({ session: running({ current: 7 }, names) }))
+    await expect(heading(page, 'Cable Curl')).toBeVisible()
+    await page.getByRole('button', { name: 'Swap or skip this exercise' }).click()
+    const sheet = topSheet(page)
+    await expect(sheet.locator('.list-header')).toHaveText(['Planned', 'Alternatives'])
+    await tapIn(sheet, /^EZ Bar Curl/)
+    await expect(heading(page, 'EZ Bar Curl')).toBeVisible()
+    await expect.poll(async () => (await savedSession(page))!.swaps[7]).toBe('EZ BAR CURL')
+    // it's only in today's workout: there's no "every time" to ask about
+    await expect(page.locator('.swap-note')).toHaveCount(0)
   })
 
   test('picking an alternative swaps it in; Always pins it for this workout', async ({ page }) => {
