@@ -153,9 +153,10 @@ export type TweakField = 'sets' | 'reps' | 'rest'
 
 /** How you've changed one workout of a routine. Swaps are kept separately, in `pins`. */
 export interface RoutineEdit {
-  /** exercises added on top of the program's, in the order they were added */
+  /** exercises added on top of the program's, in the order they come after them (as added, or as you've put them since) */
   added?: string[]
-  /** your order, by planned exercise name. Exercises it doesn't mention keep their place. */
+  /** your order, by planned exercise name. Exercises it doesn't mention keep their place. Kept only when it isn't
+   *  the natural one (the program's exercises in their order, then the additions): see `keptEdit`. */
   order?: string[]
 }
 
@@ -572,6 +573,42 @@ export const moveItem = <T,>(a: T[], from: number, to: number) => {
 export function isNaturalOrder(names: string[], programNames: string[]) {
   const natural = [...programNames.filter((n) => names.includes(n)), ...names.filter((n) => !programNames.includes(n))]
   return names.join('|') === natural.join('|')
+}
+
+/** the program's own exercises of a workout, by name: each list its weeks have (a routine's two halves list
+ *  different ones) */
+function programLists(program: RoutineId, day: number, s: Pick<State, 'custom'>) {
+  const lists = new Map<string, string[]>()
+  for (let week = 1; week <= TOTAL_WEEKS; week++) {
+    const names = programWorkout({ program, week, day }, s).exercises.map((e) => e.name)
+    lists.set(names.join('|'), names)
+  }
+  return [...lists.values()]
+}
+
+/**
+ * A workout's edit as it's kept: an order only when it isn't the natural one (the program's exercises in their
+ * order, then your additions), so "your order" means one — and nothing at all (undefined) once nothing is left.
+ * An order is made on one week's list and names all of it: that's the list it's natural for, or not. (One that
+ * names all of both halves' lists could be either's: it's kept.) Without the order, the additions come in their
+ * own sequence, so they take the one it gave them.
+ */
+function keptEdit(program: RoutineId, day: number, edit: RoutineEdit, s: Pick<State, 'custom'>): RoutineEdit | undefined {
+  let added = edit.added ?? []
+  let order = edit.order?.length ? edit.order : undefined
+  if (order) {
+    const named = new Set(order)
+    const madeOn = programLists(program, day, s).filter((names) => names.every((n) => named.has(n)))
+    if (madeOn.length === 1 && isNaturalOrder(order, madeOn[0])) {
+      const after = order.filter((n) => !madeOn[0].includes(n))
+      added = applyOrder(added.map((name) => ({ name })), after).map((e) => e.name)
+      order = undefined
+    }
+  }
+  const kept: RoutineEdit = { ...edit, added, order }
+  if (!added.length) delete kept.added
+  if (!order) delete kept.order
+  return Object.keys(kept).length ? kept : undefined
 }
 
 /** the pinned swaps of one workout — or, with `mine = false`, those of every other workout */
@@ -1005,7 +1042,11 @@ export const actions = {
     })
   },
 
-  /** always add `name` to this workout (on) — or stop adding it (off) */
+  /**
+   * Always add `name` to this workout (on) — or stop adding it (off). Taken out, what was kept for it here goes
+   * with it: its place in your order, a swap pinned for it, and the sets, reps and rest set for it (as itself and
+   * as its swap), so nothing of it is left to count as a change.
+   */
   setRoutineAdded(program: RoutineId, day: number, name: string, on: boolean) {
     setState((s) => {
       const k = routineKey(program, day)
@@ -1013,16 +1054,29 @@ export const actions = {
       const added = (edit.added ?? []).filter((n) => n !== name)
       if (on) added.push(name)
       const order = on ? edit.order : edit.order?.filter((n) => n !== name)
-      return { routines: putKey(s.routines, k, { ...edit, added, order }) }
+      const routines = putKey(s.routines, k, keptEdit(program, day, { ...edit, added, order }, s))
+      if (on) return { routines }
+      const pin = pinKey(program, day, name)
+      const alt = s.pins?.[pin]
+      const pins = alt ? putKey(s.pins, pin) : s.pins
+      // (numbers an exercise still in the workout is done with are that one's too: they stay)
+      const left = plannedWorkout(program, s.week ?? 1, day, { ...s, routines }).exercises
+      const stillDone = new Set(left.map((e) => pins?.[pinKey(program, day, e.name)] ?? e.name))
+      let tweaks = s.tweaks
+      for (const n of alt ? [name, alt] : [name]) {
+        const key = pinKey(program, day, n)
+        if (tweaks?.[key] && !stillDone.has(n)) tweaks = putKey(tweaks, key)
+      }
+      return { routines, ...(pins !== s.pins && { pins }), ...(tweaks !== s.tweaks && { tweaks }) }
     })
   },
 
-  /** this workout's order from now on, by planned exercise name (null = the program's order) */
+  /** this workout's order from now on, by planned exercise name (null = the program's order; the natural one isn't
+   *  kept either: see `keptEdit`) */
   setRoutineOrder(program: RoutineId, day: number, order: string[] | null) {
     setState((s) => {
       const k = routineKey(program, day)
-      const edit = s.routines?.[k] ?? {}
-      return { routines: putKey(s.routines, k, { ...edit, order: order ?? undefined }) }
+      return { routines: putKey(s.routines, k, keptEdit(program, day, { ...s.routines?.[k], order: order ?? undefined }, s)) }
     })
   },
 

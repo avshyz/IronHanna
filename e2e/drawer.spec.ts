@@ -82,10 +82,13 @@ async function moveRow(sheet: Locator, name: string, onto: string) {
   await page.waitForTimeout(400)
 }
 
-/** While editing, a row's actions are behind a swipe: drag it open with the mouse, then tap the action. */
-async function rowAction(sheet: Locator, name: string, action: string) {
+/**
+ * While editing, a row's actions are behind a swipe: drag it open with the mouse, then tap the action. (`of`: the
+ * row itself, when more than one shows that name.)
+ */
+async function rowAction(sheet: Locator, name: string, action: string, of = sheetRow(sheet, name)) {
   const page = sheet.page()
-  const row = sheetRow(sheet, name).locator('.swipe-scroll')
+  const row = of.locator('.swipe-scroll')
   await settled(sheet)
   const box = (await row.boundingBox())!
   await drag(page, { x: box.x + box.width * 0.7, y: box.y + box.height / 2 }, { x: box.x + box.width * 0.7 - 180, y: box.y + box.height / 2 }, 12)
@@ -506,6 +509,45 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     expect(await rowNames(again)).toEqual(moved.map(pretty))
   })
 
+  test('a row dragged away and back is the program’s order again: no “your order”, nothing to reset, nothing kept', async ({ page }) => {
+    await open(page, user())
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await startEditing(sheet)
+    await moveRow(sheet, 'Back Squat', 'Romanian Deadlift')
+    await expect.poll(() => rowNames(sheet)).toEqual(['Romanian Deadlift', 'Back Squat', ...PLAN.slice(2).map(pretty)])
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · your order')
+
+    await moveRow(sheet, 'Back Squat', 'Romanian Deadlift')
+    await expect.poll(() => rowNames(sheet)).toEqual(PLAN.map(pretty))
+    await expect(subLine(sheet)).toHaveText('Drag to reorder')
+    await expect(sheet.getByRole('button', { name: 'Reset All Changes' })).toHaveCount(0)
+    expect((await live(page)).routines).toEqual({})
+
+    await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(editPill(sheet)).toBeVisible()
+    expect((await saved(page)).routines).toEqual({})
+    await page.keyboard.press('Escape')
+    await expect(workoutRow(page, 'Lower Body #1')).not.toContainText('edited')
+  })
+
+  test('an order you had, dragged back to the program’s with your addition still last: “your order” goes, the addition stays', async ({ page }) => {
+    const before = { [ROUTINE]: { added: ['CABLE CURL'], order: ['ROMANIAN DEADLIFT', 'BACK SQUAT', ...PLAN.slice(2), 'CABLE CURL'] } }
+    await open(page, user({ routines: before }))
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await startEditing(sheet)
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added · your order')
+
+    await moveRow(sheet, 'Back Squat', 'Romanian Deadlift')
+    await expect.poll(() => rowNames(sheet)).toEqual([...PLAN.map(pretty), 'Cable Curl'])
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added')
+    // a draft until Done (rule 2)
+    expect((await saved(page)).routines).toEqual(before)
+
+    await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(editPill(sheet)).toBeVisible()
+    expect((await saved(page)).routines).toEqual({ [ROUTINE]: { added: ['CABLE CURL'] } })
+  })
+
   test('swapping an exercise pins the alternative (blue)', async ({ page }) => {
     await open(page, user())
     const sheet = await openExercises(page, 'Lower Body #1')
@@ -718,6 +760,170 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     expect(s.routines).toEqual({})
     expect(s.pins).toEqual(before)
     await expect.poll(() => rowNames(sheet)).toEqual(original)
+  })
+
+  /** Lower Body #1 with Cable Curl added, put first, and its sets changed — and the same exercise's sets in another workout */
+  const tweakedAddition = () => {
+    const routines = { [ROUTINE]: { added: ['CABLE CURL'], order: ['CABLE CURL', ...PLAN] } }
+    const elsewhere = { 'upperlower|1|CABLE CURL': { sets: { plan: 3, value: 4 } } }
+    const tweaks = { [pinFor('CABLE CURL')]: { sets: { plan: 3, value: 5 } }, ...elsewhere }
+    return { routines, tweaks, elsewhere }
+  }
+
+  test('taking out an addition takes its numbers and its place with it: nothing differs from the program, so nothing says so', async ({ page }) => {
+    const { routines, tweaks, elsewhere } = tweakedAddition()
+    await open(page, user({ routines, tweaks }))
+    await expect(workoutRow(page, 'Lower Body #1')).toContainText('· edited')
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await expect(sheetRow(sheet, 'Cable Curl')).toContainText('5 × 10 reps')
+    await startEditing(sheet)
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added · 1 adjusted · your order')
+    await expect(sheet.getByRole('button', { name: 'Reset All Changes' })).toBeVisible()
+
+    await rowAction(sheet, 'Cable Curl', 'Remove Cable Curl')
+    await expect.poll(() => rowNames(sheet)).toEqual(PLAN.map(pretty))
+    // the list is the program's again: no changes to name, none to reset
+    await expect(subLine(sheet)).toHaveText('Drag to reorder')
+    await expect(sheet.getByRole('button', { name: 'Reset All Changes' })).toHaveCount(0)
+    // a draft until Done (rule 2)
+    expect((await saved(page)).routines).toEqual(routines)
+    expect((await saved(page)).tweaks).toEqual(tweaks)
+
+    await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(editPill(sheet)).toBeVisible()
+    const kept = await saved(page)
+    expect(kept.routines).toEqual({})
+    // only this workout's numbers for it go
+    expect(kept.tweaks).toEqual(elsewhere)
+    // (and what went is stamped gone, for sync)
+    expect(kept._stamps?.[`routine:${ROUTINE}`]).toMatchObject({ gone: true })
+    expect(kept._stamps?.[`tweak:${pinFor('CABLE CURL')}`]).toMatchObject({ gone: true })
+    expect(kept._stamps?.['tweak:upperlower|1|CABLE CURL']).toBeUndefined()
+    await page.keyboard.press('Escape')
+    await expect(workoutRow(page, 'Lower Body #1')).not.toContainText('edited')
+  })
+
+  test('Cancel after taking out an addition puts it back as it was: its place, its numbers', async ({ page }) => {
+    const { routines, tweaks } = tweakedAddition()
+    await open(page, user({ routines, tweaks }))
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await startEditing(sheet)
+    await rowAction(sheet, 'Cable Curl', 'Remove Cable Curl')
+    await expect.poll(() => rowNames(sheet)).toEqual(PLAN.map(pretty))
+    await expect(subLine(sheet)).toHaveText('Drag to reorder')
+
+    await cancelPill(sheet).click()
+    await expect(editPill(sheet)).toBeVisible()
+    await expect.poll(() => rowNames(sheet)).toEqual(['Cable Curl', ...PLAN.map(pretty)])
+    await expect(sheetRow(sheet, 'Cable Curl')).toContainText('5 × 10 reps')
+    expect((await saved(page)).routines).toEqual(routines)
+    expect((await saved(page)).tweaks).toEqual(tweaks)
+    await page.keyboard.press('Escape')
+    await expect(workoutRow(page, 'Lower Body #1')).toContainText('· edited')
+  })
+
+  test('taking out an addition that had a swap pinned: the swap goes too, with the numbers set for it', async ({ page }) => {
+    const otherPin = { 'upperlower|1|LAT PULLDOWN': 'PULL-UP' }
+    const tweaks = { [pinFor('CABLE CURL')]: { sets: { plan: 3, value: 5 } }, [pinFor('BARBELL CURL')]: { reps: { plan: 10, value: 8 } } }
+    // (the addition first in the list: the last row sits too close to the drawer's buttons to swipe)
+    const routines = { [ROUTINE]: { added: ['CABLE CURL'], order: ['CABLE CURL', ...PLAN] } }
+    await open(page, user({ routines, pins: { [pinFor('CABLE CURL')]: 'BARBELL CURL', ...otherPin }, tweaks }))
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await expect(sheetRow(sheet, 'Barbell Curl')).toContainText('3 × 8 reps')
+    await startEditing(sheet)
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added · 1 swapped · 2 adjusted · your order')
+
+    await rowAction(sheet, 'Barbell Curl', 'Remove Barbell Curl')
+    await expect.poll(() => rowNames(sheet)).toEqual(PLAN.map(pretty))
+    await expect(subLine(sheet)).toHaveText('Drag to reorder')
+    await expect(sheet.getByRole('button', { name: 'Reset All Changes' })).toHaveCount(0)
+
+    await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(editPill(sheet)).toBeVisible()
+    const kept = await saved(page)
+    expect(kept.routines).toEqual({})
+    expect(kept.pins).toEqual(otherPin)
+    expect(kept.tweaks).toEqual({})
+  })
+
+  test('numbers an exercise still in the workout is done with stay: an addition taken out while another exercise is swapped for the same one', async ({ page }) => {
+    const pins = { [pinFor('LEG EXTENSION')]: 'GOBLET SQUAT' }
+    const tweaks = { [pinFor('GOBLET SQUAT')]: { sets: { plan: 3, value: 4 } } }
+    await open(page, user({ routines: { [ROUTINE]: { added: ['GOBLET SQUAT'], order: ['GOBLET SQUAT', ...PLAN] } }, pins, tweaks }))
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await startEditing(sheet)
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added · 1 swapped · 1 adjusted · your order')
+
+    // (two rows show Goblet Squat: the addition, first, and the swap)
+    await rowAction(sheet, 'Goblet Squat', 'Remove Goblet Squat', sheetRow(sheet, 'Goblet Squat').first())
+    await expect.poll(() => rowNames(sheet)).toEqual(PLAN.map((n) => pretty(n === 'LEG EXTENSION' ? 'GOBLET SQUAT' : n)))
+    await expect(sheetRow(sheet, 'Goblet Squat')).toContainText('4 × 12 reps')
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 swapped · 1 adjusted')
+
+    await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(editPill(sheet)).toBeVisible()
+    const kept = await saved(page)
+    expect(kept.routines).toEqual({})
+    expect(kept.pins).toEqual(pins)
+    expect(kept.tweaks).toEqual(tweaks)
+  })
+
+  test('with the order gone, your additions keep the sequence it gave them', async ({ page }) => {
+    // three additions: one on top, the other two last — the other way round from how they were added
+    const added = ['CABLE CURL', 'SEATED LEG CURL', 'HAMMER CURL']
+    await open(page, user({ routines: { [ROUTINE]: { added, order: ['HAMMER CURL', ...PLAN, 'SEATED LEG CURL', 'CABLE CURL'] } } }))
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await startEditing(sheet)
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 3 added · your order')
+
+    await rowAction(sheet, 'Hammer Curl', 'Remove Hammer Curl')
+    // the program's, then the additions: no order of yours any more — and the two left don't trade places
+    await expect.poll(() => rowNames(sheet)).toEqual([...PLAN.map(pretty), 'Seated Leg Curl', 'Cable Curl'])
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 2 added')
+
+    await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(editPill(sheet)).toBeVisible()
+    expect((await saved(page)).routines).toEqual({ [ROUTINE]: { added: ['SEATED LEG CURL', 'CABLE CURL'] } })
+    expect(await rowNames(sheet)).toEqual([...PLAN.map(pretty), 'Seated Leg Curl', 'Cable Curl'])
+  })
+
+  /* A routine's weeks 5–8 list other exercises than its weeks 1–4 (Lower Body #1 keeps only Lying Leg Curl), and an
+     order is made on one of the two lists: that's the list it's natural for, or not. */
+  const LATER = ['Deadlift', 'Goblet Squat', 'Dumbbell Single-Leg Hip Thrust', 'Leg Press', 'Lying Leg Curl', 'Standing Calf Raise', 'Bicycle Crunch']
+
+  test('in week 6, taking out an addition clears an order left from the earlier weeks’ list, now that it’s that list’s own', async ({ page }) => {
+    const { routines, tweaks, elsewhere } = tweakedAddition()
+    await open(page, user({ week: 6, routines, tweaks }))
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await startEditing(sheet)
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added · 1 adjusted · your order')
+
+    await rowAction(sheet, 'Cable Curl', 'Remove Cable Curl')
+    await expect.poll(() => rowNames(sheet)).toEqual(LATER)
+    await expect(subLine(sheet)).toHaveText('Drag to reorder')
+    await expect(sheet.getByRole('button', { name: 'Reset All Changes' })).toHaveCount(0)
+
+    await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(editPill(sheet)).toBeVisible()
+    expect((await saved(page)).routines).toEqual({})
+    expect((await saved(page)).tweaks).toEqual(elsewhere)
+  })
+
+  test('in week 6, an order of yours for the earlier weeks’ list is kept, though it changes nothing among this week’s exercises', async ({ page }) => {
+    // Cable Curl, then Lying Leg Curl, on top. Without Cable Curl, Lying Leg Curl first moves nothing among week 6's
+    // own exercises (it's the only one of them the order names) — but in weeks 1–4 it's your order
+    const order = ['CABLE CURL', 'LYING LEG CURL', ...PLAN.filter((n) => n !== 'LYING LEG CURL')]
+    await open(page, user({ week: 6, routines: { [ROUTINE]: { added: ['CABLE CURL'], order } } }))
+    const sheet = await openExercises(page, 'Lower Body #1')
+    // (the two the order names trade places: the addition takes Lying Leg Curl's, fifth)
+    expect(await rowNames(sheet)).toEqual([...LATER.slice(0, 4), 'Cable Curl', ...LATER.slice(5), 'Lying Leg Curl'])
+    await startEditing(sheet)
+
+    await rowAction(sheet, 'Cable Curl', 'Remove Cable Curl')
+    await expect.poll(() => rowNames(sheet)).toEqual(LATER)
+    await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(editPill(sheet)).toBeVisible()
+    expect((await saved(page)).routines).toEqual({ [ROUTINE]: { order: order.slice(1) } })
   })
 })
 
