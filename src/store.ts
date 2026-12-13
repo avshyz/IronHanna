@@ -3,7 +3,7 @@ import { toKg } from './lib/units'
 import { isSynced, stampSlice, type Stamps } from './sync/records'
 import type { SyncMeta } from './sync/engine'
 import { PROTOCOL } from '../convex/syncProtocol'
-import { PROGRAMS, TOTAL_WEEKS, metaFor, prescriptionFor, type Exercise, type ProgramId, type RoutineId, type Workout } from './data'
+import { PROGRAMS, TOTAL_WEEKS, estimateMinutes, metaFor, prescriptionFor, type Exercise, type ProgramId, type RoutineId, type Workout } from './data'
 
 export type ExStatus = 'pending' | 'done' | 'skipped'
 export type Unit = 'kg' | 'lb'
@@ -629,6 +629,38 @@ export function plannedWorkout(program: RoutineId, week: number, day: number, s:
   const extra = (edit?.added ?? []).filter((n) => !names.has(n)).map((n) => ({ ...prescriptionFor(n, program, week), _added: true }))
   const list = applyOrder<Exercise & { _added?: boolean }>([...base.exercises, ...extra], edit?.order)
   return { title: base.title, exercises: list.map(({ _added, ...e }) => e), added: list.map((e) => !!e._added) }
+}
+
+/** one exercise of a workout as you'll do it */
+export interface ExerciseAsDone {
+  /** the planned exercise, with the sets, reps and rest you've set for it in this workout (name = the planned name) */
+  ex: Exercise
+  /** the program's prescription for it (what a change to sets, reps or rest is measured against) */
+  plan: Exercise
+  /** the name it's done by — the alternative when it's swapped */
+  name: string
+  /** not the program's: one you added */
+  added: boolean
+  swapped: boolean
+}
+
+/** a workout as you'll do it: its exercises, and roughly how many minutes they take */
+export type WorkoutAsDone = { title: string; exercises: ExerciseAsDone[]; minutes: number }
+
+/**
+ * A workout as you'll do it, numbers included: plannedWorkout's exercises, each under the name it's done by (its
+ * pinned swap, when it has one) and with the sets, reps and rest you've set for it in this workout — kept under
+ * the name it's done by, so a swap has its own. `minutes` is the estimate for exactly these.
+ * The one place that works this out: a workout's row (Home, All workouts) and its drawer both show what this
+ * returns, so they can't disagree. (With the state everyone reads, a drawer's draft is in it.)
+ */
+export function workoutAsDone(program: RoutineId, week: number, day: number, s: State = state): WorkoutAsDone {
+  const w = plannedWorkout(program, week, day, s)
+  const exercises = w.exercises.map((plan, i) => {
+    const name = s.pins?.[pinKey(program, day, plan.name)] ?? plan.name
+    return { ex: tweaked(s, plan, pinKey(program, day, name)), plan, name, added: w.added[i], swapped: name !== plan.name }
+  })
+  return { title: w.title, exercises, minutes: estimateMinutes(exercises.map((e) => e.ex)) }
 }
 
 /**

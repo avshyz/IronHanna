@@ -1,6 +1,8 @@
-import { estimateMinutes, movesOf, type RoutineId, type Workout } from '../data'
-import { getState, plannedWorkout, routineChanges, type CustomWorkout, type Session, type SessionLog } from '../store'
+import type { ReactNode } from 'react'
+import { movesOf, type RoutineId } from '../data'
+import { getState, routineChanges, workoutAsDone, type CustomWorkout, type Session, type SessionLog, type WorkoutAsDone } from '../store'
 import { IconCheck, IconChevron, IconPlay, WorkoutIcon, type BodyFocus } from './Icons'
+import { RollingNumber } from './UI'
 
 /** A workout row in an inset list (Home's "This week", the New Workout picker). */
 export type WeekRowData = {
@@ -11,7 +13,7 @@ export type WeekRowData = {
   /** routine name, shown when it isn't your path */
   routine?: string
   state: 'done' | 'todo' | 'next' | 'active'
-  sub: string
+  sub: ReactNode
   /** exercises left undone in that workout (swaps count as done) */
   skipped?: number
   /** the logged workout behind a done row — swipe left to delete it */
@@ -57,14 +59,33 @@ export function WeekRow({ row }: { row: WeekRowData }) {
   )
 }
 
-/** "7 exercises · ~50 min" */
-export const workoutSize = (w: Workout) => `${w.exercises.length} exercise${w.exercises.length === 1 ? '' : 's'} · ~${estimateMinutes(w)} min`
+/**
+ * "7 exercises · ~50 min": how big a workout is as you'll do it (`workoutAsDone`) — how many exercises, and
+ * about how long with the sets and rest you've set for them. Its row and its drawer both say it with this.
+ * The minutes roll when they change while they're on screen (an edit in the drawer, a sync).
+ */
+export function WorkoutSize({ of: w }: { of: Pick<WorkoutAsDone, 'exercises' | 'minutes'> }) {
+  const n = w.exercises.length
+  return (
+    <>
+      {n} exercise{n === 1 ? '' : 's'} ·{' '}
+      {/* (kept on one line: a rolling number is a box of its own, which a line would otherwise break before) */}
+      <span className="workout-minutes">
+        ~<RollingNumber value={w.minutes} /> min
+      </span>
+    </>
+  )
+}
 
 /** "8 exercises · ~55 min", then "· Done" — or "· edited" when you've changed this workout */
-export function plannedSub(program: RoutineId, week: number, day: number, done = false) {
-  const w = plannedWorkout(program, week, day, getState())
+export function plannedSub(program: RoutineId, week: number, day: number, done = false): ReactNode {
   const edited = !!routineChanges(program, day).summary
-  return `${workoutSize(w)}${done ? ' · Done' : edited ? ' · edited' : ''}`
+  return (
+    <>
+      <WorkoutSize of={workoutAsDone(program, week, day, getState())} />
+      {done ? ' · Done' : edited ? ' · edited' : ''}
+    </>
+  )
 }
 
 /** the row of a workout you built (All workouts' "Your workouts", and after this week's workouts on Home) */
@@ -76,7 +97,7 @@ export function customWorkoutRow(c: CustomWorkout, week: number, session: Sessio
     day: c.id,
     title: c.title,
     state: active ? 'active' : 'todo',
-    sub: active ? 'In progress' : workoutSize(plannedWorkout('custom', week, c.id)),
+    sub: active ? 'In progress' : <WorkoutSize of={workoutAsDone('custom', week, c.id, getState())} />,
     focus: customFocus(c.exercises),
   }
 }

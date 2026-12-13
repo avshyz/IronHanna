@@ -97,6 +97,43 @@ test.describe('sync', () => {
     expect((await saved(page)).custom).toMatchObject([{ id: 7, title: 'Arms Day', exercises: ['EZ BAR CURL', 'DUMBBELL SKULL CRUSHER'] }])
   })
 
+  test('another phone gives a workout a set more while its drawer is open: how long it takes rolls to the new number, under the title and on its row', async ({ page }) => {
+    await withSync(page)
+    await open(page, user({ custom: [{ id: 7, title: 'Leg Day', exercises: ['BACK SQUAT', 'LEG EXTENSION'] }] }))
+    await caughtUp(page)
+    await toAllWorkouts(page)
+    const row = workoutRow(page, 'Leg Day')
+    await row.click()
+    // squats (3 sets, 3–4 minutes of rest) and leg extensions (3 sets, 1–2 minutes): 16 minutes
+    const line = page.locator('.workout-sheet .workout-sheet-sub')
+    await expect(line).toHaveText('Your workout · 2 exercises · ~15 min')
+    await expect(row).toContainText('2 exercises · ~15 min')
+    // from here on: every set of numbers each of the two shows at once
+    const watch = (number: typeof line) =>
+      number.evaluate((el) => {
+        const shown = () => [...el.children].map((c) => c.textContent ?? '')
+        const seen = [shown()]
+        new MutationObserver(() => seen.push(shown())).observe(el, { childList: true, subtree: true, characterData: true })
+        const w = window as unknown as { seen?: string[][][] }
+        ;(w.seen ??= []).push(seen)
+      })
+    await watch(line.getByText('15', { exact: true }).locator('..'))
+    await watch(row.getByText('15', { exact: true }).locator('..'))
+
+    // a fourth set of squats: 20 minutes
+    await fromAnotherPhone(page, 'tweak:custom|7|BACK SQUAT', { sets: { plan: 3, value: 4 } })
+    await expect(line).toHaveText('Your workout · 2 exercises · ~20 min')
+    await expect(row).toContainText('2 exercises · ~20 min')
+    // neither was swapped for the new number: the old one was still on its way out as the new one came in
+    const both = await page.evaluate(() => (window as unknown as { seen: string[][][] }).seen)
+    expect(both).toHaveLength(2)
+    for (const seen of both) {
+      expect(seen[0]).toEqual(['15'])
+      expect(seen.some((numbers) => numbers.includes('15') && numbers.includes('20'))).toBe(true)
+      expect(seen.at(-1)).toEqual(['20'])
+    }
+  })
+
   test('with the server unreachable, a change waits on the phone — a reload loses nothing — and goes up once it’s back', async ({ page }) => {
     await withSync(page)
     await open(page, user())
