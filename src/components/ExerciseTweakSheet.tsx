@@ -15,6 +15,9 @@ const numbersOf = (ex: Exercise | null, weight: number | undefined): Numbers | n
  * down; a changed one turns lime and its label puts the program's number back.
  * It's a draft: nothing is kept until Done, and Cancel, or closing it any other way (swipe down, tap outside,
  * Escape), throws the changes away. Each time it opens, it starts from the exercise as it is.
+ * `own` — a workout you built has no program to measure against: a number is "changed" only while this draft has
+ * moved it, and its label puts it back where it was when the sheet opened. Once Done has kept it, it's simply the
+ * exercise's number: no lime, nothing to reset, until it's changed again.
  */
 export function ExerciseTweakSheet({
   open,
@@ -22,6 +25,7 @@ export function ExerciseTweakSheet({
   ex,
   plan,
   workout,
+  own = false,
   onTweak,
   onWeight,
 }: {
@@ -33,6 +37,8 @@ export function ExerciseTweakSheet({
   plan: Exercise | null
   /** the workout's title, for where the change applies */
   workout: string
+  /** a workout you built: "changed" is measured against the numbers it opened with, not a program's */
+  own?: boolean
   /** keep a change (Done): `value` measured against the program's `plan` (back to `plan` drops the change) */
   onTweak: (field: TweakField, plan: number, value: number) => void
   /** keep a changed weight (Done); by default it's simply the exercise's weight from now on */
@@ -80,7 +86,7 @@ export function ExerciseTweakSheet({
             <div className="wheels" style={{ gridTemplateColumns: hasWeight ? '0.8fr 0.9fr 1fr 1.9fr' : '1fr 1fr 1fr' }}>
               <StatWheels
                 ex={ex}
-                planned={{ sets: plan.sets, reps: plan.reps, rest: plan.rest[0] }}
+                planned={own ? now : { sets: plan.sets, reps: plan.reps, rest: plan.rest[0] }}
                 shown={draft}
                 now={now}
                 open

@@ -648,8 +648,9 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     expect((await saved(page)).routines).toEqual({})
     expect(await tint(sheet, 'Cable Curl')).toBe('added')
     await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added')
-    // additions have no swap — they're removed instead
-    await expect(sheet.getByRole('button', { name: 'Swap Cable Curl for an alternative' })).toHaveCount(0)
+    // an addition can be swapped like any exercise — and, at the edge of its swipe, taken out again
+    await expect(sheetRow(sheet, 'Cable Curl').locator('.swipe-actions.trailing').getByRole('button')).toHaveText(['Edit', 'Swap', 'Remove'])
+    await expect(sheetRow(sheet, 'Back Squat').locator('.swipe-actions.trailing').getByRole('button')).toHaveText(['Edit', 'Swap'])
 
     await rowAction(sheet, 'Cable Curl', 'Remove Cable Curl')
     await expect.poll(() => rowNames(sheet)).toEqual(PLAN.map(pretty))
@@ -657,6 +658,72 @@ test.describe('Home: editing a workout (kept for every week, no question)', () =
     await sheet.getByRole('button', { name: 'Done', exact: true }).click()
     await expect(editPill(sheet)).toBeVisible()
     expect((await saved(page)).routines[ROUTINE]?.added ?? []).toEqual([])
+  })
+
+  test('the swap sheet: the book’s substitutes are “From the program”, the app’s own “More suggestions”', async ({ page }) => {
+    await open(page, user())
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await startEditing(sheet)
+    // the Romanian deadlift: three from the book, and one more of the app's
+    await rowAction(sheet, 'Romanian Deadlift', 'Swap Romanian Deadlift for an alternative')
+    const swapSheet = sheetWith(page, 'Swap Romanian Deadlift')
+    await expect(swapSheet.locator('.list-header')).toHaveText(['Planned', 'From the program', 'More suggestions'])
+    const lists = swapSheet.locator('.list')
+    await expect(lists.nth(1).locator('.cell-title')).toHaveText(['Glute Ham Raise', 'Barbell Hip Thrust', 'Cable Pull-Through'])
+    await expect(lists.nth(2).locator('.cell-title')).toHaveText(['Dumbbell 45° Hyperextension'])
+    // one that's in the workout already (the hip thrust is next in it) can't be picked: no exercise twice
+    const taken = swapSheet.getByRole('button', { name: /^Barbell Hip Thrust/ })
+    await expect(taken).toBeDisabled()
+    await expect(taken).toContainText('Already in this workout')
+    await expect(swapSheet.getByRole('button', { name: /^Glute Ham Raise/ })).toBeEnabled()
+    // a suggestion is a swap like the book's
+    await swapSheet.getByRole('button', { name: /^Dumbbell 45° Hyperextension/ }).click()
+    await expect(sheetRow(sheet, 'Dumbbell 45° Hyperextension')).toBeVisible()
+    expect(await tint(sheet, 'Dumbbell 45° Hyperextension')).toBe('swap')
+    expect((await live(page)).pins).toEqual({ [pinFor('ROMANIAN DEADLIFT')]: 'DUMBBELL 45° HYPEREXTENSION' })
+  })
+
+  test('an exercise you added has alternatives too (the book lists none: simply “Alternatives”); taking it out drops its swap', async ({ page }) => {
+    // (the addition first in the list, where its row is well clear of the drawer's buttons)
+    await open(page, user({ routines: { [ROUTINE]: { added: ['CABLE CURL'], order: ['CABLE CURL', ...PLAN] } } }))
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await startEditing(sheet)
+    await rowAction(sheet, 'Cable Curl', 'Swap Cable Curl for an alternative')
+    const swapSheet = sheetWith(page, 'Swap Cable Curl')
+    await expect(swapSheet.locator('.list-header')).toHaveText(['Planned', 'Alternatives'])
+    await expect(swapSheet.locator('.list').nth(1).locator('.cell-title')).toHaveText(['EZ Bar Curl', 'Dumbbell Supinated Curl', 'Barbell Curl'])
+    await swapSheet.getByRole('button', { name: /^Barbell Curl/ }).click()
+    await expect(sheetRow(sheet, 'Barbell Curl')).toBeVisible()
+    // (a swapped addition reads as a swap)
+    expect(await tint(sheet, 'Barbell Curl')).toBe('swap')
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · 1 added · 1 swapped · your order')
+    expect((await live(page)).pins).toEqual({ [pinFor('CABLE CURL')]: 'BARBELL CURL' })
+
+    // out it goes, and its pinned swap with it
+    await rowAction(sheet, 'Barbell Curl', 'Remove Barbell Curl')
+    await expect.poll(() => rowNames(sheet)).toEqual(PLAN.map(pretty))
+    // (no addition and no swap any more; the order it came with is still an order)
+    await expect(subLine(sheet)).toHaveText('Drag to reorder · your order')
+    await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(editPill(sheet)).toBeVisible()
+    const s = await saved(page)
+    expect(s.pins).toEqual({})
+    expect(s.routines[ROUTINE]?.added ?? []).toEqual([])
+  })
+
+  test('picking the exercise that’s already there changes nothing: Done has nothing to keep', async ({ page }) => {
+    await open(page, user())
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await startEditing(sheet)
+    await rowAction(sheet, 'Back Squat', 'Swap Back Squat for an alternative')
+    const swapSheet = sheetWith(page, 'Swap Back Squat')
+    await tapIn(swapSheet, /^Back Squat/)
+    await expect(swapSheet).toHaveCount(0)
+    // (nothing was changed, so closing the drawer doesn't ask whether to keep anything)
+    await settled(sheet)
+    await page.keyboard.press('Escape')
+    await noSheet(page)
+    expect((await saved(page)).pins).toEqual({})
   })
 
   test('Reset All Changes asks first, then clears the routine and its pins', async ({ page }) => {

@@ -1,9 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import type { ReactNode } from 'react'
 import { useArgs } from 'storybook/preview-api'
 import { fn } from 'storybook/test'
 import { ExercisePicker } from '../../../components/ExercisePicker'
+import { SilkDepth } from '../../../components/SilkSheet'
+import { SwapSheet } from '../../../components/SwapSheet'
 import { useRoutineSource, WorkoutSheet } from '../../../components/WorkoutSheet'
-import { PhoneStage, seed } from '../../helpers'
+import { prescriptionFor } from '../../../data'
+import { myWorkouts, PhoneStage, seed } from '../../helpers'
 
 type Args = { open: boolean; onClose: () => void }
 type Story = StoryObj<Args>
@@ -20,6 +24,18 @@ function useOpen(): [boolean, () => void] {
     update({ open: false })
   }
   return [open, close]
+}
+
+/**
+ * The stage for the workout drawer: it's a page sheet, which joins the app's sheet stack — so it needs the app's
+ * frame (SilkDepth) around it, as in the app. (Without one it can't render at all.)
+ */
+function DrawerStage({ children }: { children: ReactNode }) {
+  return (
+    <PhoneStage>
+      <SilkDepth>{children}</SilkDepth>
+    </PhoneStage>
+  )
 }
 
 /** Every exercise the app knows, by body part, with a search. Ones already in the workout are greyed out. */
@@ -54,9 +70,9 @@ export const Editor: Story = {
     const [open, close] = useOpen()
     const src = useRoutineSource({ program: 'upperlower', day: 0 }, 6, close)
     return (
-      <PhoneStage>
+      <DrawerStage>
         <WorkoutSheet open={open} onClose={close} source={src} startInEdit />
-      </PhoneStage>
+      </DrawerStage>
     )
   },
 }
@@ -69,8 +85,63 @@ export const Viewing: Story = {
     const [open, close] = useOpen()
     const src = useRoutineSource({ program: 'upperlower', day: 0 }, 6, close)
     return (
-      <PhoneStage>
+      <DrawerStage>
         <WorkoutSheet open={open} onClose={close} source={src} />
+      </DrawerStage>
+    )
+  },
+}
+
+/**
+ * A workout you built, in edit mode. There's no program behind it, so nothing in it is marked as a change: no
+ * blue, violet or lime (its pulldowns are at 4 sets here, simply how the workout is), and no Reset All Changes
+ * until this edit changes something. A swipe on a row holds Edit, Swap and Remove; a swap puts the alternative in
+ * the exercise's place.
+ */
+export const OwnEditor: Story = {
+  name: 'Your own workout · editing',
+  beforeEach: () => {
+    const plan = prescriptionFor('LAT PULLDOWN', 'custom', 6)
+    seed({ week: 6, custom: myWorkouts(), routines: {}, tweaks: { 'custom|2|LAT PULLDOWN': { sets: { plan: plan.sets, value: plan.sets + 1 } } } })
+  },
+  render: function Render() {
+    const [open, close] = useOpen()
+    const src = useRoutineSource({ program: 'custom', day: 2 }, 6, close)
+    return (
+      <DrawerStage>
+        <WorkoutSheet open={open} onClose={close} source={src} startInEdit />
+      </DrawerStage>
+    )
+  },
+}
+
+/**
+ * Swapping an exercise: the book's substitutes ("From the program"), then the app's own ("More suggestions").
+ * One that's in the workout already can't be picked.
+ */
+export const Swap: Story = {
+  name: 'Swap sheet · the program’s substitutes and more',
+  render: function Render() {
+    const [open, close] = useOpen()
+    return (
+      <PhoneStage>
+        <SwapSheet planned={open ? 'ROMANIAN DEADLIFT' : null} selected={null} taken={new Set(['BARBELL HIP THRUST'])} onPick={close} onClose={close} />
+      </PhoneStage>
+    )
+  },
+}
+
+/**
+ * An exercise the book lists no substitutes for (one you added, or a substitute itself): the app's alternatives.
+ * Here as in a workout you built, where the first choice is simply the exercise that's there.
+ */
+export const SwapOwn: Story = {
+  name: 'Swap sheet · an exercise with no substitutes in the program',
+  render: function Render() {
+    const [open, close] = useOpen()
+    return (
+      <PhoneStage>
+        <SwapSheet planned={open ? 'CABLE CURL' : null} selected={null} plannedTitle="In your workout" onPick={close} onClose={close} />
       </PhoneStage>
     )
   },

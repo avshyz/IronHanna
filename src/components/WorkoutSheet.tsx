@@ -1,14 +1,13 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { formatRest, metaFor, prettyName, PROGRAMS, setsReps, type Equipment, type Exercise, type RoutineId } from '../data'
-import { SUBS } from '../data/subs'
 import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
 import { easeOut, easeOutCSS } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { useLastDefined } from '../lib/useLastDefined'
 import { CUSTOM_DRAFT } from '../lib/ownWorkout'
-import { actions, beginDraft, getState, moveItem, pinKey, tweaked, plannedWorkout, routineChanges, useStore, type Draft, type DraftKey, type ExStatus, type TweakField } from '../store'
+import { actions, beginDraft, getState, moveItem, pinKey, tweaked, plannedWorkout, routineChanges, useCustomEdited, useStore, type Draft, type DraftKey, type ExStatus, type TweakField } from '../store'
 import { ExercisePicker } from './ExercisePicker'
 import { ConfirmSheet } from './ConfirmSheet'
 import { AppSheet } from './SilkSheet'
@@ -49,11 +48,18 @@ export interface WorkoutSource {
   rows: SheetRow[]
   /** what you've changed, for the line under the title; empty = nothing */
   summary: string
+  /** is there anything for Reset All Changes to undo? (by default: whenever there's a summary) */
+  changed?: boolean
   resetAll: () => void
+  /** what Reset All Changes asks first (by default: that the program's workout comes back) */
+  resetQuestion?: string
   reorder: (from: number, to: number) => void
   /** take out an addition (one not done yet) */
   remove: (i: number) => void
+  /** swap exercise i for an alternative (null: back to the planned one) */
   swap: (i: number, alt: string | null) => void
+  /** the heading over the exercise being swapped, in its swap sheet (by default: Planned) */
+  swapHeading?: string
   add: (name: string) => void
   /** change a row's sets, reps or rest (kept for this workout) */
   tweak: (i: number, field: TweakField, plan: number, value: number) => void
@@ -69,6 +75,12 @@ export interface WorkoutSource {
   /** a workout you build yourself: its name is a field while editing, an empty one says so, and the picker stays
    *  up so you can add one exercise after another */
   rename?: (title: string) => void
+  /**
+   * A workout you built (its drawer, and its overview during a workout): there's no program behind it, so its
+   * sets, reps and rest are simply its own — never marked as changed, with nothing to reset them to but what
+   * they were before this change.
+   */
+  own?: boolean
 }
 
 /** the drawer's main button while viewing: its label, what it does, and `tinted` for the softer lime one */
@@ -78,15 +90,39 @@ const fade = { duration: 0.22, ease: easeOut }
 
 /**
  * One drawer for a workout: what's in it (with how-to videos) and its main button — and, behind Edit, the same
- * list to change. Editing morphs it in place: each video button turns into a drag grip, program exercises get a
- * Swap button and additions a remove button, the Edit pill turns into Cancel, and the main button gives way to
- * Modify | Done (with a Reset All Changes link above them once something has changed). Additions are
- * violet, swaps blue.
+ * list to change. Editing morphs it in place: each video button turns into a drag grip, a swipe on a row holds
+ * its Edit and Swap (and Remove, for what can come out), the Edit pill turns into Cancel, and the main button
+ * gives way to Modify | Done (with a Reset All Changes link above them once something has changed). Additions
+ * are violet, swaps blue.
  * Home and All workouts use it for a routine's workout (useRoutineSource); a running workout uses it for its
  * overview, with the exercises' progress on the rows and Finish Workout Now instead of Start.
  */
 /** how long a drawer takes to go: a new workout that's thrown away stays until then, so it doesn't empty as it leaves */
 const LEAVE_MS = 450
+
+/**
+ * The rows' keys: a row is its planned exercise. But where that exercise gives way to another in the same place,
+ * the row stays the row, and its content changes in place (as for any swap) instead of one row leaving while
+ * another comes in: a swap in a workout you built puts the alternative there, and keeping a swap made during one
+ * does the same. `was`: the planned names and their keys the last time.
+ */
+function rowKeys(was: { names: string[]; keys: string[] }, names: string[]): string[] {
+  if (was.names.length === names.length && was.names.every((n, i) => n === names[i])) return was.keys
+  const before = new Map(was.names.map((n, i) => [n, was.keys[i]]))
+  const here = new Set(names)
+  const samePlaces = was.names.length === names.length
+  // the rows that stay: by name — or, a new name where another has gone, by place
+  const keys = names.map((n, i) => before.get(n) ?? (samePlaces && !here.has(was.names[i]) ? was.keys[i] : null))
+  const used = new Set(keys)
+  // a new row is its name (with a number, should a row that has changed in place still go by that name)
+  return keys.map((k, i) => {
+    if (k != null) return k
+    let key = names[i]
+    for (let n = 2; used.has(key); n++) key = `${names[i]}~${n}`
+    used.add(key)
+    return key
+  })
+}
 
 export function WorkoutSheet({
   open,
@@ -116,6 +152,8 @@ export function WorkoutSheet({
   const touched = useRef(false)
   // the edit it opened in (a new workout): cancelling it closes the drawer
   const fresh = useRef(false)
+  // the rows' keys, as they were (see rowKeys)
+  const keyed = useRef<{ names: string[]; keys: string[] }>({ names: [], keys: [] })
   const scroller = useRef<HTMLDivElement>(null)
   // Going into edit mode, the rows show what a swipe on them holds: they slide open a little and close again, one
   // after the other down the list — until you've used one of those actions once. (Opening straight into edit
@@ -179,6 +217,7 @@ export function WorkoutSheet({
     wasOpen.current = true
     if (startInEdit && (debug.peek || !getState().drawerSwipeLearned)) setWave((w) => ({ id: w.id + 1, from: 560 }))
     if (editing !== startInEdit) setEditing(startInEdit)
+    keyed.current = { names: [], keys: [] }
     draft.current = startInEdit ? given : null
     fresh.current = startInEdit
     // a new workout that comes with exercises (a copy) is already something to lose: closing it asks
@@ -214,7 +253,10 @@ export function WorkoutSheet({
     rename: source.rename && touch(source.rename),
   }
   const { rows } = src
-  const changed = !!src.summary
+  const changed = src.changed ?? !!src.summary
+  const names = rows.map((r) => r.ex.name)
+  keyed.current = { names, keys: rowKeys(keyed.current, names) }
+  const keyOf = new Map(rows.map((r, i) => [r, keyed.current.keys[i]]))
 
   const startEditing = () => {
     haptic('select')
@@ -265,14 +307,15 @@ export function WorkoutSheet({
     setAskClose(false)
     onClose()
   }
+  const swapRow = swapAt != null ? rows[swapAt] : null
   const pick = (alt: string | null) => {
-    if (swapAt == null) return
+    if (!swapRow || swapAt == null) return
     haptic('select')
     sfx.select()
-    src.swap(swapAt, alt)
+    // (the one it is already: nothing changes, so there's nothing to keep either)
+    if ((alt ?? swapRow.ex.name) !== swapRow.name) src.swap(swapAt, alt)
     setSwapAt(null)
   }
-  const swapRow = swapAt != null ? rows[swapAt] : null
   const tweakRow = tweakAt != null ? rows[tweakAt] : null
 
   return (
@@ -339,7 +382,7 @@ export function WorkoutSheet({
           <div className="sheet-scroll workout-sheet-list" ref={(el) => { scroller.current = el; listEl.current = el }}>
             <ReorderList
               items={rows}
-              keyOf={(r) => r.ex.name}
+              keyOf={(r) => keyOf.get(r)!}
               labelOf={(r) => prettyName(r.name)}
               style={{ ['--sep-inset' as string]: '58px' }}
               onReorder={src.reorder}
@@ -462,8 +505,15 @@ export function WorkoutSheet({
         }}
       />
 
-      {/* swap: the planned exercise, or one of the book's alternatives */}
-      <SwapSheet planned={swapRow?.ex.name ?? null} selected={swapRow?.swapped ? swapRow.name : null} onPick={pick} onClose={() => setSwapAt(null)} />
+      {/* swap: the planned exercise, or one of its alternatives (not one that's in the workout already) */}
+      <SwapSheet
+        planned={swapRow?.ex.name ?? null}
+        selected={swapRow?.swapped ? swapRow.name : null}
+        taken={new Set(rows.flatMap((r, i) => (i === swapAt ? [] : [r.ex.name, r.name])))}
+        plannedTitle={src.swapHeading}
+        onPick={pick}
+        onClose={() => setSwapAt(null)}
+      />
 
       {/* a row's sets, reps, rest and weight (its edit button, while editing) */}
       <ExerciseTweakSheet
@@ -472,6 +522,7 @@ export function WorkoutSheet({
         ex={tweakRow ? { ...tweakRow.ex, name: tweakRow.name } : null}
         plan={tweakRow?.plan ?? null}
         workout={src.title}
+        own={src.own}
         onTweak={(field, plan, value) => tweakAt != null && src.tweak(tweakAt, field, plan, value)}
         // (a weight is the exercise's, wherever it's done — but it's still part of this edit: Cancel takes it back)
         onWeight={touch((name: string, weight: number) => actions.setWeight(name, weight))}
@@ -482,7 +533,7 @@ export function WorkoutSheet({
         open={confirmReset}
         onClose={() => setConfirmReset(false)}
         title="Are you sure?"
-        message="You’re going to revert changes made to this program."
+        message={src.resetQuestion ?? 'You’re going to revert changes made to this program.'}
         confirmLabel="Reset All Changes"
         onConfirm={() => {
           setConfirmReset(false)
@@ -554,11 +605,10 @@ function Row({
   const meta = metaFor(r.name)
   const tint = r.swapped ? 'var(--swap)' : r.added ? 'var(--added)' : undefined
   const st = r.status
-  const canSwap = !r.added && !r.removable && !!SUBS[r.ex.name]?.length
   // an addition (or any exercise of a workout you built) can come out again, unless you've already done it
   const canRemove = (r.added || !!r.removable) && st !== 'done'
-  // its sets, reps or rest aren't the program's (they show in lime)
-  const adjusted = r.ex.sets !== r.plan.sets || r.ex.reps !== r.plan.reps || r.ex.rest[0] !== r.plan.rest[0]
+  // its sets, reps or rest aren't the program's (they show in lime) — in a workout you built they're simply its own
+  const adjusted = !src.own && (r.ex.sets !== r.plan.sets || r.ex.reps !== r.plan.reps || r.ex.rest[0] !== r.plan.rest[0])
   // while viewing (during a workout), a tap jumps to it
   const tap = !editing && src.onRowTap ? () => src.onRowTap!(i) : undefined
   // (One element in both modes, a button only by its role: as a <button> while viewing and a <div> while editing,
@@ -591,8 +641,8 @@ function Row({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r.name])
   const name = prettyName(r.name)
-  // what a swipe on it holds, while editing: change its numbers; then swap a program exercise, or take an
-  // addition out again
+  // what a swipe on it holds, while editing: change its numbers, swap it for an alternative (every exercise has
+  // some) — and, at the edge, take it out again: an addition, or any exercise of a workout you built
   const behind: SwipeAction[] = [
     {
       label: 'Edit',
@@ -605,11 +655,8 @@ function Row({
         onTweak()
       },
     },
-    ...(canRemove
-      ? [{ label: 'Remove', icon: <IconRemove size={20} />, tone: 'danger' as const, ariaLabel: `Remove ${name}`, onPress: () => (sfx.skip(), actions.learnDrawerSwipe(), src.remove(i)) }]
-      : canSwap
-        ? [{ label: 'Swap', icon: <IconSwap size={18} />, tone: 'swap' as const, ariaLabel: `Swap ${prettyName(r.ex.name)} for an alternative`, onPress: () => (sfx.select(), actions.learnDrawerSwipe(), onSwap()) }]
-        : []),
+    { label: 'Swap', icon: <IconSwap size={18} />, tone: 'swap', ariaLabel: `Swap ${prettyName(r.ex.name)} for an alternative`, onPress: () => (sfx.select(), actions.learnDrawerSwipe(), onSwap()) },
+    ...(canRemove ? [{ label: 'Remove', icon: <IconRemove size={20} />, tone: 'danger' as const, ariaLabel: `Remove ${name}`, onPress: () => (sfx.skip(), actions.learnDrawerSwipe(), src.remove(i)) }] : []),
   ]
   return (
     <>
@@ -709,9 +756,14 @@ function RowIcon({ equip, status, swapped, added }: { equip: Equipment; status?:
       <span className={`row-icon-equip ${mark ? 'over' : ''}`}>
         <EquipIcon type={equip} size={20} />
       </span>
-      {(swapped || added) && (
-        <span className={`ex-badge row-badge ${swapped ? '' : 'added'}`}>{swapped ? <IconSwap size={9} /> : <IconPlus size={10} />}</span>
-      )}
+      {/* (its mark can go while the row stays — a swap kept for good in a workout you built: it shrinks away) */}
+      <AnimatePresence initial={false}>
+        {(swapped || added) && (
+          <motion.span key="badge" className="row-badge-slot" exit={{ opacity: 0, transform: 'scale(0.3)', transition: { duration: 0.2, ease: easeOut } }}>
+            <span className={`ex-badge row-badge ${swapped ? '' : 'added'}`}>{swapped ? <IconSwap size={9} /> : <IconPlus size={10} />}</span>
+          </motion.span>
+        )}
+      </AnimatePresence>
     </span>
   )
 }
@@ -736,9 +788,11 @@ export function useRoutineSource(target: WorkoutTarget | null, week: number, onS
   useStore((s) => s.tweaks)
   useStore((s) => s.custom)
   const shown = useLastDefined(target)
+  // (a workout you built: has an edit changed it since it was last kept?)
+  const edited = useCustomEdited(shown?.program === 'custom' ? shown.day : null)
   if (!shown) return null
   const { program, day } = shown
-  if (program === 'custom') return customSource(day, week, onStart)
+  if (program === 'custom') return customSource(day, week, onStart, edited)
   const s = getState()
   const w = plannedWorkout(program, week, day, s)
   const pins = s.pins ?? {}
@@ -781,26 +835,32 @@ export function useRoutineSource(target: WorkoutTarget | null, week: number, onS
 
 /**
  * The drawer's source for a workout you built (All workouts → Add your own workout): its exercises in your order,
- * every one of them yours to take out, its name a field while editing. There's no program behind it, so nothing
- * to reset to; Cancel puts it back as it was when you tapped Edit (a new one: gone again).
+ * every one of them yours to take out, its name a field while editing. There's no program behind it: the workout
+ * as it's kept is the program. So nothing in it is marked as a change (no blue, violet or lime), a swap puts the
+ * alternative in the exercise's place, and Reset All Changes is only there while this edit has changed something
+ * (`edited`) — it puts the workout back as it was last kept, like Cancel but still editing. (A new one has
+ * nothing to go back to: Cancel throws it away.)
  */
-function customSource(id: number, week: number, onStart: (program: RoutineId, day: number, confirmed?: boolean) => void): WorkoutSource {
+function customSource(id: number, week: number, onStart: (program: RoutineId, day: number, confirmed?: boolean) => void, edited: boolean): WorkoutSource {
   const s = getState()
   const w = plannedWorkout('custom', week, id, s)
-  const pins = s.pins ?? {}
   const names = w.exercises.map((e) => e.name)
-  const nameAt = (i: number) => pins[pinKey('custom', id, names[i])] ?? names[i]
   return {
     title: w.title,
     info: names.length ? `Your workout · ${workoutSize(w)}` : 'Your workout · no exercises yet',
-    rows: w.exercises.map((e, i) => ({ ex: tweaked(s, e, pinKey('custom', id, nameAt(i))), plan: e, name: nameAt(i), added: false, removable: true, swapped: nameAt(i) !== e.name })),
+    rows: w.exercises.map((e) => ({ ex: tweaked(s, e, pinKey('custom', id, e.name)), plan: e, name: e.name, added: false, removable: true, swapped: false })),
+    own: true,
     summary: '',
-    resetAll: () => {},
+    changed: edited,
+    resetAll: () => actions.revertCustom(id),
+    resetQuestion: `This puts ${w.title} back as it was before you started editing.`,
     reorder: (from, to) => actions.updateCustom(id, { exercises: moveItem(names, from, to) }),
     remove: (i) => actions.updateCustom(id, { exercises: names.filter((_, j) => j !== i) }),
-    swap: (i, alt) => actions.setPin('custom', id, names[i], alt),
+    // (nothing is planned here but the workout itself: the first choice is simply the exercise that's there)
+    swapHeading: 'In your workout',
+    swap: (i, alt) => alt && actions.swapInCustom(id, names[i], alt, week),
     add: (name) => !names.includes(name) && actions.updateCustom(id, { exercises: [...names, name] }),
-    tweak: (i, field, plan, value) => actions.tweak('custom', id, nameAt(i), field, plan, value),
+    tweak: (i, field, plan, value) => actions.tweak('custom', id, names[i], field, plan, value),
     rename: (title) => actions.updateCustom(id, { title }),
     pickerSubtitle: 'Tap each one you want. Drag them into place after.',
     draftKeys: CUSTOM_DRAFT,
