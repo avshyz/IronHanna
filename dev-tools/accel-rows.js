@@ -121,6 +121,19 @@ export const rows = [
     },
   },
   {
+    id: 'css-transition-scaley-clip-child',
+    label: 'CSS transition, translate + scaleY on a rounded overflow:hidden box, its child scaling sideways inside it (the progress bar’s piece thickening under the finger, its fill growing in it)',
+    expect: 'gpu',
+    run: (box) => {
+      box.style.overflow = 'hidden'
+      box.innerHTML = '<div style="position: absolute; inset: 0; border-radius: inherit; background: #fff; transform-origin: left center"></div>'
+      box.firstElementChild.animate({ transform: ['scaleX(0)', 'scaleX(1)'] }, waapi())
+      box.style.transition = `transform ${D}ms ${cubic}`
+      box.getBoundingClientRect()
+      box.style.transform = at(DIST, ' scaleY(1.5)')
+    },
+  },
+  {
     id: 'css-keyframes-opacity-forwards',
     label: 'CSS @keyframes, transform + opacity, to-only, forwards (a filter chip leaving the row)',
     expect: 'gpu',
