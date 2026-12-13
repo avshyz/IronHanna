@@ -199,7 +199,11 @@ export function alternativesFor(name: string): { book: Alt[]; more: Alt[] } {
 export const ALT_PARENT: Record<string, string> = { 'ASSISTED PULL-UP': 'LAT PULLDOWN', 'ASSISTED CHIN-UP': 'LAT PULLDOWN' }
 for (const [orig, alts] of Object.entries(SUBS)) for (const alt of alts) ALT_PARENT[alt.name] ??= orig
 
-/** best-effort equipment guess for exercises that only appear as substitutes */
+/**
+ * best-effort equipment guess for exercises that only appear as substitutes: the first pattern that matches wins.
+ * A name it reads wrong (CABLE CRUNCH stops at CRUNCH, MACHINE DIP at DIP) gets its own `equip` in alternatives.ts
+ * instead of a new order here, which the other names rely on
+ */
 export function guessEquip(name: string): Equipment {
   if (/EZ BAR/.test(name)) return 'ezbar'
   if (/BAND/.test(name)) return 'band'

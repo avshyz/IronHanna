@@ -6,7 +6,8 @@ import type { Equipment } from './index'
  * (`guessEquip`) unless `equip` says otherwise; `weightLabel` and `perSide` as in the routines' exercises (`M` in index.ts).
  */
 export interface AltMeta {
-  /** the equipment, where the name doesn't say it (a lunge done holding dumbbells) */
+  /** the equipment, where the name doesn't say it (a lunge done holding dumbbells, a row on a chest pad) or the
+   *  guess reads the name wrong (a cable crunch is no floor crunch, a sliding leg curl isn't the machine's) */
   equip?: Equipment
   muscles: string[]
   cue: string
@@ -25,10 +26,10 @@ export const ALT_META: Record<string, AltMeta> = {
   'BARBELL INCLINE PRESS': { muscles: ['Upper chest', 'Front delts', 'Triceps'], cue: 'Bench at about 30°, touch your upper chest, press up and slightly back.' },
   'DEFICIT PUSH-UP': { muscles: ['Chest', 'Triceps'], cue: 'Hands on plates or handles, sink below them for the stretch, body in one line.', weightLabel: null },
   'DUMBBELL FLYE': { muscles: ['Chest'], cue: 'Slight bend in the elbows, open into a deep stretch, hug back up.', weightPerSide: true },
-  'MACHINE DIP': { muscles: ['Chest', 'Triceps'], cue: 'Lean slightly forward, lower until your upper arms are level, press to lockout.' },
+  'MACHINE DIP': { equip: 'machine', muscles: ['Chest', 'Triceps'], cue: 'Lean slightly forward, lower until your upper arms are level, press to lockout.' },
 
   // back
-  'CHEST-SUPPORTED ROW': { muscles: ['Upper back', 'Lats'], cue: 'Chest on the pad, drive the elbows back, pause and squeeze.' },
+  'CHEST-SUPPORTED ROW': { equip: 'machine', muscles: ['Upper back', 'Lats'], cue: 'Chest on the pad, drive the elbows back, pause and squeeze.' },
   'CABLE SINGLE-ARM ROW': { muscles: ['Lats', 'Upper back'], cue: 'Reach forward for a stretch, then pull the elbow back past your side.', perSide: true, weightPerSide: true },
   'PULL-UP': { muscles: ['Lats', 'Biceps'], cue: 'Start from a full hang and pull your chest toward the bar.' },
   'NEUTRAL-GRIP PULL-UP': { muscles: ['Lats', 'Biceps'], cue: 'Palms facing, full hang, pull your chest up to the handles.' },
@@ -77,15 +78,15 @@ export const ALT_META: Record<string, AltMeta> = {
   'GLUTE HAM RAISE': { muscles: ['Hamstrings', 'Glutes'], cue: 'Knees just behind the pad, lower with a straight body, curl yourself back up.', weightLabel: null },
   'SWISS BALL CURL': { muscles: ['Hamstrings'], cue: 'Heels on the ball, hips up, curl it in without letting your hips drop.', weightLabel: null },
   'SINGLE-LEG SWISS BALL CURL': { muscles: ['Hamstrings'], cue: 'One heel on the ball, hips up, curl in and roll out slowly.', perSide: true, weightLabel: null },
-  'SLIDING LEG CURL': { muscles: ['Hamstrings'], cue: 'Heels on sliders, hips up; pull them in, then slide them out slowly.', weightLabel: null },
-  'SINGLE-LEG SLIDING LEG CURL': { muscles: ['Hamstrings'], cue: 'One heel on a slider, hips up; pull in, then slide out with control.', perSide: true, weightLabel: null },
+  'SLIDING LEG CURL': { equip: 'bodyweight', muscles: ['Hamstrings'], cue: 'Heels on sliders, hips up; pull them in, then slide them out slowly.', weightLabel: null },
+  'SINGLE-LEG SLIDING LEG CURL': { equip: 'bodyweight', muscles: ['Hamstrings'], cue: 'One heel on a slider, hips up; pull in, then slide out with control.', perSide: true, weightLabel: null },
   'LATERAL BAND WALK': { muscles: ['Glutes'], cue: 'Band above your knees, half squat, small steps sideways with the band tight.', weightLabel: null },
   'CABLE HIP ABDUCTION': { muscles: ['Glutes'], cue: 'Cuff on the outside ankle, sweep the leg out without leaning.', perSide: true, weightPerSide: true },
   'SEATED CALF RAISE': { muscles: ['Calves'], cue: 'Pad on your knees, full stretch at the bottom, pause at the top.' },
   'LEG PRESS CALF PRESS': { muscles: ['Calves'], cue: 'Balls of your feet on the platform’s edge, deep stretch, push all the way up.' },
 
   // core
-  'CABLE CRUNCH': { muscles: ['Abs'], cue: 'Kneel with the rope by your head; curl your ribs toward your hips, hips still.' },
+  'CABLE CRUNCH': { equip: 'cable', muscles: ['Abs'], cue: 'Kneel with the rope by your head; curl your ribs toward your hips, hips still.' },
   'V SIT-UP': { muscles: ['Abs'], cue: 'Lift your legs and torso together, reach for your toes, lower slowly.', weightLabel: null },
   'REVERSE CRUNCH': { muscles: ['Abs'], cue: 'Lying down, roll your hips off the floor toward your chest, lower slowly.', weightLabel: null },
   "CAPTAIN'S CHAIR CRUNCH": { muscles: ['Abs'], cue: 'Back on the pad, bring your knees to your chest and tilt your pelvis up.', weightLabel: null },
