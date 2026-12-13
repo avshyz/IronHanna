@@ -78,11 +78,16 @@ export function StreakBadge({
   track: string
   label: string
 }) {
-  const icon = Math.round(size * 0.32)
+  // the number: half the badge, the flame as tall as its capitals — both inside the badge's box, so the card keeps
+  // its size. In the ring it's a little smaller (two digits keep clear of the ring); it grows as the flame comes in.
+  const num = Math.round(size * 0.5)
+  const inRing = 0.86
+  const icon = Math.round(size * 0.41)
   const gap = 2
   // ring: the number alone in the middle (the row shifted back by half the flame's room); lit: flame + number, centred together
   const shift = (icon + gap) / 2
   const flameIn = { ...popIn, delay: FLAME_AT }
+  const slide = fire ? { duration: 0.4, ease: easeOut, delay: FLAME_AT } : { duration: 0.2, ease: easeOut }
   return (
     <div role="img" aria-label={label} className="streak-badge" style={{ width: size, height: size }}>
       <AnimatePresence initial={false}>
@@ -103,7 +108,7 @@ export function StreakBadge({
         className="streak-badge-num"
         initial={false}
         animate={{ transform: tf(fire ? 0 : -shift) }}
-        transition={fire ? { duration: 0.4, ease: easeOut, delay: FLAME_AT } : { duration: 0.2, ease: easeOut }}
+        transition={slide}
         style={{ gap }}
       >
         <motion.span
@@ -116,9 +121,16 @@ export function StreakBadge({
         >
           <IconFire size={icon} />
         </motion.span>
-        <span className="num ring-num streak-weeks" style={{ fontSize: Math.round(size * 0.39), color: weeks > 0 ? color : undefined }}>
+        {/* (scaled about its middle, so in the ring it stays centred) */}
+        <motion.span
+          className="num ring-num streak-weeks"
+          initial={false}
+          animate={{ transform: `scale(${fire ? 1 : inRing})` }}
+          transition={slide}
+          style={{ fontSize: num, color: weeks > 0 ? color : undefined }}
+        >
           <RollingNumber value={weeks} />
-        </span>
+        </motion.span>
       </motion.div>
     </div>
   )
