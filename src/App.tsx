@@ -16,6 +16,7 @@ import { Picker } from './screens/Picker'
 import { SessionScreen } from './screens/Session'
 import { Finish } from './screens/Finish'
 import { Progress } from './screens/Progress'
+import { ImportWeights } from './screens/ImportWeights'
 import { ExerciseProgress } from './screens/ExerciseProgress'
 import { SignInScreen, SsoCallback } from './screens/SignIn'
 import { ssoAtBoot, useAccount, useNeedsSignIn, useSsoPending } from './lib/account'
@@ -26,6 +27,7 @@ export type Route =
   | { name: 'home' }
   | { name: 'setup'; mode: SetupMode }
   | { name: 'picker' }
+  | { name: 'import' }
   | { name: 'session' }
   | { name: 'finish'; log: SessionLog; weekDone: boolean }
   | { name: 'progress'; program: ProgramId; group?: string }
@@ -153,6 +155,7 @@ export default function App() {
             {route.name === 'signin' && <SignInScreen key="signin" />}
             {route.name === 'home' && <Home key="home" nav={nav} />}
             {route.name === 'picker' && <Picker key="picker" nav={nav} />}
+            {route.name === 'import' && <ImportWeights key="import" nav={nav} />}
             {route.name === 'session' && <SessionScreen key="session" nav={nav} />}
             {route.name === 'finish' && <Finish key="finish" nav={nav} log={route.log} weekDone={route.weekDone} />}
             {route.name === 'progress' && <Progress key={keyOf(route)} nav={nav} program={route.program} group={route.group} />}
