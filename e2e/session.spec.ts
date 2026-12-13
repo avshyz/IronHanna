@@ -759,7 +759,7 @@ test.describe('moving through the workout', () => {
     const last = segment(page, N, 'pending')
     const piece = async (seg: Locator) => (await seg.locator('.segment-track').boundingBox())!
 
-    // each segment is a tall strip around its 4px piece of the bar, starting clear of the Close and Overview
+    // each segment is a tall strip around its 6px piece of the bar, starting clear of the Close and Overview
     // buttons right above the bar's two ends (iOS gives a tap that misses everything to the nearest button)
     for (const [seg, button] of [
       [first, 'Close workout'],

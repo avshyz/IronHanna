@@ -559,7 +559,7 @@ function Segments({ status, current, onJump }: { status: ExStatus[]; current: nu
         const on = s !== 'pending' || i === current
         const color = i === current ? 'var(--text)' : s === 'done' ? 'var(--accent)' : s === 'skipped' ? 'var(--skip)' : 'transparent'
         return (
-          // the button is a tall strip around its 4px bar (.segment in styles.css): easy to hit, and clear of the header's buttons
+          // the button is a tall strip around its 6px piece of the bar (.segment in styles.css): easy to hit, and clear of the header's buttons
           <button key={i} className="segment" role="listitem" aria-label={`Exercise ${i + 1}: ${s}`} onClick={() => onJump(i)}>
             <span className="segment-track">
               <motion.span
