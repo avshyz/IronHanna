@@ -8,7 +8,7 @@ import { SwipeRow } from '../components/SwipeRow'
 import { customWorkoutRow, plannedSub, WeekRow, type WeekRowData } from '../components/WeekRow'
 import { useRoutineSource, WorkoutSheet, type WorkoutTarget } from '../components/WorkoutSheet'
 import { Btn, Collapse, Screen } from '../components/UI'
-import { actions, beginDraft, getState, lastProgram, pinKey, plannedWorkout, tweaked, useStore, type CustomWorkout } from '../store'
+import { actions, beginDraft, getState, lastProgram, useStore, workoutAsDone, type CustomWorkout } from '../store'
 import { sfx } from '../lib/sound'
 import { haptic } from '../lib/haptics'
 import { useStartWorkout } from '../lib/useStartWorkout'
@@ -43,11 +43,11 @@ export function Picker({ nav }: { nav: Nav }) {
     sfx.select()
     const s = getState()
     const draft = beginDraft(CUSTOM_DRAFT)
-    const w = plannedWorkout(program, week, day, s)
-    const list = w.exercises.map((e) => ({ e, name: s.pins?.[pinKey(program, day, e.name)] ?? e.name })).filter((x, i, all) => all.findIndex((y) => y.name === x.name) === i)
+    const w = workoutAsDone(program, week, day, s)
+    // (two done as the same exercise: once)
+    const list = w.exercises.filter((x, i, all) => all.findIndex((y) => y.name === x.name) === i)
     const id = actions.createCustom(freeTitle(`Copy of ${w.title}`), list.map((x) => x.name))
-    for (const { e, name } of list) {
-      const ex = tweaked(s, e, pinKey(program, day, name))
+    for (const { ex, name } of list) {
       const plan = prescriptionFor(name, 'custom', week)
       actions.tweak('custom', id, name, 'sets', plan.sets, ex.sets)
       actions.tweak('custom', id, name, 'reps', plan.reps, ex.reps)

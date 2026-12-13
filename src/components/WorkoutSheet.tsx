@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { formatRest, metaFor, prettyName, PROGRAMS, setsReps, type Equipment, type Exercise, type RoutineId } from '../data'
+import { formatRest, metaFor, prettyName, PROGRAMS, setsReps, type Equipment, type RoutineId } from '../data'
 import { SUBS } from '../data/subs'
 import { debug } from '../lib/debug'
 import { haptic } from '../lib/haptics'
@@ -8,7 +8,7 @@ import { easeOut, easeOutCSS } from '../lib/motion'
 import { sfx } from '../lib/sound'
 import { useLastDefined } from '../lib/useLastDefined'
 import { CUSTOM_DRAFT } from '../lib/ownWorkout'
-import { actions, beginDraft, getState, moveItem, pinKey, tweaked, plannedWorkout, routineChanges, useStore, type Draft, type DraftKey, type ExStatus, type TweakField } from '../store'
+import { actions, beginDraft, getState, moveItem, routineChanges, useStore, workoutAsDone, type Draft, type DraftKey, type ExerciseAsDone, type ExStatus, type TweakField } from '../store'
 import { ExercisePicker } from './ExercisePicker'
 import { ConfirmSheet } from './ConfirmSheet'
 import { AppSheet } from './SilkSheet'
@@ -19,18 +19,10 @@ import { SwapSheet } from './SwapSheet'
 import { Grip, ReorderList, type GripProps } from './Reorder'
 import { SwipeRow, type SwipeAction } from './SwipeRow'
 import { Btn, Collapse, MorphLabel } from './UI'
-import { workoutSize } from './WeekRow'
+import { WorkoutSize } from './WeekRow'
 
-/** one exercise in the drawer */
-interface SheetRow {
-  /** the planned exercise, with the sets, reps and rest you've set for it (name = the planned name) */
-  ex: Exercise
-  /** the program's prescription for it (what a change to sets, reps or rest is measured against) */
-  plan: Exercise
-  /** the name shown — the alternative when it's swapped */
-  name: string
-  added: boolean
-  swapped: boolean
+/** one exercise in the drawer: as you'll do it (its `name` is the one shown) */
+interface SheetRow extends ExerciseAsDone {
   /** can come out of the workout (any exercise of one you built); otherwise only additions can */
   removable?: boolean
   /** during a workout: how far you got, and where you are */
@@ -740,28 +732,27 @@ export function useRoutineSource(target: WorkoutTarget | null, week: number, onS
   const { program, day } = shown
   if (program === 'custom') return customSource(day, week, onStart)
   const s = getState()
-  const w = plannedWorkout(program, week, day, s)
-  const pins = s.pins ?? {}
+  // as you'll do it: pinned swaps, and the sets, reps and rest you've set (the line under the title counts the same)
+  const w = workoutAsDone(program, week, day, s)
+  const names = w.exercises.map((r) => r.plan.name)
   const changes = routineChanges(program, day, s)
   const { summary } = changes
   return {
     title: w.title,
-    info: `${PROGRAMS[program].name} · Week ${week} · ${workoutSize(w)}`,
-    rows: w.exercises.map((e, i) => {
-      const alt = pins[pinKey(program, day, e.name)]
-      // with the sets and reps you've set for it in this workout
-      return { ex: tweaked(s, e, pinKey(program, day, alt ?? e.name)), plan: e, name: alt ?? e.name, added: w.added[i], swapped: !!alt }
-    }),
+    info: (
+      <>
+        {PROGRAMS[program].name} · Week {week} · <WorkoutSize of={w} />
+      </>
+    ),
+    rows: w.exercises,
     summary,
     resetAll: () => actions.resetRoutine(program, day),
-    reorder: (from, to) => actions.setRoutineOrder(program, day, moveItem(w.exercises.map((e) => e.name), from, to)),
-    remove: (i) => actions.setRoutineAdded(program, day, w.exercises[i].name, false),
-    swap: (i, alt) => actions.setPin(program, day, w.exercises[i].name, alt),
+    reorder: (from, to) => actions.setRoutineOrder(program, day, moveItem(names, from, to)),
+    remove: (i) => actions.setRoutineAdded(program, day, names[i], false),
+    swap: (i, alt) => actions.setPin(program, day, names[i], alt),
     add: (name) => actions.setRoutineAdded(program, day, name, true),
-    tweak: (i, field, plan, value) => {
-      const e = w.exercises[i]
-      actions.tweak(program, day, pins[pinKey(program, day, e.name)] ?? e.name, field, plan, value)
-    },
+    // (a swap's numbers are its own: kept under the name it's done by)
+    tweak: (i, field, plan, value) => actions.tweak(program, day, w.exercises[i].name, field, plan, value),
     pickerSubtitle: `Added to the end of every ${w.title}. Drag it into place after.`,
     draftKeys: ROUTINE_DRAFT,
     main: {
@@ -785,22 +776,25 @@ export function useRoutineSource(target: WorkoutTarget | null, week: number, onS
  * to reset to; Cancel puts it back as it was when you tapped Edit (a new one: gone again).
  */
 function customSource(id: number, week: number, onStart: (program: RoutineId, day: number, confirmed?: boolean) => void): WorkoutSource {
-  const s = getState()
-  const w = plannedWorkout('custom', week, id, s)
-  const pins = s.pins ?? {}
-  const names = w.exercises.map((e) => e.name)
-  const nameAt = (i: number) => pins[pinKey('custom', id, names[i])] ?? names[i]
+  const w = workoutAsDone('custom', week, id, getState())
+  const names = w.exercises.map((r) => r.plan.name)
   return {
     title: w.title,
-    info: names.length ? `Your workout · ${workoutSize(w)}` : 'Your workout · no exercises yet',
-    rows: w.exercises.map((e, i) => ({ ex: tweaked(s, e, pinKey('custom', id, nameAt(i))), plan: e, name: nameAt(i), added: false, removable: true, swapped: nameAt(i) !== e.name })),
+    info: names.length ? (
+      <>
+        Your workout · <WorkoutSize of={w} />
+      </>
+    ) : (
+      'Your workout · no exercises yet'
+    ),
+    rows: w.exercises.map((r) => ({ ...r, added: false, removable: true })),
     summary: '',
     resetAll: () => {},
     reorder: (from, to) => actions.updateCustom(id, { exercises: moveItem(names, from, to) }),
     remove: (i) => actions.updateCustom(id, { exercises: names.filter((_, j) => j !== i) }),
     swap: (i, alt) => actions.setPin('custom', id, names[i], alt),
     add: (name) => !names.includes(name) && actions.updateCustom(id, { exercises: [...names, name] }),
-    tweak: (i, field, plan, value) => actions.tweak('custom', id, nameAt(i), field, plan, value),
+    tweak: (i, field, plan, value) => actions.tweak('custom', id, w.exercises[i].name, field, plan, value),
     rename: (title) => actions.updateCustom(id, { title }),
     pickerSubtitle: 'Tap each one you want. Drag them into place after.',
     draftKeys: CUSTOM_DRAFT,

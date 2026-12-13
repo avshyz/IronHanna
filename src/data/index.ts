@@ -162,9 +162,10 @@ export function setsReps(ex: Exercise, name = ex.name): string {
   return `${ex.sets} × ${amount}`
 }
 
-/** rough session length in minutes: ~40s per set of work + average rest */
-export function estimateMinutes(w: Workout): number {
-  const secs = w.exercises.reduce((acc, e) => {
+/** rough session length in minutes: ~40s per set of work + average rest — of the exercises as they'll be done,
+ *  with the sets and rest you've set for them (`workoutAsDone` in store.ts) */
+export function estimateMinutes(exercises: Pick<Exercise, 'sets' | 'rest'>[]): number {
+  const secs = exercises.reduce((acc, e) => {
     const rest = ((e.rest[0] + e.rest[1]) / 2) * 60
     return acc + e.sets * 40 + (e.sets - 1) * rest + 60
   }, 0)

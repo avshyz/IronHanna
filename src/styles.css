@@ -323,6 +323,9 @@ button.cell:active { background: var(--surface-3); transition: none; }
 }
 .cell-title { font-size: 17px; line-height: 1.25; }
 .cell-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+/* a workout's estimate ("~50 min"), a rolling number in a line of text: its digits all one width, so "min" stays
+   put while it rolls — and one piece, so a narrow line wraps before the "~", not between it and the number */
+.workout-minutes { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cell-value { color: var(--muted); font-size: 17px; white-space: nowrap; }
 .cell-chevron { color: var(--dim); flex: none; }
 .cell-icon {

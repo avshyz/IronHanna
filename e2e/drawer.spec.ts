@@ -254,6 +254,23 @@ test.describe('Home: a workout’s drawer', () => {
     await expect(sheetRow(sheet, 'Romanian Deadlift')).toContainText('3 × 10 reps')
   })
 
+  test('how long it takes, on its row and under the drawer’s title, counts the sets you set — a swap’s own, while it’s swapped', async ({ page }) => {
+    // Back Squat is done as Hack Squat, at 4 sets (the 7 once set for Back Squat itself aren't the swap's)
+    await open(
+      page,
+      user({
+        pins: { [pinFor('BACK SQUAT')]: 'HACK SQUAT' },
+        tweaks: { [pinFor('HACK SQUAT')]: { sets: { plan: 3, value: 4 } }, [pinFor('BACK SQUAT')]: { sets: { plan: 3, value: 7 } } },
+      }),
+    )
+    // as the program has it: 50 minutes. With a fourth set of squats, after 3–4 minutes of rest: 54, so "~55".
+    // (With Back Squat's own 7 sets it would be 67.)
+    await expect(workoutRow(page, 'Lower Body #1')).toContainText('7 exercises · ~55 min')
+    const sheet = await openExercises(page, 'Lower Body #1')
+    await expect(sheetRow(sheet, 'Hack Squat')).toContainText('4 × 6 reps')
+    await expect(subLine(sheet)).toHaveText('Upper / Lower · Week 1 · 7 exercises · ~55 min')
+  })
+
   test('while editing, a row’s edit button opens its numbers as wheels: sets, reps and rest for every Lower Body #1, and its weight', async ({ page }) => {
     await open(page, user())
     const sheet = await openExercises(page, 'Lower Body #1')

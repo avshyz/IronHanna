@@ -84,8 +84,8 @@ type Saved = {
   swipeLearned?: boolean
   /** workouts you built */
   custom?: { id: number; title: string; exercises: string[] }[]
-  /** sets / reps changed in a workout, by pinKey: each with the prescription it was changed from */
-  tweaks?: Record<string, Partial<Record<'sets' | 'reps', { plan: number; value: number }>>>
+  /** sets / reps / rest changed in a workout, by pinKey: each with the prescription it was changed from */
+  tweaks?: Record<string, Partial<Record<'sets' | 'reps' | 'rest', { plan: number; value: number }>>>
 }
 
 /** A configured user on Upper / Lower, week 1, nothing done yet (sound off so tests stay quiet). */

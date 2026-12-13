@@ -22,6 +22,10 @@ const shownCustom = async (page: Page) => ((await live(page)).custom ?? []) as {
 
 /** a workout you built, as the app saves it */
 const ARMS = { id: 7, title: 'Arms Day', exercises: ['EZ BAR CURL', 'DUMBBELL SKULL CRUSHER'] }
+/** four exercises a workout of your own gets at 3 sets each, with 1–2 minutes of rest */
+const FOUR = [...ARMS.exercises, 'CRUNCH', 'LEG EXTENSION']
+/** squats (3 sets, 3–4 minutes of rest) and leg extensions (3 sets, 1–2 minutes): 16 minutes, which reads "~15 min" */
+const LEGS = { id: 7, title: 'Leg Day', exercises: ['BACK SQUAT', 'LEG EXTENSION'] }
 
 async function allWorkouts(page: Page, state: Json = user()) {
   await open(page, state)
@@ -331,6 +335,92 @@ test.describe('a workout of your own', () => {
     expect((await saved(page)).tweaks ?? {}).toEqual({})
     // (an existing one stays open after Cancel)
     await expect(drawer(page)).toHaveCount(1)
+  })
+
+  /*
+   * How long it takes ("~25 min"): 40 s a set, the rest between sets (the middle of its range) and a minute per
+   * exercise, to the nearest 5 minutes — of the sets and rest you've set for it. Every workout in these tests is
+   * more than a minute away from where the rounding tips over (…, 17.5, 22.5, …).
+   */
+  test('its length counts the sets and rest you’ve set for it: on its row (Home, All workouts) and in its drawer', async ({ page }) => {
+    // the same four exercises three times. As they come (3 sets, 1–2 minutes of rest): 24 minutes. Long Day does
+    // 6 sets of each: 50 minutes. Slow Day rests 3–4 minutes: 40.
+    const each = (id: number, tweak: Json) => Object.fromEntries(FOUR.map((name) => [`custom|${id}|${name}`, tweak]))
+    const state = user({
+      custom: [
+        { id: 7, title: 'Light Day', exercises: FOUR },
+        { id: 8, title: 'Long Day', exercises: FOUR },
+        { id: 9, title: 'Slow Day', exercises: FOUR },
+      ],
+      tweaks: { ...each(8, { sets: { plan: 3, value: 6 } }), ...each(9, { rest: { plan: 1, value: 3 } }) },
+    })
+    const sizes = Object.entries({ 'Light Day': '4 exercises · ~25 min', 'Long Day': '4 exercises · ~50 min', 'Slow Day': '4 exercises · ~40 min' })
+
+    await open(page, state)
+    for (const [title, size] of sizes) await expect(workoutRow(page, title)).toContainText(size)
+    await toAllWorkouts(page)
+    for (const [title, size] of sizes) await expect(workoutRow(page, title)).toContainText(size)
+    // its drawer counts the same exercises as its row
+    for (const [title, size] of sizes) {
+      await workoutRow(page, title).click()
+      const sheet = drawer(page)
+      await expect(nameField(sheet)).toHaveValue(title)
+      await expect(sheet.locator('.workout-sheet-sub')).toHaveText(`Your workout · ${size}`)
+      await expect(sheetRow(sheet, 'EZ Bar Curl')).toContainText(title === 'Long Day' ? '6 × 12 reps · 1 min rest' : title === 'Slow Day' ? '3 × 12 reps · 3 min rest' : '3 × 12 reps · 1 min rest')
+      // (Escape closes it once it has come to rest)
+      await settled(sheet)
+      await page.keyboard.press('Escape')
+      await noSheet(page)
+    }
+  })
+
+  /** in Leg Day's drawer: Edit, and a fourth set of squats — 20 minutes */
+  async function fourthSet(page: Page, sheet: Locator) {
+    await tapIn(sheet, 'Edit')
+    await rowAction(sheet, 'Back Squat', 'Change sets, reps and rest of Back Squat')
+    const tweak = sheets(page).filter({ hasText: 'Kept for every Leg Day.' })
+    await step(tweak, 'Sets', 1)
+    await tapIn(tweak, 'Done')
+    await expect(tweak).toHaveCount(0)
+    await expect(sheetRow(sheet, 'Back Squat')).toContainText('4 × ')
+  }
+
+  test('a set more in its drawer makes it longer, in the drawer and on its row, once Done keeps it', async ({ page }) => {
+    await allWorkouts(page, user({ custom: [LEGS] }))
+    const row = workoutRow(page, 'Leg Day')
+    await expect(row).toContainText('2 exercises · ~15 min')
+    await row.click()
+    const sheet = drawer(page)
+    const line = sheet.locator('.workout-sheet-sub')
+    await expect(line).toHaveText('Your workout · 2 exercises · ~15 min')
+
+    await fourthSet(page, sheet)
+    await tapIn(sheet, 'Done')
+    await expect(line).toHaveText('Your workout · 2 exercises · ~20 min')
+    expect((await saved(page)).tweaks).toEqual({ 'custom|7|BACK SQUAT': { sets: { plan: 3, value: 4 } } })
+
+    await page.keyboard.press('Escape')
+    await noSheet(page)
+    await expect(row).toContainText('2 exercises · ~20 min')
+  })
+
+  test('while the set more is only the drawer’s draft, its row counts it too; Cancel leaves both as long as they were', async ({ page }) => {
+    await allWorkouts(page, user({ custom: [LEGS] }))
+    const row = workoutRow(page, 'Leg Day')
+    await row.click()
+    const sheet = drawer(page)
+    const line = sheet.locator('.workout-sheet-sub')
+    await expect(line).toHaveText('Your workout · 2 exercises · ~15 min')
+
+    await fourthSet(page, sheet)
+    // everyone sees a draft: the row behind the drawer counts the sets the drawer shows, though nothing is kept yet
+    await expect(row).toContainText('2 exercises · ~20 min')
+    expect((await saved(page)).tweaks ?? {}).toEqual({})
+
+    await sheet.getByRole('button', { name: 'Cancel editing' }).click()
+    await expect(line).toHaveText('Your workout · 2 exercises · ~15 min')
+    await expect(row).toContainText('2 exercises · ~15 min')
+    expect((await saved(page)).tweaks ?? {}).toEqual({})
   })
 
   test('swipe left for a copy, or to delete it', async ({ page }) => {
