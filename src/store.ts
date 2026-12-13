@@ -736,6 +736,20 @@ export const actions = {
   setWeight(name: string, w: number) {
     setState((s) => ({ weights: { ...s.weights, [name]: toKg(Math.max(0, w), s.unit) } }))
   },
+  /**
+   * Working weights read from a file (Settings → Import weights), in kg. Every exercise named gets its weight,
+   * the rest stay as they are. Weights are one per exercise, not per program, so this reaches every program and
+   * every week at once. One write, so each weight that changed is stamped for sync just as a single one is
+   * (sync/records.ts), and the whole import is one undo-sized change rather than dozens.
+   */
+  importWeights(entries: { ex: string; kg: number }[]) {
+    if (!entries.length) return
+    setState((s) => {
+      const weights = { ...s.weights }
+      for (const { ex, kg } of entries) weights[ex] = Math.max(0, kg)
+      return { weights }
+    })
+  },
   /** how weights are shown: nothing kept changes (they're in kg) */
   setUnit(unit: Unit) {
     setState({ unit })

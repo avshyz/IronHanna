@@ -903,6 +903,20 @@ export function SettingsSheet({ open, onClose, nav }: { open: boolean; onClose: 
         {path ? 'Your weekly goal stays as it is when you switch or end the path.' : 'No program running: Home shows your own workouts.'}
       </div>
 
+      {/* weights are one per exercise, so a file of them reaches every path and every week at once */}
+      <div className="list-header">Weights</div>
+      <div className="list">
+        <SettingsLink
+          title="Import weights"
+          value="From a file"
+          onClick={() => {
+            onClose()
+            nav.go({ name: 'import' })
+          }}
+        />
+      </div>
+      <div className="list-footer">Read your working weights from a JSON file. They apply to all three paths.</div>
+
       <div className="list-header">Account</div>
       <div className="list">
         <div className="cell">

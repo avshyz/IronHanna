@@ -14,3 +14,7 @@ dist
 
 # Storybook's build
 storybook-static/
+
+# Weight files read by Settings → Import weights: somebody's training data, kept off the repo
+/weights-import.json
+/*.weights.json

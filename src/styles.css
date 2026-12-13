@@ -1362,3 +1362,50 @@ button.heatmap-cell:active { opacity: 0.7; }
   .silk-view.modal .silk-bleed { inset: 0 !important; border-radius: 24px; box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.14), 0 24px 64px rgba(0, 0, 0, 0.6); }
   .silk-view.modal .silk-fade { border-radius: 0 0 24px 24px; }
 }
+
+/* ---------------------------------------------------------------- Settings → Import weights */
+
+/* the JSON pasted in: a plain monospaced field that grows with the sheet, never with the text (it scrolls) */
+.paste-field {
+  display: block;
+  width: 100%;
+  min-height: 150px;
+  padding: 10px 12px;
+  border: 0;
+  outline: 0;
+  border-radius: 11px;
+  background: var(--fill);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.45;
+  resize: none;
+  -webkit-appearance: none;
+}
+.paste-field::placeholder { color: var(--dim); }
+/* the real file input: off screen, driven by the row above it */
+.file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.import-replaced { opacity: 0.55; }
+.import-error { margin: 10px 16px 0; font-size: 13px; color: var(--danger); }
+
+/* one row of the review: the exercise (tap to change it), the weight it would set, and a skip button */
+.import-row { padding-right: 8px; gap: 8px; }
+.import-row-main { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; text-align: left; }
+.import-row-text { min-width: 0; }
+.import-row-text .cell-title,
+.import-row-text .cell-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-row-weight { flex: none; font-size: 17px; font-variant-numeric: tabular-nums; color: var(--accent); }
+.import-row-skip {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 99px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.import-row-skip:disabled { opacity: 0.3; }
+/* skipped (or not matched): the row dims and its weight stops looking like something that will be kept */
+.import-row.skipped .import-row-main { opacity: 0.5; }
+.import-row.skipped .import-row-weight { color: var(--dim); text-decoration: line-through; }
