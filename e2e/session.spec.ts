@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { appRecedes, atHome, DAY, expect, firstDone, lift, LOWER_1, noSheet, open, openWorkout, pinFor, running, saved, savedSession, screenSettled, sessionLog, settled, shows, type Status, step, stubWakeLock, tapIn, tapWheel, test, topSheet, user, wake, wheel, workoutRow } from './fixtures'
 
 /**
@@ -750,6 +750,38 @@ test.describe('moving through the workout', () => {
     // jumping changes nothing about what's done
     await segment(page, 1, 'pending').click()
     await expect(heading(page, 'Back Squat')).toBeVisible()
+    expect(await savedSession(page)).toMatchObject({ current: 0, status: Array(N).fill('pending') })
+  })
+
+  test('a tap a little off the progress bar still lands on its segment, never on the header buttons above its ends', async ({ page }) => {
+    await openWorkout(page, user({ session: running() }))
+    const first = segment(page, 1, 'pending')
+    const last = segment(page, N, 'pending')
+    const piece = async (seg: Locator) => (await seg.locator('.segment-track').boundingBox())!
+
+    // each segment is a tall strip around its 6px piece of the bar, starting clear of the Close and Overview
+    // buttons right above the bar's two ends (iOS gives a tap that misses everything to the nearest button)
+    for (const [seg, button] of [
+      [first, 'Close workout'],
+      [last, 'Workout overview'],
+    ] as const) {
+      const strip = (await seg.boundingBox())!
+      const above = (await page.getByRole('button', { name: button }).boundingBox())!
+      expect(strip.height).toBeGreaterThanOrEqual(28)
+      expect(strip.y - (above.y + above.height)).toBeGreaterThanOrEqual(8)
+    }
+
+    // under the Overview button's end: a tap well below the last piece goes to the last exercise, no drawer
+    const end = await piece(last)
+    await page.touchscreen.tap(end.x + end.width / 2, end.y + end.height + 10)
+    await expect(heading(page, 'Crunch')).toBeVisible()
+    await noSheet(page)
+
+    // under Close: a tap just above the first piece goes back to the first, and the workout stays open
+    const start = await piece(first)
+    await page.touchscreen.tap(start.x + start.width / 2, start.y - 6)
+    await expect(heading(page, 'Back Squat')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Close workout' })).toBeVisible()
     expect(await savedSession(page)).toMatchObject({ current: 0, status: Array(N).fill('pending') })
   })
 

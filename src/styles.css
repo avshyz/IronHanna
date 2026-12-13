@@ -587,8 +587,18 @@ button.heatmap-cell:active { opacity: 0.7; }
 .sheet-title { font-size: 20px; font-weight: 700; margin: 6px 4px 4px; }
 
 /* --------------------------------------------------------------- exercise */
-.segments { display: flex; gap: 3px; margin: 2px 0 14px; }
-.segment { flex: 1; height: 4px; border-radius: 99px; background: var(--surface-2); position: relative; overflow: hidden; }
+/* The progress bar is 6px tall, but each segment's button is a 28px strip around its piece: the bar sits 9px down
+   it and the strip runs on below it, through what used to be the margin above the exercise, with no gaps between
+   segments (the 3px between the pieces is padding, inside the buttons). The two ends of the bar lie right under the
+   header's Close and Overview buttons: when the buttons were the bar itself (4px) they lost to them — iOS hands a
+   tap that misses everything to the nearest button under the finger, and a 32px one beats a 4px one — so a tap
+   aimed at the bar closed the workout or opened the drawer. The strip starts 8px below them (the row starts at the
+   content's top, 48px down, minus 2). */
+.segments { display: flex; margin: -2px -1.5px 0; }
+.segment { flex: 1; height: 28px; padding: 9px 1.5px 0; display: flex; flex-direction: column; }
+.segment-track { display: block; height: 6px; border-radius: 99px; background: var(--surface-2); position: relative; overflow: hidden; transition: transform 0.12s var(--ease-out); }
+/* pressed: the piece thickens under the finger (6px → 8px), so you see which one you're about to go to */
+.segment:active .segment-track { transform: scaleY(1.3333); }
 
 .hero {
   position: relative;
@@ -981,7 +991,7 @@ button.heatmap-cell:active { opacity: 0.7; }
 
 /* accessibility: gentler motion, solid materials when asked */
 @media (prefers-reduced-motion: reduce) {
-  .cell, .btn, .switch, .wheel, .wheel::before, .wheel::after, .wheel-card, .wheel-notes-fold { transition: none; }
+  .cell, .btn, .switch, .wheel, .wheel::before, .wheel::after, .wheel-card, .wheel-notes-fold, .segment-track { transition: none; }
   .drawer-actions, .drawer-actions *, .drawer-actions *::after { transition-duration: 0s !important; transition-delay: 0s !important; }
 }
 @media (prefers-reduced-transparency: reduce) {

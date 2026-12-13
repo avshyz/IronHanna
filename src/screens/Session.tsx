@@ -559,18 +559,21 @@ function Segments({ status, current, onJump }: { status: ExStatus[]; current: nu
         const on = s !== 'pending' || i === current
         const color = i === current ? 'var(--text)' : s === 'done' ? 'var(--accent)' : s === 'skipped' ? 'var(--skip)' : 'transparent'
         return (
-          <button key={i} className="segment" role="listitem" aria-label={`Exercise ${i + 1}: ${s}`} onClick={() => onJump(i)} style={{ padding: 0 }}>
-            <motion.span
-              // colour changes via CSS; the fill itself is a transform string so it runs on the compositor
-              style={{ position: 'absolute', inset: 0, borderRadius: 99, transformOrigin: 'left center', background: color, transition: 'background-color 0.25s var(--ease-out)' }}
-              initial={false}
-              animate={{ transform: on ? 'scaleX(1)' : 'scaleX(0)', opacity: on ? 1 : 0 }}
-              transition={
-                move.back
-                  ? { default: fade, transform: on ? { duration: 0 } : { duration: 0, delay: fade.duration } }
-                  : { default: grow, opacity: on ? { duration: 0 } : { duration: 0, delay: grow.duration } }
-              }
-            />
+          // the button is a tall strip around its 6px piece of the bar (.segment in styles.css): easy to hit, and clear of the header's buttons
+          <button key={i} className="segment" role="listitem" aria-label={`Exercise ${i + 1}: ${s}`} onClick={() => onJump(i)}>
+            <span className="segment-track">
+              <motion.span
+                // colour changes via CSS; the fill itself is a transform string so it runs on the compositor
+                style={{ position: 'absolute', inset: 0, borderRadius: 99, transformOrigin: 'left center', background: color, transition: 'background-color 0.25s var(--ease-out)' }}
+                initial={false}
+                animate={{ transform: on ? 'scaleX(1)' : 'scaleX(0)', opacity: on ? 1 : 0 }}
+                transition={
+                  move.back
+                    ? { default: fade, transform: on ? { duration: 0 } : { duration: 0, delay: fade.duration } }
+                    : { default: grow, opacity: on ? { duration: 0 } : { duration: 0, delay: grow.duration } }
+                }
+              />
+            </span>
           </button>
         )
       })}
