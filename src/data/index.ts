@@ -108,7 +108,8 @@ const M: Record<string, ExerciseMeta> = {
   'SINGLE-LEG LEG EXTENSION': { equip: 'machine', muscles: ['Quads'], cue: 'One leg at a time, squeeze hard at the top.', perSide: true, weightPerSide: true },
   'SINGLE-LEG LYING LEG CURL': { equip: 'machine', muscles: ['Hamstrings'], cue: 'One leg at a time, hips down, full curl.', perSide: true, weightPerSide: true },
   'STANDING CALF RAISE': { equip: 'machine', muscles: ['Calves'], cue: 'All the way up on your toes, deep stretch at the bottom, no bouncing.' },
-  // not in any routine or the book's substitutes: having meta here is what makes it addable to a workout
+  // not in any routine or the book's substitutes: having meta here is what makes them addable to a workout
+  'SMITH MACHINE SHOULDER PRESS': { equip: 'machine', muscles: ['Shoulders', 'Triceps'], cue: 'Bench upright under the bar, lower it to your chin, press straight up to lockout.' },
   'ROMAN CHAIR BACK EXTENSION': { equip: 'machine', muscles: ['Lower back', 'Glutes', 'Hamstrings'], cue: 'Hinge at the hips, round down slowly, squeeze your glutes to come up level — not past it.' },
 }
 

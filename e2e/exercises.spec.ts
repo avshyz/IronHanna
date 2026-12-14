@@ -46,6 +46,32 @@ test('every exercise has two to four alternatives to swap to: known exercises of
   expect(problems).toEqual([])
 })
 
+/** The dumbbell seated shoulder press can also be done on a Smith machine: the app's own suggestion, after the
+ *  book's three. It's an exercise of its own (addable, with a cue), and takes the dumbbell press's sets and reps. */
+test('the dumbbell seated shoulder press can be swapped for the Smith machine shoulder press', async ({ page }) => {
+  await open(page, user())
+  const got = await page.evaluate(async () => {
+    const data = await import(/* @vite-ignore */ '/src/data/index.ts')
+    const subs = await import(/* @vite-ignore */ '/src/data/subs.ts')
+    const { book, more } = subs.alternativesFor('DUMBBELL SEATED SHOULDER PRESS') as { book: { name: string }[]; more: { name: string }[] }
+    const rx = (n: string) => { const { sets, reps, unit } = data.prescriptionFor(n, 'custom', 1); return { sets, reps, unit } }
+    return {
+      book: book.map((a) => a.name),
+      more: more.map((a) => a.name),
+      known: data.ALL_EXERCISES.includes('SMITH MACHINE SHOULDER PRESS'),
+      equip: data.metaFor('SMITH MACHINE SHOULDER PRESS').equip,
+      back: subs.alternativesFor('SMITH MACHINE SHOULDER PRESS').more.map((a: { name: string }) => a.name),
+      same: JSON.stringify(rx('SMITH MACHINE SHOULDER PRESS')) === JSON.stringify(rx('DUMBBELL SEATED SHOULDER PRESS')),
+    }
+  })
+  expect(got.book).toEqual(['ARNOLD PRESS', 'MACHINE SEATED SHOULDER PRESS', 'SEATED BARBELL SHOULDER PRESS'])
+  expect(got.more).toEqual(['SMITH MACHINE SHOULDER PRESS'])
+  expect(got.known).toBe(true)
+  expect(got.equip).toBe('machine')
+  expect(got.back).toContain('DUMBBELL SEATED SHOULDER PRESS')
+  expect(got.same).toBe(true)
+})
+
 /** An exercise's icon is its equipment. A substitute's is guessed from its name (`guessEquip`), and some names
  *  mislead the guess: a cable crunch reads as the floor's crunch, a machine dip as the dip bars', a sliding leg
  *  curl as the leg curl machine's, and "chest-supported row" names no equipment at all. Those say what they are

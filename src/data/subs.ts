@@ -86,6 +86,8 @@ export const MORE_SUBS: Record<string, string[]> = {
   'RESISTANCE BAND LATERAL RAISE': ['DUMBBELL LATERAL RAISE', 'CABLE LATERAL RAISE', 'PLATE LATERAL RAISE', 'MACHINE LATERAL RAISE'],
   'SEATED BARBELL OVERHEAD PRESS': ['OVERHEAD PRESS', 'DUMBBELL SEATED SHOULDER PRESS', 'MACHINE SEATED SHOULDER PRESS', 'DUMBBELL OVERHEAD PRESS'],
   'SEATED BARBELL SHOULDER PRESS': ['DUMBBELL SEATED SHOULDER PRESS', 'MACHINE SEATED SHOULDER PRESS', 'OVERHEAD PRESS', 'ARNOLD PRESS'],
+  'SMITH MACHINE SHOULDER PRESS': ['SEATED BARBELL SHOULDER PRESS', 'DUMBBELL SEATED SHOULDER PRESS', 'MACHINE SEATED SHOULDER PRESS', 'OVERHEAD PRESS'],
+  'DUMBBELL SEATED SHOULDER PRESS': ['SMITH MACHINE SHOULDER PRESS'],
   'OVERHEAD PRESS': ['MACHINE SEATED SHOULDER PRESS'],
   'CABLE LATERAL RAISE': ['DUMBBELL LATERAL RAISE'],
   'DUMBBELL LATERAL RAISE': ['PLATE LATERAL RAISE', 'RESISTANCE BAND LATERAL RAISE'],
@@ -194,9 +196,14 @@ export function alternativesFor(name: string): { book: Alt[]; more: Alt[] } {
 /**
  * The program exercise a substitute most often stands in for (it borrows that one's sets, reps and rest when it's
  * added to a workout, and its muscles if it has none of its own). The book's substitutes only — and the assisted
- * pull-up and chin-up, which stand in for the lat pulldown: the app has long offered them for it.
+ * pull-up and chin-up, which stand in for the lat pulldown (the app has long offered them for it), and the Smith
+ * machine shoulder press, which stands in for the dumbbell one.
  */
-export const ALT_PARENT: Record<string, string> = { 'ASSISTED PULL-UP': 'LAT PULLDOWN', 'ASSISTED CHIN-UP': 'LAT PULLDOWN' }
+export const ALT_PARENT: Record<string, string> = {
+  'ASSISTED PULL-UP': 'LAT PULLDOWN',
+  'ASSISTED CHIN-UP': 'LAT PULLDOWN',
+  'SMITH MACHINE SHOULDER PRESS': 'DUMBBELL SEATED SHOULDER PRESS',
+}
 for (const [orig, alts] of Object.entries(SUBS)) for (const alt of alts) ALT_PARENT[alt.name] ??= orig
 
 /**
