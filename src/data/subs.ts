@@ -71,21 +71,21 @@ export const SUBS: Record<string, Alt[]> = {
  * muscles in the same kind of movement (a press for a press, a hold for a hold), the closest first; all of them
  * are exercises the app already knows.
  * - Every exercise the book lists no substitutes for (its substitutes themselves, and anything else you can add
- *   to a workout) has two to four here.
+ *   to a workout) has two to five here.
  * - A program exercise has some where there's a closer match than the book's: a row for a row, the dumbbell
  *   lateral raise for the cable one, an assisted pull-up or chin-up for every pulldown.
- * With the book's, no exercise has more than four alternatives (e2e/exercises.spec.ts holds all of this).
+ * With the book's, no exercise has more than five alternatives (e2e/exercises.spec.ts holds all of this).
  */
 export const MORE_SUBS: Record<string, string[]> = {
   // shoulders
   'ARNOLD PRESS': ['DUMBBELL SEATED SHOULDER PRESS', 'DUMBBELL OVERHEAD PRESS', 'MACHINE SEATED SHOULDER PRESS', 'SEATED BARBELL SHOULDER PRESS'],
   'DUMBBELL OVERHEAD PRESS': ['OVERHEAD PRESS', 'DUMBBELL SEATED SHOULDER PRESS', 'ARNOLD PRESS', 'MACHINE SEATED SHOULDER PRESS'],
   'MACHINE LATERAL RAISE': ['CABLE LATERAL RAISE', 'DUMBBELL LATERAL RAISE', 'RESISTANCE BAND LATERAL RAISE', 'PLATE LATERAL RAISE'],
-  'MACHINE SEATED SHOULDER PRESS': ['DUMBBELL SEATED SHOULDER PRESS', 'SEATED BARBELL SHOULDER PRESS', 'ARNOLD PRESS', 'OVERHEAD PRESS'],
+  'MACHINE SEATED SHOULDER PRESS': ['DUMBBELL SEATED SHOULDER PRESS', 'SMITH MACHINE SHOULDER PRESS', 'SEATED BARBELL SHOULDER PRESS', 'ARNOLD PRESS', 'OVERHEAD PRESS'],
   'PLATE LATERAL RAISE': ['DUMBBELL LATERAL RAISE', 'CABLE LATERAL RAISE', 'MACHINE LATERAL RAISE', 'RESISTANCE BAND LATERAL RAISE'],
   'RESISTANCE BAND LATERAL RAISE': ['DUMBBELL LATERAL RAISE', 'CABLE LATERAL RAISE', 'PLATE LATERAL RAISE', 'MACHINE LATERAL RAISE'],
   'SEATED BARBELL OVERHEAD PRESS': ['OVERHEAD PRESS', 'DUMBBELL SEATED SHOULDER PRESS', 'MACHINE SEATED SHOULDER PRESS', 'DUMBBELL OVERHEAD PRESS'],
-  'SEATED BARBELL SHOULDER PRESS': ['DUMBBELL SEATED SHOULDER PRESS', 'MACHINE SEATED SHOULDER PRESS', 'OVERHEAD PRESS', 'ARNOLD PRESS'],
+  'SEATED BARBELL SHOULDER PRESS': ['SMITH MACHINE SHOULDER PRESS', 'DUMBBELL SEATED SHOULDER PRESS', 'MACHINE SEATED SHOULDER PRESS', 'OVERHEAD PRESS', 'ARNOLD PRESS'],
   'SMITH MACHINE SHOULDER PRESS': ['SEATED BARBELL SHOULDER PRESS', 'DUMBBELL SEATED SHOULDER PRESS', 'MACHINE SEATED SHOULDER PRESS', 'OVERHEAD PRESS'],
   'DUMBBELL SEATED SHOULDER PRESS': ['SMITH MACHINE SHOULDER PRESS'],
   'OVERHEAD PRESS': ['MACHINE SEATED SHOULDER PRESS'],

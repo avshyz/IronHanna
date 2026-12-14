@@ -13,12 +13,12 @@ test('every exercise has a cue and muscles, and belongs to a body part', async (
 })
 
 /**
- * Every exercise can be swapped for something: two to four alternatives each, the book's substitutes and the app's
+ * Every exercise can be swapped for something: two to five alternatives each, the book's substitutes and the app's
  * own suggestions together (data/subs.ts). Each is an exercise the app knows, not the exercise itself, listed
  * once, of the same kind (a hold for a hold: a swap keeps the reps or the seconds), and for the same part of the
  * body. Only the routines' own exercises have substitutes from the book.
  */
-test('every exercise has two to four alternatives to swap to: known exercises of its kind, for the same body part', async ({ page }) => {
+test('every exercise has two to five alternatives to swap to: known exercises of its kind, for the same body part', async ({ page }) => {
   await open(page, user())
   const problems = await page.evaluate(async () => {
     const data = await import(/* @vite-ignore */ '/src/data/index.ts')
@@ -31,7 +31,7 @@ test('every exercise has two to four alternatives to swap to: known exercises of
     for (const name of data.ALL_EXERCISES as string[]) {
       const { book, more } = subs.alternativesFor(name) as { book: { name: string }[]; more: { name: string }[] }
       const all = [...book, ...more].map((a) => a.name)
-      if (all.length < 2 || all.length > 4) out.push(`${name}: ${all.length} alternatives`)
+      if (all.length < 2 || all.length > 5) out.push(`${name}: ${all.length} alternatives`)
       if (new Set(all).size !== all.length) out.push(`${name}: one is listed twice`)
       if (book.length && !inRoutines.has(name)) out.push(`${name}: has the book’s substitutes, but is in no routine`)
       for (const alt of all) {
@@ -61,6 +61,7 @@ test('the dumbbell seated shoulder press can be swapped for the Smith machine sh
       known: data.ALL_EXERCISES.includes('SMITH MACHINE SHOULDER PRESS'),
       equip: data.metaFor('SMITH MACHINE SHOULDER PRESS').equip,
       back: subs.alternativesFor('SMITH MACHINE SHOULDER PRESS').more.map((a: { name: string }) => a.name),
+      others: ['MACHINE SEATED SHOULDER PRESS', 'SEATED BARBELL SHOULDER PRESS'].map((n) => { const m = subs.alternativesFor(n).more.map((a: { name: string }) => a.name); return m.includes('SMITH MACHINE SHOULDER PRESS') ? m.length : -1 }),
       same: JSON.stringify(rx('SMITH MACHINE SHOULDER PRESS')) === JSON.stringify(rx('DUMBBELL SEATED SHOULDER PRESS')),
     }
   })
@@ -69,6 +70,8 @@ test('the dumbbell seated shoulder press can be swapped for the Smith machine sh
   expect(got.known).toBe(true)
   expect(got.equip).toBe('machine')
   expect(got.back).toContain('DUMBBELL SEATED SHOULDER PRESS')
+  // the machine and seated barbell presses offer it too (five alternatives each)
+  expect(got.others).toEqual([5, 5])
   expect(got.same).toBe(true)
 })
 
